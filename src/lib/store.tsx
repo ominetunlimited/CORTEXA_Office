@@ -14,6 +14,7 @@ import {
   SESSION_IDLE_MS, SESSION_ABS_MS, sanitizeFilename, storageKey,
 } from './security';
 import { enqueueIfOffline } from './offline';
+import { DEMO_MODE } from './config';
 
 const LS_KEY = `cortexa.db.v${SEED_VERSION}`;
 
@@ -365,6 +366,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   /* documented development shortcut — still creates a real, revocable session */
   const demoLogin = useCallback((userId: string) => {
+    if (!DEMO_MODE) return;
     const u = db.users.find((x) => x.id === userId);
     if (!u) return;
     mutate((dd) => {

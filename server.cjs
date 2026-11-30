@@ -1,4 +1,5 @@
-/* CORTEXA production static server (zero dependencies).
+/* CORTEXA production static server (zero dependencies, CommonJS: the .cjs
+   extension is required because package.json sets "type": "module").
    Serves the Vite build in ./dist, binds Railway's $PORT on all interfaces,
    falls back to index.html for client-side routes, sets real security
    headers, and gives hashed assets long-lived immutable caching.          */
@@ -34,6 +35,12 @@ const MIME = {
   '.pdf': 'application/pdf',
 };
 
+/* Extra origins the browser may call (Supabase API + realtime). Set
+   CSP_CONNECT_SRC to a space-separated list, e.g.
+   "https://YOUR-REF.supabase.co wss://YOUR-REF.supabase.co". Keep it empty
+   until a backend is wired; never use wildcards for third parties.        */
+const EXTRA_CONNECT = (process.env.CSP_CONNECT_SRC || '').trim();
+
 /* Real security headers — set here at the edge so the HTML stays preview-friendly. */
 const SECURITY_HEADERS = {
   'X-Content-Type-Options': 'nosniff',
@@ -42,7 +49,7 @@ const SECURITY_HEADERS = {
   'Permissions-Policy': 'geolocation=(), microphone=(), camera=(self)',
   'Content-Security-Policy':
     "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; " +
-    "font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; " +
+    "font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'" + (EXTRA_CONNECT ? ' ' + EXTRA_CONNECT : '') + "; " +
     "manifest-src 'self'; worker-src 'self'; base-uri 'self'; form-action 'self'",
   'Strict-Transport-Security': 'max-age=63072000; includeSubDomains',
 };

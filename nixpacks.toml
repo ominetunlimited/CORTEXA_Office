@@ -13,4 +13,4 @@ cmds = ['npm install --no-audit --no-fund']
 cmds = ['npm run build']
 
 [start]
-cmd = 'node server.js'
+cmd = 'node server.cjs'

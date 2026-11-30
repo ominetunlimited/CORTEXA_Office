@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { DEMO_MODE } from '../lib/config';
 import { useStore } from '../lib/store';
 import { CortexaSeal, IcChevL, IcShield, IcCheck, IcMail, IcClock, IcPlus, IcX, IcSeal } from '../components/icons';
 import { Field, RoleBadge, ToastHost, Tabs } from '../components/ui';
@@ -145,6 +146,7 @@ function SignIn({ onRegister, onVerify, demoAccounts, demoLogin }: {
         <button className="font-semibold text-pine-700 hover:underline cursor-pointer" onClick={onRegister}>Create your organisation</button>
       </p>
 
+      {DEMO_MODE && (
       <div className="mt-7">
         <p className="label">Demo tenant — Cortexa Demo Foundation</p>
         <div className="grid grid-cols-2 gap-2">
@@ -163,8 +165,9 @@ function SignIn({ onRegister, onVerify, demoAccounts, demoLogin }: {
             </button>
           ))}
         </div>
-        <p className="text-[10.5px] text-ink-faint mt-2">Documented demo credential for manual sign-in: <span className="font-mono">admin@cortexa.demo</span> · password <span className="font-mono">cortexa</span></p>
+        <p className="text-[10.5px] text-ink-faint mt-2">Demonstration workspace: all data stays in this browser and is not sent to any server.</p>
       </div>
+      )}
     </div>
   );
 }
@@ -322,7 +325,7 @@ function Verify({ email, onChangeEmail, onDone }: { email: string; onChangeEmail
   const remainS = Math.max(0, Math.floor((expiresAt - now) / 1000));
   const mm = pad(Math.floor(remainS / 60), 2);
   const ss = pad(remainS % 60, 2);
-  const relay = demoMailFor(email);
+  const relay = DEMO_MODE ? demoMailFor(email) : null;
 
   /* if verification completed (me set) show success then advance */
   useEffect(() => {

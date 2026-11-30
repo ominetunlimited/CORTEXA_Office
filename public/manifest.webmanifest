@@ -1,15 +1,18 @@
 {
-  "name": "CORTEXA — Institutional Registry",
+  "name": "CORTEXA Office",
   "short_name": "CORTEXA",
-  "description": "Digital secretariat: correspondence registry, matters, documents, meetings, tasks and institutional memory in one secure workspace.",
+  "description": "Your office never closes. Work never stops.",
   "start_url": ".",
   "scope": ".",
   "display": "standalone",
   "orientation": "any",
-  "background_color": "#f1f2ec",
-  "theme_color": "#0e3a32",
+  "background_color": "#F4F1E8",
+  "theme_color": "#170F42",
   "lang": "en",
-  "categories": ["business", "productivity"],
+  "categories": [
+    "business",
+    "productivity"
+  ],
   "icons": [
     {
       "src": "icon.svg",

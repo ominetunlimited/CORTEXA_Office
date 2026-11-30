@@ -18,8 +18,8 @@ ENV NODE_ENV=production
 WORKDIR /app
 
 COPY --from=build /app/dist ./dist
-COPY --from=build /app/server.js ./server.js
+COPY --from=build /app/server.cjs ./server.cjs
 
-# Railway injects $PORT at deploy time; server.js binds 0.0.0.0:$PORT.
+# Railway injects $PORT at deploy time; server.cjs binds 0.0.0.0:$PORT.
 EXPOSE 3000
-CMD ["node", "server.js"]
+CMD ["node", "server.cjs"]

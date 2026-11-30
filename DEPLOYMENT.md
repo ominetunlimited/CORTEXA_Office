@@ -1,49 +1,62 @@
-# Deploying CORTEXA to Railway (or any container host)
+# Deploying CORTEXA Office
 
-## What changed to fix the image build
+CORTEXA is currently a static Vite single-page application. Two supported targets:
 
-The build was failing because Railway's automatic builder (Nixpacks) guessed a
-Node version too old for this stack. **Vite 6 and Tailwind CSS v4 require
-Node 20+**, and on Node 18 the image build dies with the generic
-"Failed to build an image" error. The project now ships its own build
-definition so nothing is guessed:
+## Vercel (current production host)
 
-| File            | Purpose                                                            |
-| --------------- | ------------------------------------------------------------------ |
-| `Dockerfile`    | Multi-stage build pinned to `node:20-alpine`; Railway auto-detects it and skips Nixpacks entirely. |
-| `server.js`     | Zero-dependency production server. Binds `0.0.0.0:$PORT`, serves `dist/`, SPA fallback, real security headers (CSP, HSTS, nosniff), immutable caching for hashed assets. |
-| `nixpacks.toml` | Fallback if the Dockerfile is ever ignored: pins Node 20 and sets the start command. |
-| `.dockerignore` | Keeps `node_modules`, `dist`, `.git` and `.env` out of the image context. |
+Project: `cortexa-office` in team `ominet-digital` (`prj_hgN70p2H7CtoIihATg1AjAi6mfR1`).
+Live URL: https://cortexa-office-topaz.vercel.app/ ·
+Dashboard: https://vercel.com/ominet-digital/cortexa-office
+(The earlier project under team `ominet-world` is superseded.)
 
-## Deploy steps
+`vercel.json` sets the framework, build command and security headers
+(including a strict Content-Security-Policy). No server process is needed.
 
-1. Push this project to the GitHub repository connected to your Railway service.
-2. In Railway → your service → **Settings**:
-   - Builder: **Dockerfile** (should auto-detect; set manually if it says Nixpacks).
-   - You do **not** need to set a Build Command, Start Command, or Port — the
-     Dockerfile and `server.js` define them (`CMD node server.js`, `$PORT`).
-3. Trigger a **Deploy**. The build log should show `npm install`, then
-   `npm run build` (`vite build`), finishing with `✓ built in ~4s`.
-4. Railway assigns a public URL. Open it and sign in with
-   `admin@cortexa.demo` / `cortexa` (demo tenant) or create a new organisation.
+1. Import the GitHub repository in Vercel (framework preset: Vite).
+2. Environment variables (Project Settings, Environment Variables); see `.env.example`:
+   - `VITE_DEMO_MODE`: `true` for the demonstration build, `false` to hide demo shortcuts.
+   - `VITE_SUPABASE_URL` = `https://qbxvukizvfzjhdmfwzpf.supabase.co`
+   - `VITE_SUPABASE_PUBLISHABLE_KEY` = the publishable key listed in `README.md`.
+   The database password and any service-role key must NEVER be set as `VITE_` variables.
+3. Build runs `npm run build` (typecheck, then `vite build`). A type error now
+   fails the deployment on purpose.
+4. If the Vercel team has Vercel Authentication enabled, visitors outside the
+   team see a login wall. Disable it for public demos in Project Settings.
 
-## If the build still fails
+## Docker / Railway
 
-Open **Deployments → Build logs** and look for the first `ERR!`/`error` line:
+`server.cjs` is a zero-dependency static server (CommonJS, hence `.cjs`,
+because `package.json` declares `"type": "module"`). The Dockerfile builds on
+Node 20 and runs `node server.cjs`. Railway injects `$PORT`.
+Set `CSP_CONNECT_SRC` to allow browser calls to a backend origin.
 
-- **`npm ERR! network`** — the build lost registry access; simply redeploy.
-- **`vite: not found`** — the install phase was skipped; confirm the Builder is
-  Dockerfile and redeploy (the Dockerfile installs before building).
-- **`JavaScript heap out of memory`** — add env var
-  `NODE_OPTIONS=--max-old-space-size=1024` in Railway → Variables, redeploy.
-- Anything else — the log line above the failure names the exact package or
-  file; the build here completes locally in ~4 seconds, so a failure is
-  environmental, not application code.
+## Troubleshooting
 
-## Runtime notes
+- `require is not defined in ES module scope`: you are running an old
+  `server.js`; use `server.cjs`.
+- "CORTEXA hit a startup error": the boot watchdog (`public/boot.js`) shows
+  this only while the app is starting. Open the browser console for the real
+  error. After the app mounts, runtime errors are handled by the in-app
+  ErrorBoundary instead.
+- Stale build after a deploy: hard refresh once; the service worker is
+  network-first for navigations and updates itself.
 
-- The app persists each organisation's register in the browser's local storage
-  (multi-tenant, permission-checked). No external database is required for the
-  demo build; the `.env.example` documents PostgreSQL / object-storage /
-  SMTP wiring for a full backend deployment.
-- Health checks: any `GET /` returns `200` with the application shell.
+## Data
+
+The demonstration build stores everything in the browser's localStorage.
+See `SECURITY.md` before using it with real information.
+
+## Supabase
+
+Project ref `qbxvukizvfzjhdmfwzpf` (https://qbxvukizvfzjhdmfwzpf.supabase.co).
+Link and migrate from a trusted machine:
+
+```bash
+supabase login
+supabase init
+supabase link --project-ref qbxvukizvfzjhdmfwzpf
+supabase db push
+```
+
+The app does not use Supabase yet (Phase 1). Until row-level security policies
+exist on every table, do not expose tables to the browser key.

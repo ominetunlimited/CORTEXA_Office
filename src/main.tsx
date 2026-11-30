@@ -18,6 +18,9 @@ function dismissSplash() {
   if (window.__cortexaBoot) window.__cortexaBoot.mounted = true;
   const splash = document.getElementById("boot-splash");
   if (splash) splash.style.display = "none";
+  /* Once mounted, a stale startup diagnostic must never cover the workspace. */
+  const diag = document.getElementById("boot-error");
+  if (diag) diag.style.display = "none";
 }
 
 try {
