@@ -52,7 +52,7 @@ export function ArchiveView() {
         </div>
         <div className="card p-4 bg-pine-900 border-pine-800 sidebar-texture">
           <p className="text-[10.5px] font-bold uppercase tracking-[0.16em] text-brass-400">Archive ledger</p>
-          <p className="font-display font-extrabold text-[30px] text-paper mt-1 leading-none">{rows.length}</p>
+          <p className="font-display font-extrabold text-[30px] text-white mt-1 leading-none">{rows.length}</p>
           <p className="text-[11.5px] text-pine-300 mt-1.5">record{rows.length === 1 ? '' : 's'} held in cold storage · restorable at any time</p>
         </div>
       </div>

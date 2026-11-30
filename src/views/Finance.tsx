@@ -373,7 +373,7 @@ function PettyCash({ balance, fin, fmtMoney, userName }: { balance: number; fin:
     <div className="grid lg:grid-cols-3 gap-4">
       <div className="card p-5 bg-pine-900 border-pine-800 sidebar-texture">
         <p className="text-[10.5px] font-bold uppercase tracking-[0.16em] text-brass-400">Petty cash balance</p>
-        <p className="font-display font-extrabold text-[32px] text-paper mt-1.5 leading-none">{fmtMoney(balance)}</p>
+        <p className="font-display font-extrabold text-[32px] text-white mt-1.5 leading-none">{fmtMoney(balance)}</p>
         <p className="text-[11.5px] text-pine-300 mt-2">Opening {fmtMoney(org?.pettyCashOpening ?? 0)} · {fin.length} movement{fin.length === 1 ? '' : 's'}</p>
         {balance < (org?.pettyCashOpening ?? 0) * 0.2 && <p className="chip bg-clay-100 text-clay-700 mt-3">Low balance — consider replenishment</p>}
       </div>

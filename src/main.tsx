@@ -2,6 +2,10 @@ import React from "react";
 import ReactDOM from "react-dom/client";
 import "./index.css";
 import App from "./App.tsx";
+import { applyTheme, watchSystemTheme } from "./lib/theme";
+
+applyTheme();
+watchSystemTheme();
 
 /* CORTEXA bootstraps instantly; the registry persists in local storage so the
    first paint is immediate and data survives refresh, logout and restarts.   */

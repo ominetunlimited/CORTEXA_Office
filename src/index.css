@@ -1,55 +1,95 @@
 @import "tailwindcss";
 
 @theme {
-  --font-display: "Archivo", "IBM Plex Sans", sans-serif;
-  --font-sans: "IBM Plex Sans", "Segoe UI", sans-serif;
+  --font-display: "Manrope", "DM Sans", sans-serif;
+  --font-sans: "DM Sans", "Segoe UI", sans-serif;
   --font-mono: "IBM Plex Mono", "SFMono-Regular", Menlo, monospace;
 
-  --color-paper: #f1f2ec;
-  --color-card: #fbfbf7;
-  --color-line: #dee1d4;
-  --color-line-soft: #e8eadf;
+  /* CORTEXA brand: Deep Navy #170F42, Cream #F4F1E8, Cyan #05E1F7, Blue #0B8CD0,
+     Purple #8E0FEF, Magenta #E23A7E, Coral #EE6B5E, Orange #F5A04F.
+     Semantic scales keep their original names (pine, brass, clay, steel, moss)
+     so existing views re-skin without edits: pine = navy/blue (primary),
+     brass = orange (accent), clay = coral (alert), steel = purple, moss = green. */
+  --color-paper: #f6f6fb;
+  --color-card: #ffffff;
+  --color-line: #e4e3ee;
+  --color-line-soft: #efeef5;
 
-  --color-ink: #1b2622;
-  --color-ink-soft: #52605a;
-  --color-ink-faint: #87938c;
+  --color-ink: #19183b;
+  --color-ink-soft: #52516e;
+  --color-ink-faint: #6b6a85;
 
-  --color-pine-950: #06201b;
-  --color-pine-900: #0b2b26;
-  --color-pine-800: #0e3a32;
-  --color-pine-700: #125045;
-  --color-pine-600: #146355;
-  --color-pine-500: #1b7a68;
-  --color-pine-400: #3e9683;
-  --color-pine-300: #7fbba9;
-  --color-pine-200: #b9d6cb;
-  --color-pine-100: #ddebe5;
-  --color-pine-50: #edf4f0;
+  --color-pine-950: #0d0829;
+  --color-pine-900: #170f42;
+  --color-pine-800: #231b63;
+  --color-pine-700: #0a72c2;
+  --color-pine-600: #0b8cd0;
+  --color-pine-500: #1d9fe0;
+  --color-pine-400: #4fb5e8;
+  --color-pine-300: #8fd0f0;
+  --color-pine-200: #c9c6e6;
+  --color-pine-100: #e1f2fb;
+  --color-pine-50: #eff8fd;
 
-  --color-brass-700: #7c5514;
-  --color-brass-600: #9c6b1e;
-  --color-brass-500: #b98428;
-  --color-brass-400: #d3a44c;
-  --color-brass-300: #e3c184;
-  --color-brass-100: #f3e7cb;
-  --color-brass-50: #f9f2e2;
+  --color-brass-700: #9a4f08;
+  --color-brass-600: #c0620d;
+  --color-brass-500: #f08a2e;
+  --color-brass-400: #f5a04f;
+  --color-brass-300: #f8c08a;
+  --color-brass-100: #fdebd6;
+  --color-brass-50: #fff6ec;
 
-  --color-clay-700: #8c3320;
-  --color-clay-600: #a8402c;
-  --color-clay-500: #c05239;
-  --color-clay-100: #f3ddd6;
-  --color-clay-50: #f9ece7;
+  --color-clay-700: #a82f24;
+  --color-clay-600: #c93d31;
+  --color-clay-500: #e85a4c;
+  --color-clay-100: #fde3df;
+  --color-clay-50: #fff0ee;
 
-  --color-steel-700: #34506a;
-  --color-steel-600: #3e5c76;
-  --color-steel-500: #557590;
-  --color-steel-100: #dce6ee;
-  --color-steel-50: #edf2f7;
+  --color-steel-700: #5a0bb0;
+  --color-steel-600: #7a0bdb;
+  --color-steel-500: #8e0fef;
+  --color-steel-100: #efe3fd;
+  --color-steel-50: #f7f0fe;
 
-  --color-moss-700: #266a43;
-  --color-moss-600: #2e7d4f;
-  --color-moss-100: #dcede1;
-  --color-moss-50: #ecf5ef;
+  --color-moss-700: #0b7a59;
+  --color-moss-600: #0c9168;
+  --color-moss-100: #dcf5ec;
+  --color-moss-50: #ecfaf5;
+}
+
+/* Appearance: light (default), dark (two grey levels) or follow the system.
+   Applied via data-theme on <html>; see src/lib/theme.ts. */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --color-paper: #16171d;
+  --color-card: #20222a;
+  --color-line: #33353f;
+  --color-line-soft: #2a2c35;
+  --color-ink: #ececf4;
+  --color-ink-soft: #b4b4c8;
+  --color-ink-faint: #9494ab;
+  --color-pine-700: #4fb5e8;
+  --color-pine-600: #3aa5df;
+  --color-pine-500: #1d9fe0;
+  --color-pine-200: #c9c6e6;
+  --color-pine-100: #1d2f45;
+  --color-pine-50: #1a2536;
+  --color-brass-700: #f5a04f;
+  --color-brass-600: #f5a04f;
+  --color-brass-100: #3b2a18;
+  --color-brass-50: #2f2316;
+  --color-clay-700: #ff8a7c;
+  --color-clay-600: #f77466;
+  --color-clay-100: #3d2220;
+  --color-clay-50: #33201e;
+  --color-steel-700: #c79bff;
+  --color-steel-600: #b57bff;
+  --color-steel-100: #2c2142;
+  --color-steel-50: #251d38;
+  --color-moss-700: #4fd1a5;
+  --color-moss-600: #38c295;
+  --color-moss-100: #173a30;
+  --color-moss-50: #142e27;
 }
 
 html,
@@ -67,23 +107,17 @@ body {
 }
 
 ::selection {
-  background: var(--color-brass-100);
-  color: var(--color-pine-900);
+  background: var(--color-pine-100);
+  color: var(--color-ink);
 }
 
 /* ambient ledger-paper background for the workspace */
 .ledger-bg {
   background-color: var(--color-paper);
-  background-image:
-    radial-gradient(1100px 480px at 85% -10%, rgba(27, 122, 104, 0.08), transparent 60%),
-    radial-gradient(800px 400px at -10% 110%, rgba(185, 132, 40, 0.06), transparent 55%),
-    repeating-linear-gradient(0deg, transparent 0 31px, rgba(18, 80, 69, 0.035) 31px 32px);
 }
 
 .sidebar-texture {
-  background-image:
-    radial-gradient(700px 500px at 120% -10%, rgba(211, 164, 76, 0.1), transparent 55%),
-    repeating-linear-gradient(135deg, transparent 0 10px, rgba(241, 242, 236, 0.014) 10px 11px);
+  background-image: radial-gradient(520px 380px at 110% -8%, rgba(5, 225, 247, 0.10), transparent 60%);
 }
 
 *::-webkit-scrollbar {
@@ -91,13 +125,13 @@ body {
   height: 10px;
 }
 *::-webkit-scrollbar-thumb {
-  background: #c9cec0;
+  background: var(--color-line);
   border-radius: 8px;
   border: 3px solid transparent;
   background-clip: content-box;
 }
 *::-webkit-scrollbar-thumb:hover {
-  background: #a9b1a0;
+  background: var(--color-ink-faint);
   background-clip: content-box;
   border: 3px solid transparent;
 }
@@ -109,7 +143,7 @@ body {
   @apply inline-flex items-center justify-center gap-1.5 rounded-md font-medium text-[13px] leading-none px-3.5 h-9 transition-all duration-150 cursor-pointer select-none whitespace-nowrap;
 }
 @utility input {
-  @apply w-full h-9 px-3 rounded-md border border-line bg-white/70 text-[13px] text-ink placeholder:text-ink-faint outline-none transition-colors;
+  @apply w-full h-9 px-3 rounded-md border border-line bg-card text-[13px] text-ink placeholder:text-ink-faint outline-none transition-colors;
 }
 
 .btn:active {
@@ -123,7 +157,7 @@ body {
 .input:focus {
   border-color: var(--color-pine-500);
   box-shadow: 0 0 0 3px var(--color-pine-100);
-  background: #fff;
+  background: var(--color-card);
 }
 
 @layer components {
@@ -132,14 +166,17 @@ body {
   }
 
   .card {
-    @apply bg-card border border-line rounded-lg shadow-[0_1px_2px_rgba(27,38,34,0.05)];
+    @apply bg-card border border-line rounded-xl shadow-[0_3px_14px_rgba(31,25,73,0.05)];
   }
 
   .btn-primary {
-    @apply btn bg-pine-700 text-pine-50 hover:bg-pine-600 shadow-[inset_0_1px_0_rgba(255,255,255,0.12),0_1px_2px_rgba(11,43,38,0.35)];
+    @apply btn bg-pine-900 text-white hover:bg-pine-800 shadow-[0_1px_2px_rgba(23,15,66,0.3)];
+  }
+  :root[data-theme="dark"] .btn-primary {
+    @apply bg-pine-600 text-white hover:bg-pine-500;
   }
   .btn-brass {
-    @apply btn bg-brass-500 text-[#241a05] hover:bg-brass-400 shadow-[inset_0_1px_0_rgba(255,255,255,0.25),0_1px_2px_rgba(124,85,20,0.3)];
+    @apply btn bg-brass-400 text-[#2b1700] hover:bg-brass-500 shadow-[0_1px_2px_rgba(154,79,8,0.25)];
   }
   .btn-ghost {
     @apply btn border border-line bg-card text-ink-soft hover:text-ink hover:border-pine-300 hover:bg-pine-50;
@@ -177,15 +214,15 @@ body {
   }
 
   .nav-item {
-    @apply flex items-center gap-2.5 w-full rounded-md px-2.5 py-[7px] text-[13px] font-medium text-pine-200/80 hover:text-paper hover:bg-white/[0.06] transition-colors duration-150 cursor-pointer;
+    @apply flex items-center gap-2.5 w-full rounded-md px-2.5 py-[7px] text-[13px] font-medium text-pine-200 hover:text-white hover:bg-white/[0.07] transition-colors duration-150 cursor-pointer;
   }
   .nav-item.active {
-    @apply bg-white/[0.1] text-paper;
-    box-shadow: inset 2px 0 0 var(--color-brass-400);
+    @apply bg-white/[0.12] text-white;
+    box-shadow: inset 3px 0 0 #05e1f7;
   }
 
   .skeleton {
-    background: linear-gradient(90deg, #e6e8dd 0%, #f0f1e9 40%, #e6e8dd 80%);
+    background: linear-gradient(90deg, var(--color-line-soft) 0%, var(--color-line) 40%, var(--color-line-soft) 80%);
     background-size: 840px 100%;
     animation: shimmer 1.4s linear infinite;
   }
@@ -242,10 +279,10 @@ body {
 @keyframes pulse-live {
   0%,
   100% {
-    box-shadow: 0 0 0 0 rgba(27, 122, 104, 0.45);
+    box-shadow: 0 0 0 0 rgba(11, 140, 208, 0.45);
   }
   50% {
-    box-shadow: 0 0 0 5px rgba(27, 122, 104, 0);
+    box-shadow: 0 0 0 5px rgba(11, 140, 208, 0);
   }
 }
 @keyframes spin-slow {
