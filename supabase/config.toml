@@ -1,0 +1,13 @@
+# Minimal Supabase CLI configuration for CORTEXA Office.
+# Link with:  supabase link --project-ref qbxvukizvfzjhdmfwzpf
+# Apply with: supabase db push
+# Do not run `supabase init` again; this file replaces it.
+project_id = "cortexa-office"
+
+[db]
+major_version = 15
+
+[auth]
+enable_signup = true
+enable_confirmations = true
+minimum_password_length = 10
