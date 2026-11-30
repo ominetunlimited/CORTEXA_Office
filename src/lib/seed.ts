@@ -1123,6 +1123,13 @@ export function buildSeed(): DB {
     invoices: mkInvoices(orgId),
     announcements: mkAnnouncements(orgId),
     assets: mkAssets(orgId),
+
+    /* ── executive authority domain ── */
+    offices,
+    executives,
+    delegations,
+    decisions,
+    reports,
   };
 }
 

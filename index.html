@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Cortexa — Institutional Registry &amp; Executive Administration</title>
+    <title>CORTEXA Office</title>
     <meta name="description" content="Cortexa is a digital secretariat: correspondence registry, matters, documents, meetings, tasks and institutional memory in one platform." />
     <!-- Content-Security-Policy, HSTS and frame protection are set by the
          web server / reverse proxy in production (see SECURITY.md) — a
@@ -11,7 +11,7 @@
     <meta http-equiv="X-Content-Type-Options" content="nosniff" />
     <meta name="referrer" content="strict-origin-when-cross-origin" />
     <meta name="color-scheme" content="light" />
-    <meta name="theme-color" content="#0e3a32" />
+    <meta name="theme-color" content="#170F42" />
     <link rel="manifest" href="manifest.webmanifest" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -64,39 +64,7 @@
         padding: 10px 22px; font-weight: 700; font-size: 13px; cursor: pointer;
       }
     </style>
-    <script>
-      /* Bootstrap watchdog: runs before the app bundle. If CORTEXA fails to
-         start for ANY reason, a readable diagnostic is shown instead of a
-         blank screen. React replaces #boot-splash once it mounts. */
-      (function () {
-        window.__cortexaBoot = { started: Date.now(), mounted: false };
-        function showDiag(title, detail) {
-          var el = document.getElementById('boot-error');
-          if (!el) return;
-          document.getElementById('boot-error-title').textContent = title;
-          document.getElementById('boot-error-detail').textContent = detail || '';
-          el.style.display = 'flex';
-          var splash = document.getElementById('boot-splash');
-          if (splash) splash.style.display = 'none';
-        }
-        window.addEventListener('error', function (e) {
-          showDiag('CORTEXA hit a startup error', (e && e.message) || 'Unknown error');
-        });
-        window.addEventListener('unhandledrejection', function (e) {
-          var reason = e && e.reason ? (e.reason.message || String(e.reason)) : 'Unknown rejection';
-          showDiag('CORTEXA hit a startup error', reason);
-        });
-        /* If React never mounts within 9s, surface a hint rather than spinning. */
-        setTimeout(function () {
-          if (!window.__cortexaBoot.mounted) {
-            showDiag(
-              'CORTEXA is taking a while to start',
-              'The application bundle may still be loading, or script execution is blocked in this environment. Try a hard refresh (Ctrl/Cmd+Shift+R). If it persists on Railway, confirm the service is building the "institutional-workflow-platform-20e55" branch with the Dockerfile.'
-            );
-          }
-        }, 9000);
-      })();
-    </script>
+    <script src="boot.js"></script>
   </head>
   <body>
     <div id="boot-splash">
@@ -110,7 +78,7 @@
       <p>Something prevented the application from starting. The details below can help diagnose it.</p>
       <code id="boot-error-detail"></code>
       <p style="font-size:11px;opacity:0.6">A stale cached build is the most common cause — try a hard refresh (Ctrl/Cmd+Shift+R).</p>
-      <button onclick="location.reload()">Reload workspace</button>
+      <button id="boot-reload" type="button">Reload workspace</button>
     </div>
     <noscript>
       <div style="padding:40px;font-family:sans-serif">CORTEXA requires JavaScript to run. Please enable JavaScript and reload.</div>
