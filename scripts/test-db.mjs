@@ -1,0 +1,135 @@
+// Runs the Supabase migrations in an in-process Postgres (PGlite) and checks
+// tenant isolation, permissions, escalation limits, grants and audit rules.
+import { PGlite } from '@electric-sql/pglite';
+import { readFileSync, readdirSync } from 'node:fs';
+
+const db = new PGlite();
+let pass = 0, fail = 0;
+const ok = (c, name) => { c ? pass++ : fail++; console.log(`${c ? 'PASS' : 'FAIL'}  ${name}`); };
+
+await db.exec(readFileSync('supabase/tests/prelude.sql', 'utf8'));
+for (const f of readdirSync('supabase/migrations').sort()) await db.exec(readFileSync(`supabase/migrations/${f}`, 'utf8'));
+
+const as = async (uid) => {
+  await db.exec('reset role');
+  if (uid) { await db.exec(`select set_config('request.jwt.claim.sub','${uid}',false)`); await db.exec('set role authenticated'); }
+  else { await db.exec(`select set_config('request.jwt.claim.sub','',false)`); await db.exec('set role anon'); }
+};
+const q = async (sql, params) => (await db.query(sql, params)).rows;
+const fails = async (sql, params) => { try { await db.query(sql, params); return null; } catch (e) { return e.message; } };
+
+const mk = async (email, verified = true) => (await db.query(
+  `insert into auth.users (email, email_confirmed_at, raw_user_meta_data) values ($1, ${verified ? 'now()' : 'null'}, '{}') returning id`, [email])).rows[0].id;
+
+await db.exec('reset role');
+const [ada, ben, cy, dee, eve] = [await mk('ada@alpha.org'), await mk('ben@alpha.org'), await mk('cy@beta.org'), await mk('dee@alpha.org'), await mk('eve@alpha.org', false)];
+
+// --- organisations
+await as(ada); const alpha = (await q(`select public.create_organisation('Alpha Foundation','ngo','Africa/Lagos') id`))[0].id;
+await as(cy);  const beta  = (await q(`select public.create_organisation('Beta Trading','business') id`))[0].id;
+ok(!!alpha && !!beta, 'organisations created by signed-in users');
+await as(ada);
+ok((await q(`select count(*)::int n from public.roles where org_id=$1`, [alpha]))[0].n === 10, 'ten role templates seeded');
+
+// --- isolation
+await as(ada);
+ok((await q(`select id from public.organisations`)).length === 1, 'ada sees only her own organisation');
+ok((await q(`select id from public.roles where org_id=$1`, [beta])).length === 0, 'ada cannot read beta roles');
+await as(cy);
+ok((await q(`select id from public.memberships where org_id=$1`, [alpha])).length === 0, 'cy cannot read alpha memberships');
+ok((await q(`select * from public.audit_log`)).every(r => r.org_id === beta), 'cy only sees beta audit entries');
+await as(null);
+ok((await fails(`select * from public.organisations`)) !== null, 'anon cannot read organisations');
+ok((await fails(`select public.create_organisation('X Org')`)) !== null, 'anon cannot create organisation');
+
+// --- invitations and acceptance
+await as(ada);
+const inv = (await q(`select public.invite_staff($1,'ben@alpha.org','secretary',null,'PA to the Director') id`, [alpha]))[0].id;
+ok(!!inv, 'owner invites staff');
+ok((await fails(`select public.invite_staff($1,'ben@alpha.org','staff')`, [alpha])) !== null, 'duplicate pending invitation rejected');
+await as(ben);
+ok((await q(`select count(*)::int n from public.organisations`))[0].n === 0, 'invitee sees nothing before accepting');
+ok((await q(`select public.accept_invitations() n`))[0].n === 1, 'invitee accepts after verified email');
+ok((await q(`select count(*)::int n from public.organisations`))[0].n === 1, 'member now sees organisation');
+await as(eve); await db.exec('reset role');
+await q(`insert into public.invitations (org_id,email,role_id,invited_by) select $1,'eve@alpha.org',id,$2 from public.roles where org_id=$1 and key='staff'`, [alpha, ada]);
+await as(eve);
+ok((await fails(`select public.accept_invitations()`)) !== null, 'unverified email cannot accept an invitation');
+
+// --- permissions and escalation
+await as(ben);
+ok((await fails(`select public.invite_staff($1,'dee@alpha.org','staff')`, [alpha])) !== null, 'secretary cannot invite (no users.manage)');
+ok((await fails(`update public.memberships set role_id=(select id from public.roles where org_id=$1 and key='owner') where user_id=$2`, [alpha, ben])) !== null,
+   'member cannot self-promote by direct update (no table privilege)');
+await as(ada);
+await q(`select public.change_member_role($1,$2,'admin')`, [alpha, ben]);
+await as(ben);
+ok((await fails(`select public.invite_staff($1,'dee@alpha.org','owner')`, [alpha])) !== null, 'admin cannot invite an owner (escalation blocked)');
+ok((await fails(`select public.invite_staff($1,'dee@alpha.org','executive')`, [alpha])) !== null, 'admin cannot assign executive powers they lack');
+ok((await q(`select public.invite_staff($1,'dee@alpha.org','staff') id`, [alpha])).length === 1, 'admin can invite ordinary staff');
+ok((await fails(`select public.set_member_status($1,$2,'suspended')`, [alpha, ada])) !== null, 'admin cannot suspend the owner');
+ok((await fails(`select public.change_member_role($1,$2,'staff')`, [alpha, ada])) !== null, 'admin cannot demote the owner');
+
+// --- last owner
+await as(ada);
+ok((await fails(`update public.memberships set status='suspended' where user_id=$1`, [ada])) !== null, 'last active owner cannot be suspended');
+ok((await fails(`delete from public.memberships where user_id=$1`, [ada])) !== null, 'direct delete of a membership is not permitted');
+
+// --- custom role edits
+await db.exec('reset role');
+await q(`insert into public.roles (org_id,key,name) values ($1,'desk_clerk','Desk Clerk')`, [alpha]);
+await as(ben);
+const clerk = (await q(`select id from public.roles where org_id=$1 and key='desk_clerk'`, [alpha]))[0].id;
+await q(`insert into public.role_permissions (role_id,permission) values ($1,'documents.view')`, [clerk]);
+ok(true, 'admin can give a custom role a permission they hold');
+ok((await fails(`insert into public.role_permissions (role_id,permission) values ($1,'documents.sign')`, [clerk])) !== null, 'admin cannot grant a permission they do not hold');
+const sysRole = (await q(`select id from public.roles where org_id=$1 and key='staff'`, [alpha]))[0].id;
+ok((await fails(`insert into public.role_permissions (role_id,permission) values ($1,'documents.edit')`, [sysRole])) !== null, 'system roles cannot be edited from the client');
+const before = (await q(`select count(*)::int n from public.role_permissions where role_id=$1`, [sysRole]))[0].n;
+await fails(`delete from public.role_permissions where role_id=$1`, [sysRole]);
+ok((await q(`select count(*)::int n from public.role_permissions where role_id=$1`, [sysRole]))[0].n === before, 'system role permissions unchanged by delete attempt');
+
+// --- temporary access grants
+await as(ada);
+await as(dee); await q(`select public.accept_invitations()`);
+const canFin = async (u) => { await as(u); return (await q(`select private.has_permission($1,'finance.view') ok`, [alpha]))[0].ok; };
+ok(!(await canFin(dee)), 'staff has no finance.view by default');
+await as(ada);
+const g = (await q(`select public.issue_access_grant($1,$2,'finance.view',30,'Quarterly review') id`, [alpha, dee]))[0].id;
+ok(await canFin(dee), 'temporary grant gives finance.view');
+await as(ada); await q(`select public.revoke_access_grant($1)`, [g]);
+ok(!(await canFin(dee)), 'revoked grant removes access');
+await as(ada);
+ok((await fails(`select public.issue_access_grant($1,$2,'finance.view',60*24*8,'too long')`, [alpha, dee])) !== null, 'grant longer than 7 days refused');
+const g2 = (await q(`select public.issue_access_grant($1,$2,'finance.view',5,'Short') id`, [alpha, dee]))[0].id;
+await db.exec('reset role'); await q(`update public.access_grants set expires_at = now() - interval '1 minute', starts_at = now() - interval '10 minutes' where id=$1`, [g2]);
+ok(!(await canFin(dee)), 'expired grant gives no access');
+await as(ben);
+ok((await fails(`select public.issue_access_grant($1,$2,'finance.view',5,'x')`, [alpha, dee])) !== null, 'admin cannot issue a grant for a permission their own role lacks');
+await as(ada);
+await q(`select public.issue_access_grant($1,$2,'finance.view',30,'Audit prep')`, [alpha, dee]);
+await q(`select public.set_member_status($1,$2,'suspended','left on leave')`, [alpha, dee]);
+await as(dee);
+ok((await q(`select count(*)::int n from public.organisations`))[0].n === 0, 'suspended member loses organisation access');
+ok(!(await q(`select private.has_permission($1,'finance.view') ok`, [alpha]))[0].ok, 'suspension kills temporary grants');
+
+// --- audit
+await as(ada);
+const acts = (await q(`select action from public.audit_log where org_id=$1`, [alpha])).map(r => r.action);
+ok(['organisation.created','staff.invited','staff.joined','access.granted','access.revoked','member.status.suspended'].every(a => acts.includes(a)), 'key actions appear in the audit log');
+ok((await fails(`update public.audit_log set action='x'`)) !== null, 'audit log cannot be updated by clients');
+await db.exec('reset role');
+ok((await fails(`update public.audit_log set action='x'`)) !== null, 'audit log cannot be updated even by the owner role');
+ok((await fails(`delete from public.audit_log`)) !== null, 'audit log cannot be deleted');
+ok((await fails(`truncate public.audit_log`)) !== null, 'audit log cannot be truncated');
+await as(ben);
+ok((await q(`select count(*)::int n from public.audit_log`))[0].n > 0, 'admin with audit.view can read audit');
+await as(cy);
+ok((await q(`select count(*)::int n from public.audit_log where org_id=$1`, [alpha]))[0].n === 0, 'other organisation cannot read alpha audit');
+
+// --- private schema not exposed
+await as(ada);
+ok((await fails(`select private.write_audit($1,'x','y','z')`, [alpha])) !== null, 'clients cannot call private.write_audit');
+
+console.log(`\n${pass} passed, ${fail} failed`);
+process.exit(fail ? 1 : 0);

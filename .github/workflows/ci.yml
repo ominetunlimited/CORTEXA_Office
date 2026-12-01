@@ -15,6 +15,7 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm run build:fast
+      - run: npm run test:db
       - name: Production server starts and serves the app
         run: |
           PORT=3999 node server.cjs &

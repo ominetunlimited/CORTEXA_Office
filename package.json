@@ -8,7 +8,8 @@
     "build:fast": "vite build",
     "typecheck": "tsc --noEmit",
     "start": "node server.cjs",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test:db": "node scripts/test-db.mjs"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.1.0",
@@ -26,6 +27,7 @@
     "uuid": "^9.0.1"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "^0.6.1",
     "@tailwindcss/vite": "^4.1.7",
     "@types/canvas-confetti": "^1.6.4",
     "@types/react": "^18.2.0",
