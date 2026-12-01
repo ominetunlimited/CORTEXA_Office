@@ -5,6 +5,13 @@
    and are not allowed to cover the workspace. */
 (function () {
   var boot = (window.__cortexaBoot = { started: Date.now(), mounted: false });
+  /* apply the saved appearance before first paint to avoid a light flash */
+  try {
+    var t = localStorage.getItem('cortexa.theme') || 'system';
+    var dark = t === 'dark' || (t === 'system' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+    document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+  } catch (e) { /* ignore */ }
+
   var BENIGN = /ResizeObserver loop|Script error\.?$|Non-Error promise rejection/i;
 
   function showDiag(title, detail) {

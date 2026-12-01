@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { DEMO_MODE } from '../lib/config';
 import { useStore } from '../lib/store';
-import { CortexaSeal, IcChevL, IcShield, IcCheck, IcMail, IcClock, IcPlus, IcX, IcSeal } from '../components/icons';
+import { BrandHorizontal, BrandSymbol } from '../components/brand';
+import { IcChevL, IcShield, IcCheck, IcMail, IcClock, IcPlus, IcX, IcSeal } from '../components/icons';
 import { Field, RoleBadge, ToastHost, Tabs } from '../components/ui';
 import { OtpInput, CountrySelect, PasswordMeter, PasswordField, Spinner, Alert } from '../components/authbits';
 import { cx, pad } from '../lib/utils';
@@ -25,13 +26,7 @@ export function Login() {
       <BrandPanel />
       <div className="flex-1 flex items-center justify-center p-6 overflow-y-auto">
         <div className="w-full max-w-md anim-rise py-8">
-          <div className="lg:hidden flex items-center gap-2.5 mb-6">
-            <span className="text-pine-700"><CortexaSeal size={38} /></span>
-            <div>
-              <p className="font-display font-extrabold text-[18px] text-ink leading-none">CORTEXA</p>
-              <p className="text-[10px] text-ink-faint uppercase tracking-[0.14em] mt-0.5">Institutional Registry</p>
-            </div>
-          </div>
+          <div className="lg:hidden mb-6"><BrandHorizontal surface="onLight" height={44} /></div>
 
           {screen === 'signin' && <SignIn onRegister={() => setScreen('register')} onVerify={(em) => { setVerifyEmail(em); setScreen('verify'); }} demoAccounts={demoAccounts} demoLogin={demoLogin} />}
           {screen === 'register' && <Register onBack={() => setScreen('signin')} onVerify={(em) => { setVerifyEmail(em); setScreen('verify'); }} />}
@@ -47,17 +42,12 @@ export function Login() {
 function BrandPanel() {
   return (
     <div className="hidden lg:flex flex-col w-[44%] xl:w-[40%] bg-pine-900 sidebar-texture text-pine-100 p-10 xl:p-14 relative overflow-hidden">
-      <div className="absolute -right-24 -bottom-24 text-pine-800 opacity-60"><span className="block seal-spin"><CortexaSeal size={420} /></span></div>
-      <div className="flex items-center gap-3 relative">
-        <span className="text-brass-400"><CortexaSeal size={44} /></span>
-        <div>
-          <p className="font-display font-extrabold text-[22px] tracking-tight text-paper leading-none">CORTEXA</p>
-          <p className="text-[11px] text-pine-300 mt-1 tracking-[0.14em] uppercase">Institutional Registry</p>
-        </div>
-      </div>
+      <span aria-hidden className="pointer-events-none absolute -right-40 -bottom-40 size-[520px] rounded-full border border-white/10" />
+      <span aria-hidden className="pointer-events-none absolute -right-20 -bottom-20 size-[360px] rounded-full border border-white/10" />
+      <div className="relative"><BrandHorizontal surface="onDark" height={64} /></div>
       <div className="mt-auto relative">
         <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-brass-400">The institutional memory doctrine</p>
-        <h1 className="font-display font-extrabold text-[30px] xl:text-[35px] leading-[1.12] text-paper mt-3 tracking-tight max-w-md">
+        <h1 className="font-display font-extrabold text-[30px] xl:text-[35px] leading-[1.12] text-white mt-3 tracking-tight max-w-md">
           Every document has a history.<br />Every task has a deadline.<br />Every action leaves a record.
         </h1>
         <div className="mt-8 grid grid-cols-2 gap-x-8 gap-y-2.5 max-w-md">
@@ -67,12 +57,12 @@ function BrandPanel() {
             ['Executive workflow', 'Approvals · delegation · decisions'],
             ['Meetings & invitations', 'Calendar · minutes · action points'],
             ['Records vault', 'Versions · OCR text · retention'],
-            ['Security by architecture', 'Tenancy · RBAC · audit trail'],
+            ['Built for accountability', 'Roles · approvals · audit trail'],
           ].map(([t, s]) => (
             <div key={t} className="flex gap-2.5 items-start">
               <span className="text-brass-400 mt-1"><IcCheck size={12} /></span>
               <div>
-                <p className="text-[13px] font-semibold text-paper">{t}</p>
+                <p className="text-[13px] font-semibold text-white">{t}</p>
                 <p className="text-[11px] text-pine-300">{s}</p>
               </div>
             </div>
@@ -80,7 +70,7 @@ function BrandPanel() {
         </div>
         <div className="flex items-center gap-2 mt-10 text-[10.5px] text-pine-300/80">
           <IcShield size={13} />
-          <p>Email-verified accounts · salted password hashing · progressive brute-force lockout · session revocation · append-only audit</p>
+          <p>Demonstration build: sign-in and records stay in this browser until the secure server backend is connected.</p>
         </div>
       </div>
     </div>
@@ -492,7 +482,7 @@ export function SetupWizard() {
   return (
     <div className="min-h-screen ledger-bg flex flex-col">
       <header className="px-6 py-4 border-b border-line flex items-center gap-3">
-        <span className="text-pine-700"><CortexaSeal size={34} /></span>
+        <BrandSymbol surface="onLight" size={34} />
         <div>
           <p className="font-display font-extrabold text-[16px] text-ink leading-none">CORTEXA</p>
           <p className="text-[10.5px] text-ink-faint mt-0.5">Setting up <span className="font-semibold text-ink">{org?.name}</span></p>
@@ -597,7 +587,7 @@ export function SetupWizard() {
                 </Field>
                 <div className="card !bg-pine-900 border-pine-800 p-4">
                   <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-brass-400">Live preview</p>
-                  <p className="font-mono text-[17px] text-paper mt-1.5">{prefix || 'ORG'}/{deps[0]?.code || 'ADM'}/{year}/0001</p>
+                  <p className="font-mono text-[17px] text-white mt-1.5">{prefix || 'ORG'}/{deps[0]?.code || 'ADM'}/{year}/0001</p>
                   <p className="font-mono text-[12px] text-pine-300 mt-1">{prefix || 'ORG'}/OUT/{year}/0001 · {prefix || 'ORG'}/{deps[1]?.code || 'FIN'}/{year}/0001</p>
                 </div>
               </div>

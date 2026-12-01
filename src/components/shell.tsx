@@ -12,6 +12,8 @@ import {
   IcPaperclip, IcEdit, IcRegistry, IcClock, IcCheck,
 } from './icons';
 import { SESSION_IDLE_MS, SESSION_ABS_MS } from '../lib/security';
+import { BrandLockup, BrandSymbol } from './brand';
+import { getThemeChoice, setThemeChoice, type ThemeChoice } from '../lib/theme';
 
 const TITLES: Record<string, string> = {
   dashboard: 'Dashboard', 'desk-secretary': 'Secretary Desk', 'desk-executive': 'Executive Desk',
@@ -69,6 +71,25 @@ function NetworkPill() {
       <span className={cx('dot', m.dot, net === 'syncing' && 'animate-pulse', net === 'offline' && 'pulse-urgent')} />
       {m.label}
     </span>
+  );
+}
+
+function ThemeSwitch() {
+  const [choice, setChoice] = useState<ThemeChoice>(() => getThemeChoice());
+  const opts: { v: ThemeChoice; label: string }[] = [{ v: 'light', label: 'Light' }, { v: 'dark', label: 'Dark' }, { v: 'system', label: 'System' }];
+  return (
+    <div className="px-4 py-3 border-b border-line-soft">
+      <p className="text-[10.5px] font-bold uppercase tracking-[0.14em] text-ink-faint mb-1.5">Appearance</p>
+      <div role="radiogroup" aria-label="Appearance" className="grid grid-cols-3 gap-1 p-1 rounded-lg bg-pine-50">
+        {opts.map((o) => (
+          <button key={o.v} role="radio" aria-checked={choice === o.v}
+            onClick={() => { setChoice(o.v); setThemeChoice(o.v); }}
+            className={cx('h-7 rounded-md text-[12px] font-semibold cursor-pointer transition-colors', choice === o.v ? 'bg-card text-ink shadow-sm' : 'text-ink-soft hover:text-ink')}>
+            {o.label}
+          </button>
+        ))}
+      </div>
+    </div>
   );
 }
 
@@ -188,22 +209,19 @@ export function Shell({ children }: { children: React.ReactNode }) {
       {/* ── sidebar ── */}
       {sideOpen && <div className="fixed inset-0 z-40 bg-pine-950/50 lg:hidden anim-fade" onClick={() => setSideOpen(false)} />}
       <aside className={cx(
-        'fixed lg:sticky top-0 z-40 h-screen w-[248px] shrink-0 bg-pine-900 sidebar-texture text-pine-100 flex flex-col transition-transform duration-300 lg:translate-x-0',
+        'fixed lg:sticky top-0 z-40 h-screen w-[248px] shrink-0 bg-pine-900 sidebar-texture text-pine-200 flex flex-col transition-transform duration-300 lg:translate-x-0',
         sideOpen ? 'translate-x-0' : '-translate-x-full',
       )}>
-        <button className="lg:hidden absolute right-3 top-4 text-pine-200 hover:text-paper cursor-pointer" onClick={() => setSideOpen(false)} aria-label="Close menu"><IcX size={18} /></button>
-        <div className="flex items-center gap-2.5 px-4 pt-5 pb-4">
-          <span className="text-brass-400"><CortexaSeal size={36} /></span>
-          <div className="min-w-0">
-            <p className="font-display font-extrabold text-[16px] tracking-tight text-paper leading-none">CORTEXA</p>
-            <p className="text-[10.5px] text-pine-300 mt-1 truncate">{org?.name ?? 'Institutional Registry'}</p>
-          </div>
+        <button className="lg:hidden absolute right-3 top-4 text-pine-200 hover:text-white cursor-pointer" onClick={() => setSideOpen(false)} aria-label="Close menu"><IcX size={18} /></button>
+        <div className="px-4 pt-5 pb-4">
+          <BrandLockup surface="onDark" size={38} />
+          <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-pine-300/70 mt-3.5 truncate">{org?.name ?? 'Workspace'}</p>
         </div>
         <div className="mx-4 border-t border-white/10" />
         <nav className="flex-1 overflow-y-auto px-2.5 py-3 space-y-4">
           {NAV.map((g) => (
             <div key={g.section}>
-              <p className="px-2.5 mb-1 text-[9.5px] font-bold uppercase tracking-[0.18em] text-pine-300/60">{g.section}</p>
+              <p className="px-2.5 mb-1 text-[9.5px] font-bold uppercase tracking-[0.18em] text-pine-300/70">{g.section}</p>
               <div className="space-y-0.5">
                 {g.items.map((it) => (
                   <button key={it.name} className={cx('nav-item', isActive(it.name) && 'active')} onClick={() => navTo({ name: it.name })}>
@@ -217,7 +235,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
           ))}
           {showAdmin && (
             <div>
-              <p className="px-2.5 mb-1 text-[9.5px] font-bold uppercase tracking-[0.18em] text-pine-300/60">Administration</p>
+              <p className="px-2.5 mb-1 text-[9.5px] font-bold uppercase tracking-[0.18em] text-pine-300/70">Administration</p>
               <button className={cx('nav-item', isActive('admin') && 'active')} onClick={() => navTo({ name: 'admin' })}>
                 <IcShield size={16} /><span className="flex-1 text-left">Admin Console</span>
               </button>
@@ -228,22 +246,23 @@ export function Shell({ children }: { children: React.ReactNode }) {
           <div className="flex items-center gap-2.5">
             {me && <Avatar name={me.name} color={me.color} size={34} />}
             <div className="min-w-0 flex-1">
-              <p className="text-[12.5px] font-semibold text-paper truncate">{me?.name}</p>
-              <p className="text-[10.5px] text-pine-300 truncate">{me?.title}</p>
+              <p className="text-[12.5px] font-semibold text-white truncate">{me?.name}</p>
+              <p className="text-[10.5px] text-pine-200 truncate">{me?.title}</p>
             </div>
             <button onClick={() => logout()} className="text-pine-300 hover:text-clay-500 transition-colors cursor-pointer p-1" title="Sign out" aria-label="Sign out">
               <IcLogout size={16} />
             </button>
           </div>
-          <p className="text-[9.5px] text-pine-300/50 mt-2.5 leading-relaxed">Every document has a history.<br />Every action leaves a record.</p>
+          <p className="text-[9.5px] text-pine-300/70 mt-2.5 leading-relaxed">Your office never closes.<br />Work never stops.</p>
         </div>
       </aside>
 
       {/* ── main column ── */}
       <div className="flex-1 min-w-0 flex flex-col ledger-bg">
-        <header className="sticky top-0 z-30 bg-paper/85 backdrop-blur border-b border-line">
+        <header className="sticky top-0 z-30 bg-card/90 backdrop-blur border-b border-line">
           <div className="flex items-center gap-3 px-4 sm:px-6 h-14">
             <button className="lg:hidden text-ink-soft hover:text-ink cursor-pointer" onClick={() => setSideOpen(true)} aria-label="Open menu"><IcMenu size={20} /></button>
+            <span className="lg:hidden shrink-0"><BrandSymbol surface="onLight" size={30} /></span>
             <div className="min-w-0">
               <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-ink-faint leading-none hidden sm:block">{org?.name}</p>
               <h2 className="font-display font-bold text-[14.5px] text-ink leading-tight truncate">{TITLES[route.name] ?? 'Cortexa'}</h2>
@@ -297,6 +316,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
                         <span className="chip bg-moss-100 text-moss-700"><IcCheck size={10} /> Verified</span>
                       </div>
                     </div>
+                    <ThemeSwitch />
                     <button className="w-full flex items-center gap-2 px-4 py-2.5 text-[13px] text-ink-soft hover:bg-pine-50 hover:text-pine-700 cursor-pointer"
                       onClick={() => { setUserOpen(false); nav({ name: 'account' }); }}>
                       <IcShield size={15} /> Profile & security
@@ -312,13 +332,30 @@ export function Shell({ children }: { children: React.ReactNode }) {
           <div className="md:hidden px-4 pb-2.5"><GlobalSearch /></div>
         </header>
 
-        <main id="main-content" tabIndex={-1} className="flex-1 px-4 sm:px-6 py-5 max-w-[1440px] w-full mx-auto outline-none">{children}</main>
+        <main id="main-content" tabIndex={-1} className="flex-1 px-4 sm:px-6 py-5 pb-24 lg:pb-5 max-w-[1440px] w-full mx-auto outline-none">{children}</main>
         <footer className="px-6 py-3 border-t border-line text-[10.5px] text-ink-faint flex flex-wrap items-center gap-x-4 gap-y-1">
-          <span className="font-mono">CORTEXA · demo tenant</span>
-          <span>Multi-tenant isolation enforced per organisation</span>
-          <span className="ml-auto">Records in this workspace persist in your browser</span>
+          <span className="font-mono">CORTEXA Office · demonstration workspace</span>
+          <span className="ml-auto">Records in this build are stored only in this browser</span>
         </footer>
       </div>
+
+      {/* mobile primary navigation: the five things a person on a phone does most */}
+      <nav aria-label="Primary" className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-card/95 backdrop-blur border-t border-line grid grid-cols-5 px-2 pt-1.5 pb-[calc(0.5rem+env(safe-area-inset-bottom))]">
+        {([
+          { name: 'dashboard', label: 'Home', icon: IcGrid },
+          { name: 'documents', label: 'Files', icon: IcFile },
+          { name: 'tasks', label: 'Tasks', icon: IcCheckSquare },
+          { name: 'calendar', label: 'Calendar', icon: IcCalendar },
+        ] as { name: Route['name']; label: string; icon: (p: { size?: number }) => React.ReactElement }[]).map((it) => (
+          <button key={it.name} onClick={() => navTo({ name: it.name })} aria-current={isActive(it.name) ? 'page' : undefined}
+            className={cx('flex flex-col items-center gap-1 py-1.5 text-[10px] font-semibold cursor-pointer rounded-lg', isActive(it.name) ? 'text-pine-700' : 'text-ink-faint')}>
+            <it.icon size={20} />{it.label}
+          </button>
+        ))}
+        <button onClick={() => setSideOpen(true)} className="flex flex-col items-center gap-1 py-1.5 text-[10px] font-semibold text-ink-faint cursor-pointer rounded-lg">
+          <IcMenu size={20} />More
+        </button>
+      </nav>
 
       <QAHost open={qa} onClose={() => setQa(null)} />
       <NotificationsPanel open={notifOpen} onClose={() => setNotifOpen(false)} items={myNotifs} onRead={markNotificationRead} onReadAll={markAllNotificationsRead} nav={nav} />

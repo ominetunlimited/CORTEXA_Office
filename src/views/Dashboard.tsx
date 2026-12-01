@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { useStore } from '../lib/store';
-import { PageHead, Stat, Chip, EmptyState, Reveal, Avatar } from '../components/ui';
+import { Stat, Chip, EmptyState, Reveal, Avatar } from '../components/ui';
 import { QAHost, type QAKey } from '../components/quick';
 import {
   IcCalendar, IcEnvelope, IcCheckSquare, IcStamp, IcAlert, IcSeal, IcClock, IcChevR,
@@ -108,11 +108,27 @@ export function Dashboard() {
 
   return (
     <div>
-      <PageHead
-        kicker={`${org?.name ?? ''} · ${new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}`}
-        title={`${greeting}, ${firstName}.`}
-        sub="The state of the institution — what happened, what is happening, and what needs to happen."
-      />
+      {/* hero: greeting plus the three things that most need a person's attention */}
+      <section className="relative overflow-hidden rounded-2xl text-white mb-5 px-5 sm:px-8 py-6 sm:py-7 shadow-[0_14px_32px_rgba(23,15,66,0.18)]"
+        style={{ background: 'linear-gradient(110deg,#170f42 0%,#20215f 58%,#0a6e9e 100%)' }}>
+        <span aria-hidden className="pointer-events-none absolute -right-24 -top-40 size-[340px] rounded-full border border-white/10" />
+        <span aria-hidden className="pointer-events-none absolute right-10 -top-28 size-[250px] rounded-full border border-white/10" />
+        <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#75dff0]">
+          {org?.name ?? ''} · {new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}
+        </p>
+        <h1 className="font-display font-bold text-[24px] sm:text-[28px] tracking-[-0.03em] mt-2">{greeting}, {firstName}.</h1>
+        <p className="text-[13px] text-[#c8c8e2] mt-1.5 max-w-xl">
+          {attention.length > 0
+            ? `${attention.reduce((n, a) => n + a.count, 0)} item${attention.reduce((n, a) => n + a.count, 0) === 1 ? '' : 's'} need your attention today.`
+            : 'Nothing is waiting on you right now. The register is in good order.'}
+        </p>
+        <div className="flex flex-wrap gap-2 mt-4">
+          {(canUser('create') || canUser('register')) && (
+            <button className="btn bg-white text-pine-900 hover:bg-pine-100 font-semibold" onClick={() => setQa('doc')}>＋ Upload a document</button>
+          )}
+          <button className="btn border border-white/30 bg-white/10 text-white hover:bg-white/20" onClick={() => nav({ name: 'tasks' })}>Open my tasks</button>
+        </div>
+      </section>
 
       {/* executive summary strip */}
       <Reveal>
@@ -137,7 +153,7 @@ export function Dashboard() {
       </Reveal>
 
       <div className="grid lg:grid-cols-3 gap-5">
-        <div className="lg:col-span-2 space-y-5">
+        <div className="lg:col-span-2 space-y-5 min-w-0">
           {/* today's agenda */}
           <Reveal>
             <section className="card">
@@ -231,7 +247,7 @@ export function Dashboard() {
         </div>
 
         {/* right column */}
-        <div className="space-y-5">
+        <div className="space-y-5 min-w-0">
           <Reveal delay={40}>
             <section className="card">
               <header className="px-4 pt-3.5 pb-2.5 border-b border-line-soft">
@@ -277,7 +293,7 @@ export function Dashboard() {
               <p className="text-[10.5px] font-bold uppercase tracking-[0.16em] text-brass-400">Upcoming · next 7 days</p>
               {data.upcoming.slice(0, 3).map((m) => (
                 <button key={m.id} onClick={() => nav({ name: 'meeting', id: m.id })} className="w-full text-left mt-2.5 group cursor-pointer">
-                  <p className="text-[12.5px] font-semibold text-paper group-hover:text-brass-300 transition-colors truncate">{m.title}</p>
+                  <p className="text-[12.5px] font-semibold text-white group-hover:text-brass-300 transition-colors truncate">{m.title}</p>
                   <p className="text-[11px] text-pine-300">{fmtDate(m.date)} · {fmtTime12(m.startTime)} · {m.venue}</p>
                 </button>
               ))}

@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1400 500" width="1400" height="500" role="img" aria-labelledby="t d">
+  <title id="t">CORTEXA Office horizontal logo, light, transparent</title>
+  <desc id="d">CORTEXA Office horizontal logo, light, transparent background.</desc>
+  <defs>
+    <linearGradient id="gRing" gradientUnits="userSpaceOnUse" x1="5" y1="0" x2="712" y2="0"><stop offset="0" stop-color="#00B4D8"/><stop offset="0.5" stop-color="#0A72C2"/><stop offset="1" stop-color="#7A0BDB"/></linearGradient>
+    <linearGradient id="gBand" gradientUnits="userSpaceOnUse" x1="0" y1="118" x2="0" y2="690"><stop offset="0" stop-color="#0A0830"/><stop offset="0.55" stop-color="#14247A"/><stop offset="1" stop-color="#1456C9"/></linearGradient>
+    <linearGradient id="gW1" gradientUnits="userSpaceOnUse" x1="262" y1="0" x2="797" y2="0"><stop offset="0" stop-color="#0A72C2"/><stop offset="0.5" stop-color="#7A0BDB"/><stop offset="1" stop-color="#D42A6E"/></linearGradient>
+    <linearGradient id="gW2" gradientUnits="userSpaceOnUse" x1="245" y1="0" x2="790" y2="0"><stop offset="0" stop-color="#7A0BDB"/><stop offset="0.5" stop-color="#D42A6E"/><stop offset="1" stop-color="#E85A4C"/></linearGradient>
+    <linearGradient id="gW3" gradientUnits="userSpaceOnUse" x1="265" y1="0" x2="768" y2="0"><stop offset="0" stop-color="#D42A6E"/><stop offset="0.5" stop-color="#E85A4C"/><stop offset="1" stop-color="#F08A2E"/></linearGradient>
+    <linearGradient id="gX1" gradientUnits="userSpaceOnUse" x1="2" y1="0" x2="46" y2="56"><stop offset="0" stop-color="#00B4D8"/><stop offset="1" stop-color="#0A72C2"/></linearGradient>
+    <linearGradient id="gX2" gradientUnits="userSpaceOnUse" x1="46" y1="0" x2="2" y2="56"><stop offset="0" stop-color="#D42A6E"/><stop offset="1" stop-color="#F08A2E"/></linearGradient>
+  </defs>
+  <g id="symbol-placement" transform="translate(97.70,68.30) scale(0.46)">
+  <g id="symbol">
+    <path id="c-ring" fill="url(#gRing)" d="M691.7,128.7 A395,395 0 1 0 712.2,637.0 L573.9,637.0 A298,298 0 1 1 620.1,194.1 Z"/>
+    <path id="c-inner-band" fill="url(#gBand)" d="M282.6,121.1 A285,285 0 1 0 339.2,686.7 A298,298 0 0 1 282.6,121.1 Z"/>
+    <path id="wing-top" fill="url(#gW1)" d="M262,518 C300,455 335,395 365,350 C390,310 420,292 465,292 H797 C770,345 745,382 700,382 H440 C385,385 335,445 262,518 Z"/>
+    <path id="wing-middle" fill="url(#gW2)" d="M245,563 C285,520 305,480 335,445 C360,420 395,412 450,412 H790 C770,450 745,495 700,495 H390 C335,500 295,525 245,563 Z"/>
+    <path id="wing-bottom" fill="url(#gW3)" d="M265,570 C310,562 345,583 365,596 C378,604 390,608 410,608 H680 C715,608 735,585 768,527 H400 C345,527 300,550 265,570 Z"/>
+  </g>
+  </g>
+  <g id="wordmark-placement" transform="translate(520.00,170.00) scale(1.45)">
+  <g id="wordmark" fill="none" stroke="#170F42" stroke-width="7" stroke-linejoin="miter" stroke-linecap="butt">
+    <g id="wordmark-C0" transform="translate(0,0)"><path d="M46.77,12.25 A24.5,24.5 0 1 0 46.77,43.75"/></g>
+    <g id="wordmark-O1" transform="translate(72,0)"><circle cx="28" cy="28" r="24.5"/></g>
+    <g id="wordmark-R2" transform="translate(144,0)"><path d="M3.5,56 V3.5 H30 A12.25,12.25 0 0 1 30,28 H3.5 M26,28 L44,56"/></g>
+    <g id="wordmark-T3" transform="translate(208,0)"><path d="M0,3.5 H44 M22,3.5 V56"/></g>
+    <g id="wordmark-E4" transform="translate(268,0)"><path d="M3.5,0 V56 M3.5,3.5 H40 M3.5,52.5 H40 M3.5,28 H34"/></g>
+    <g id="wordmark-X5" transform="translate(324,0)"><path d="M2,0 L46,56" stroke="url(#gX1)"/><path d="M46,0 L2,56" stroke="url(#gX2)"/></g>
+    <g id="wordmark-A6" transform="translate(388,0)"><path stroke-linejoin="bevel" d="M2,56 L28,0 L54,56"/></g>
+  </g>
+  </g>
+  <g id="office-placement" transform="translate(520.00,291.00) scale(0.72)">
+  <g id="office" fill="none" stroke="#170F42" stroke-width="9" stroke-linejoin="miter" stroke-linecap="butt">
+    <g id="office-O0" transform="translate(0,0)"><circle cx="28" cy="28" r="24.5"/></g>
+    <g id="office-F1" transform="translate(96,0)"><path d="M3.5,56 V3.5 H40 M3.5,28 H34"/></g>
+    <g id="office-F2" transform="translate(180,0)"><path d="M3.5,56 V3.5 H40 M3.5,28 H34"/></g>
+    <g id="office-I3" transform="translate(264,0)"><path d="M3.5,0 V56"/></g>
+    <g id="office-C4" transform="translate(311,0)"><path d="M46.77,12.25 A24.5,24.5 0 1 0 46.77,43.75"/></g>
+    <g id="office-E5" transform="translate(407,0)"><path d="M3.5,0 V56 M3.5,3.5 H40 M3.5,52.5 H40 M3.5,28 H34"/></g>
+  </g>
+  </g>
+
+</svg>
