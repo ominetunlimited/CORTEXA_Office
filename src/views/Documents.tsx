@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { useStore, canSee } from '../lib/store';
 import { PageHead, Chip, EmptyState, Drawer, KV, Avatar, Field, Modal, Confirm, Hi, Seg } from '../components/ui';
+import { MinutingPanel } from './MinutingPanel';
 import { QAHost } from '../components/quick';
 import {
   DOC_CATEGORIES, DOC_STATUS_META, SECURITY_META, SECURITY_LEVELS, APPROVAL_META,
@@ -18,6 +19,7 @@ export function Documents() {
   const [sec, setSec] = useState('');
   const [status, setStatus] = useState('');
   const [qa, setQa] = useState(false);
+  const [mineOnly, setMineOnly] = useState(false);
 
   const docs = useMemo(() => {
     const qq = q.trim().toLowerCase();
@@ -27,9 +29,10 @@ export function Documents() {
       .filter((d) => !deptId || d.departmentId === deptId)
       .filter((d) => !sec || d.security === sec)
       .filter((d) => !status || d.status === status)
+      .filter((d) => !mineOnly || d.routeToUserId === me?.id)
       .filter((d) => !qq || [d.title, d.fileNumber, d.fileName, d.body, d.category].some((s) => s?.toLowerCase().includes(qq)))
       .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-  }, [db.documents, me, q, cat, deptId, sec, status]);
+  }, [db.documents, me, q, cat, deptId, sec, status, mineOnly]);
 
   const sel = route.id ? db.documents.find((d) => d.id === route.id) : undefined;
 
@@ -49,6 +52,10 @@ export function Documents() {
         <select className="input !w-auto" value={status} onChange={(e) => setStatus(e.target.value)}><option value="">Status</option>{Object.keys(DOC_STATUS_META).map((s) => <option key={s}>{s}</option>)}</select>
         <select className="input !w-auto hidden sm:block" value={sec} onChange={(e) => setSec(e.target.value)}><option value="">Security</option>{SECURITY_LEVELS.map((s) => <option key={s}>{s}</option>)}</select>
         <select className="input !w-auto hidden md:block" value={deptId} onChange={(e) => setDeptId(e.target.value)}><option value="">Department</option>{departments.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</select>
+        <button type="button" aria-pressed={mineOnly} onClick={() => setMineOnly((v) => !v)}
+          className={cx('btn-sm h-9 px-3 rounded-md border text-[12px] font-semibold cursor-pointer', mineOnly ? 'bg-pine-700 text-white border-pine-700' : 'bg-card text-ink-soft border-line')}>
+          On my desk ({db.documents.filter((d) => d.orgId === me?.orgId && !d.archived && d.routeToUserId === me?.id).length})
+        </button>
         <span className="ref text-ink-faint ml-auto">{docs.length} record{docs.length === 1 ? '' : 's'}</span>
       </div>
 
@@ -61,7 +68,7 @@ export function Documents() {
         <div className="card overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full min-w-[820px]">
-              <thead><tr><th className="th">File №</th><th className="th">Title</th><th className="th">Category</th><th className="th">Security</th><th className="th">Status</th><th className="th">Version</th><th className="th">Owner</th><th className="th">Updated</th></tr></thead>
+              <thead><tr><th className="th">File №</th><th className="th">Title</th><th className="th">Category</th><th className="th">Security</th><th className="th">Status</th><th className="th">Version</th><th className="th">With</th><th className="th">Owner</th><th className="th">Updated</th></tr></thead>
               <tbody>
                 {docs.map((d) => {
                   const owner = users.find((u) => u.id === d.ownerId);
@@ -76,6 +83,7 @@ export function Documents() {
                       <td className="td"><Chip meta={SECURITY_META[d.security]} /></td>
                       <td className="td"><Chip meta={DOC_STATUS_META[d.status]} /></td>
                       <td className="td ref">v{d.versions[d.versions.length - 1].version} <span className="text-ink-faint">({d.versions.length})</span></td>
+                      <td className="td whitespace-nowrap text-[12px] text-ink-soft">{d.routeToUserId === me?.id ? <span className="font-semibold text-brass-700">You</span> : users.find((u) => u.id === d.routeToUserId)?.name.split(' ')[0] ?? '·'}</td>
                       <td className="td whitespace-nowrap">{owner ? <span className="flex items-center gap-1.5"><Avatar name={owner.name} color={owner.color} size={20} /><span className="text-[12px]">{owner.name.split(' ')[0]}</span></span> : '—'}</td>
                       <td className="td whitespace-nowrap text-ink-faint text-[12px]">{relTime(d.updatedAt)}</td>
                     </tr>
@@ -229,6 +237,8 @@ function DocDetail({ d, onClose }: { d: DocumentRecord; onClose: () => void }) {
             </div>
           )}
         </div>
+
+        <MinutingPanel d={d} />
 
         <div className="grid sm:grid-cols-2 gap-3">
           <div className="card p-3.5">

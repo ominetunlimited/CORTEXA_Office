@@ -512,6 +512,26 @@ export interface DocumentRecord {
   shares?: DocShare[];                   // explicit in-org grants (user or department)
   lock?: { userId: string; userName: string; at: string } | null; // edit lock
   originalKb?: number;                   // size before compression (sizeKb = stored)
+  minutes?: MinuteEntry[];               // official minuting trail, append-only
+}
+
+/* Digital minuting: an append-only trail written on the document itself.
+   Entries are never edited or deleted; a correction is a new entry. */
+export type MinuteKind = 'Minute' | 'Instruction' | 'Response' | 'Returned' | 'Closed';
+export interface MinuteAttachment { name: string; sizeKb: number }
+export interface MinuteEntry {
+  id: string;
+  kind: MinuteKind;
+  authorId: string;
+  authorName: string;
+  authorTitle: string;
+  toUserId?: string;          // officer the document was forwarded to
+  toUserName?: string;
+  text: string;
+  dueDate?: string;           // yyyy-mm-dd, instructions only
+  urgent?: boolean;
+  attachments?: MinuteAttachment[];
+  at: string;
 }
 
 export interface DocShare {

@@ -5,6 +5,7 @@ import type {
   EmailRecord, Role, SecurityLevel, CorrStatus, TaskStatus, ResponseOption, DocCategory,
   Priority, MatterEvent, ApprovalState, SessionInfo, PendingSignup, OrgType,
   FinanceTxn, BudgetLine, Vendor, Invoice, Announcement, Asset, FeatureFlags, OrgBrand, FlagKey,
+  MinuteEntry, MinuteKind, MinuteAttachment,
 } from './types';
 import { buildSeed, SEED_VERSION } from './seed';
 import { uid, daysUntil, pad, d, dateOnly } from './utils';
@@ -125,6 +126,7 @@ interface StoreCtx {
   secureDeleteDocument: (docId: string, password: string) => { ok: boolean; error?: string };
   restoreVersion: (docId: string, version: string) => void;
   addComment: (targetType: CommentItem['targetType'], targetId: string, text: string) => void;
+  minuteDocument: (docId: string, input: { kind: MinuteKind; text: string; toUserId?: string; dueDate?: string; urgent?: boolean; attachments?: MinuteAttachment[] }) => { ok: boolean; error?: string };
   createMatter: (input: Partial<Matter> & Pick<Matter, 'title'>) => Matter | null;
   updateMatter: (id: string, patch: Partial<Matter>, label?: string) => void;
   linkToMatter: (recordType: 'correspondence' | 'document' | 'meeting' | 'task', recordId: string, matterId: string) => void;
@@ -951,6 +953,52 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     toast(`Restored to version ${version}`);
   }, [mutate, me, toast]);
 
+  /* Digital minuting. One entry appended to the document's trail. A minute
+     that names a recipient forwards the document: the holder (routeToUserId)
+     changes, the recipient is notified and the move is audited. All checks
+     below mirror what the server must enforce (RLS plus an RPC) later. */
+  const minuteDocument = useCallback((docId: string, input: { kind: MinuteKind; text: string; toUserId?: string; dueDate?: string; urgent?: boolean; attachments?: MinuteAttachment[] }) => {
+    if (!me) return { ok: false, error: 'Sign in again to continue.' };
+    if (!canUser('create')) return { ok: false, error: 'Your role is read-only and cannot minute documents.' };
+    const text = input.text.trim();
+    if (!text) return { ok: false, error: 'Write the minute before saving.' };
+    if (text.length > 4000) return { ok: false, error: 'A minute is limited to 4,000 characters.' };
+    const doc = dbRef.current.documents.find((x) => x.id === docId && x.orgId === me.orgId);
+    if (!doc || !canSee(me, doc.security)) return { ok: false, error: 'You do not have access to this document.' };
+    if (doc.lock && doc.lock.userId !== me.id) return { ok: false, error: `${doc.lock.userName} holds the edit lock on this file.` };
+    const needsTo = input.kind === 'Instruction' || input.kind === 'Returned';
+    let target: User | undefined;
+    if (input.toUserId) {
+      target = dbRef.current.users.find((u) => u.id === input.toUserId && u.orgId === me.orgId && u.active);
+      if (!target) return { ok: false, error: 'That officer is not an active member of this organisation.' };
+      if (target.id === me.id) return { ok: false, error: 'Choose a different officer to forward to.' };
+      if (!canSee(target, doc.security)) return { ok: false, error: `${target.name} is not cleared for ${doc.security} documents.` };
+    } else if (needsTo) return { ok: false, error: 'Choose the officer this goes to.' };
+    mutate((dd) => {
+      const rec = dd.documents.find((x) => x.id === docId);
+      if (!rec) return;
+      const at = new Date().toISOString();
+      const entry: MinuteEntry = {
+        id: uid('mn'), kind: input.kind, authorId: me.id, authorName: me.name, authorTitle: me.title,
+        toUserId: target?.id, toUserName: target?.name, text,
+        dueDate: input.kind === 'Instruction' ? input.dueDate || undefined : undefined,
+        urgent: input.urgent || undefined,
+        attachments: input.attachments?.length ? input.attachments.slice(0, 8) : undefined, at,
+      };
+      rec.minutes = [...(rec.minutes ?? []), entry];
+      if (target) rec.routeToUserId = target.id;
+      if (input.kind === 'Closed') rec.routeToUserId = undefined;
+      if (input.kind === 'Instruction' && rec.status === 'Draft') rec.status = 'In Review';
+      rec.updatedAt = at;
+      const verb = input.kind === 'Closed' ? 'Closed minuting on' : target ? `${input.kind === 'Instruction' ? 'Minuted and forwarded' : input.kind === 'Returned' ? 'Returned' : 'Responded on'} ${rec.fileNumber} to ${target.name}` : `Minuted ${rec.fileNumber}`;
+      audit(dd, verb, 'document', rec.title, rec.id);
+      if (target) notify(dd, target.id, 'Correspondence', `${input.urgent ? 'Urgent: ' : ''}${me.name} ${input.kind === 'Returned' ? 'returned' : input.kind === 'Response' ? 'responded on' : 'minuted'} ${rec.fileNumber}`, text.slice(0, 140), { name: 'documents', id: rec.id });
+      matterEvent(dd, rec.matterId, `${rec.fileNumber} ${target ? `forwarded to ${target.name}` : 'minuted'}`, 'document');
+    });
+    toast(target ? `Forwarded to ${target.name}` : 'Minute recorded');
+    return { ok: true };
+  }, [mutate, me, canUser, toast]);
+
   const addComment = useCallback((targetType: CommentItem['targetType'], targetId: string, text: string) => {
     mutate((dd) => {
       dd.comments.unshift({ id: uid('cm'), orgId: me!.orgId, targetType, targetId, userId: me!.id, text, at: new Date().toISOString() });
@@ -1750,7 +1798,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     toasts, toast, dismissToast,
     nextRef, canUser, searchAll, askAssistant,
     registerCorrespondence, updateCorrespondence, respondCorrespondence,
-    addDocument, addDocumentVersion, updateDocument, restoreVersion, addComment,
+    addDocument, addDocumentVersion, updateDocument, restoreVersion, addComment, minuteDocument,
     addDocTag, removeDocTag, lockDocument, unlockDocument, shareDocument, unshareDocument,
     compressDocument, secureDeleteDocument,
     createMatter, updateMatter, linkToMatter,
