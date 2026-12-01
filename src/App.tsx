@@ -3,6 +3,7 @@ import { StoreProvider, useStore } from './lib/store';
 import { Shell } from './components/shell';
 import { GlobalSearch } from './components/shell';
 import { Login } from './views/Login';
+import { LaunchScreen } from './components/Launch';
 import { Dashboard } from './views/Dashboard';
 import { Correspondence } from './views/Correspondence';
 import { Matters } from './views/Matters';
@@ -199,6 +200,7 @@ export default function App() {
       <StoreProvider>
         <Router />
       </StoreProvider>
+      <LaunchScreen />
     </ErrorBoundary>
   );
 }
