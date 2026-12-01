@@ -8,10 +8,10 @@
    Everything resolves relative to the worker's own scope, so the worker is
    safe whether CORTEXA is hosted at a domain root or a sub-path.           */
 
-const CACHE = 'cortexa-shell-v4';
+const CACHE = 'cortexa-shell-v5';
 
 self.addEventListener('install', (event) => {
-  const shell = ['./', './index.html', './manifest.webmanifest', './favicon.svg'];
+  const shell = ['./', './index.html', './manifest.webmanifest', './favicon.svg', './favicon.ico'];
   event.waitUntil(
     caches
       .open(CACHE)
@@ -43,7 +43,10 @@ self.addEventListener('fetch', (event) => {
   // App navigations: try the network (always fresh), fall back to the shell.
   if (req.mode === 'navigate') {
     event.respondWith(
-      fetch(req)
+      Promise.race([
+        fetch(req),
+        new Promise((_, rej) => setTimeout(() => rej(new Error('slow')), 3500)),
+      ])
         .then((res) => {
           const copy = res.clone();
           caches.open(CACHE).then((c) => c.put('./index.html', copy)).catch(() => undefined);

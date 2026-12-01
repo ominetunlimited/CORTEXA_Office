@@ -1,32 +1,14 @@
-import React, { Suspense, lazy } from 'react';
+import React, { Suspense, useEffect } from 'react';
 import { StoreProvider, useStore } from './lib/store';
 import { Shell } from './components/shell';
 import { GlobalSearch } from './components/shell';
 import { Login } from './views/Login';
 import { LaunchScreen } from './components/Launch';
 import { Dashboard } from './views/Dashboard';
-import { Correspondence } from './views/Correspondence';
-import { Matters } from './views/Matters';
-import { Documents } from './views/Documents';
-import { Meetings } from './views/Meetings';
-import { TasksView } from './views/TasksView';
-import { CalendarView } from './views/CalendarView';
-import { ContactsView, DepartmentsView } from './views/People';
-import { ArchiveView } from './views/ArchiveView';
-import { SecretaryDesk, ExecutiveDesk } from './views/Desk';
 import { EmptyState, Chip } from './components/ui';
 import { IcSearch, IcEnvelope, IcFile, IcSeal, IcUsers, IcCheckSquare, IcBook } from './components/icons';
 import type { Route } from './lib/types';
-
-/* Heavy modules are code-split so the first paint stays fast; they stream in
-   on demand. A failed chunk falls through to the error boundary, never a
-   blank page. */
-const Reports = lazy(() => import('./views/Reports').then((m) => ({ default: m.Reports })));
-const Admin = lazy(() => import('./views/Admin').then((m) => ({ default: m.Admin })));
-const FinanceView = lazy(() => import('./views/Finance').then((m) => ({ default: m.FinanceView })));
-const DeadlinesView = lazy(() => import('./views/Operations').then((m) => ({ default: m.DeadlinesView })));
-const AnnouncementsView = lazy(() => import('./views/Operations').then((m) => ({ default: m.AnnouncementsView })));
-const AssetsView = lazy(() => import('./views/Operations').then((m) => ({ default: m.AssetsView })));
+import { View, prefetchAllWhenIdle } from './lib/views';
 
 function SearchView() {
   const { route, searchAll, nav } = useStore();
@@ -95,28 +77,30 @@ function SearchView() {
 
 function Router() {
   const { me, route } = useStore();
+  const signedIn = !!me;
+  useEffect(() => { if (signedIn) prefetchAllWhenIdle(); }, [signedIn]);
   if (!me) return <Login />;
 
   let view: React.ReactNode;
   switch (route.name) {
-    case 'desk-secretary': view = <SecretaryDesk />; break;
-    case 'desk-executive': view = <ExecutiveDesk />; break;
-    case 'correspondence': view = <Correspondence />; break;
-    case 'matters': case 'matter': view = <Matters />; break;
-    case 'documents': view = <Documents />; break;
-    case 'meetings': case 'meeting': view = <Meetings />; break;
-    case 'tasks': view = <TasksView />; break;
-    case 'calendar': view = <CalendarView />; break;
-    case 'contacts': view = <ContactsView />; break;
-    case 'departments': view = <DepartmentsView />; break;
-    case 'reports': view = <Reports />; break;
-    case 'archive': view = <ArchiveView />; break;
-    case 'admin': view = <Admin />; break;
+    case 'desk-secretary': view = <View.secretary />; break;
+    case 'desk-executive': view = <View.executive />; break;
+    case 'correspondence': view = <View.correspondence />; break;
+    case 'matters': case 'matter': view = <View.matters />; break;
+    case 'documents': view = <View.documents />; break;
+    case 'meetings': case 'meeting': view = <View.meetings />; break;
+    case 'tasks': view = <View.tasks />; break;
+    case 'calendar': view = <View.calendar />; break;
+    case 'contacts': view = <View.contacts />; break;
+    case 'departments': view = <View.departments />; break;
+    case 'reports': view = <View.reports />; break;
+    case 'archive': view = <View.archive />; break;
+    case 'admin': view = <View.admin />; break;
     case 'search': view = <SearchView />; break;
-    case 'finance': view = <FinanceView />; break;
-    case 'deadlines': view = <DeadlinesView />; break;
-    case 'announcements': view = <AnnouncementsView />; break;
-    case 'assets': view = <AssetsView />; break;
+    case 'finance': view = <View.finance />; break;
+    case 'deadlines': view = <View.deadlines />; break;
+    case 'announcements': view = <View.announcements />; break;
+    case 'assets': view = <View.assets />; break;
     default: view = <Dashboard />;
   }
 
