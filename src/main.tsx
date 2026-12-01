@@ -53,6 +53,10 @@ try {
    failure is silent — offline support is progressive enhancement.           */
 if ("serviceWorker" in navigator && import.meta.env.PROD) {
   window.addEventListener("load", () => {
+    /* Only reload for a genuine update. On a first visit the new worker also
+       claims the page, and reloading then would restart the app (and cut the
+       start-up animation) a moment after it opened. */
+    const hadController = !!navigator.serviceWorker.controller;
     const base = import.meta.env.BASE_URL || "/";
     navigator.serviceWorker
       .register(`${base}sw.js`, { scope: base })
@@ -61,7 +65,7 @@ if ("serviceWorker" in navigator && import.meta.env.PROD) {
           const nw = reg.installing;
           if (!nw) return;
           nw.addEventListener("statechange", () => {
-            if (nw.state === "activated" && navigator.serviceWorker.controller) {
+            if (nw.state === "activated" && hadController) {
               window.location.reload();
             }
           });

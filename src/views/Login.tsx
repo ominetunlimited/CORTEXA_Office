@@ -3,7 +3,7 @@ import { DEMO_MODE } from '../lib/config';
 import { useStore } from '../lib/store';
 import { BrandHorizontal, BrandSymbol } from '../components/brand';
 import { IcChevL, IcShield, IcCheck, IcMail, IcClock, IcPlus, IcX, IcSeal } from '../components/icons';
-import { Field, RoleBadge, ToastHost, Tabs } from '../components/ui';
+import { Field, RoleBadge, ToastHost, Tabs, Modal } from '../components/ui';
 import { OtpInput, CountrySelect, PasswordMeter, PasswordField, Spinner, Alert } from '../components/authbits';
 import { cx, pad } from '../lib/utils';
 import { maskEmail, OTP_RULES, isValidEmail, COUNTRIES, ORG_TYPE_LIST } from '../lib/security';
@@ -11,69 +11,204 @@ import type { OrgType } from '../lib/types';
 
 type AuthScreen = 'signin' | 'register' | 'verify';
 
+/* ── optional sign-in page branding ─────────────────────────────────────
+   Preview only: the choices are kept in this browser. Once the secure
+   backend is connected, an organisation's branding will come from its
+   workspace settings and apply to everyone who signs in to it.            */
+type SigninBrand = { name: string; desc: string; accent: string; logo: string };
+const BRAND_DEFAULT: SigninBrand = { name: '', desc: '', accent: '#0b8cd0', logo: '' };
+const BRAND_KEY = 'cortexa.signin-brand';
+const ACCENTS = ['#0b8cd0', '#8e0fef', '#05b8c9', '#e23a7e', '#f5a04f', '#170f42'];
+const LOGO_TYPES = ['image/png', 'image/jpeg', 'image/svg+xml', 'image/webp'];
+
+function loadBrand(): SigninBrand {
+  try {
+    const raw = window.localStorage.getItem(BRAND_KEY);
+    if (!raw) return BRAND_DEFAULT;
+    const v = JSON.parse(raw) as Partial<SigninBrand>;
+    return {
+      name: typeof v.name === 'string' ? v.name.slice(0, 48) : '',
+      desc: typeof v.desc === 'string' ? v.desc.slice(0, 60) : '',
+      accent: typeof v.accent === 'string' && /^#[0-9a-f]{6}$/i.test(v.accent) ? v.accent : BRAND_DEFAULT.accent,
+      logo: typeof v.logo === 'string' && v.logo.startsWith('data:image/') ? v.logo : '',
+    };
+  } catch { return BRAND_DEFAULT; }
+}
+
+const initialsOf = (name: string) => (name.trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join('') || 'YO').toUpperCase();
+
+function OrgMark({ brand, size }: { brand: SigninBrand; size: number }) {
+  return (
+    <span className="rounded-[13px] grid place-items-center overflow-hidden shrink-0 font-display font-extrabold border border-line bg-card text-[var(--accent)]"
+      style={{ width: size, height: size, fontSize: size * 0.3 }}>
+      {brand.logo ? <img src={brand.logo} alt="" className="w-full h-full object-contain p-1.5" /> : initialsOf(brand.name || 'Your Organisation')}
+    </span>
+  );
+}
+
 export function Login() {
   const { db, demoLogin } = useStore();
   const [screen, setScreen] = useState<AuthScreen>('signin');
   const [verifyEmail, setVerifyEmail] = useState('');
+  const [brand, setBrand] = useState<SigninBrand>(loadBrand);
+  const [brandOpen, setBrandOpen] = useState(false);
 
   const demoAccounts = useMemo(
     () => db.users.filter((u) => u.orgId === 'org_demo' && ['u_1', 'u_2', 'u_3', 'u_4'].includes(u.id)),
     [db.users],
   );
+  const saveBrand = (b: SigninBrand) => {
+    setBrand(b);
+    try { window.localStorage.setItem(BRAND_KEY, JSON.stringify(b)); } catch { /* storage blocked: applies for this visit only */ }
+  };
+  const orgName = brand.name || 'Your Organisation';
+  const orgDesc = brand.desc || 'A workspace powered by CORTEXA';
+  const branded = !!(brand.name || brand.logo);
 
   return (
-    <div className="min-h-screen flex ledger-bg">
-      <BrandPanel />
-      <div className="flex-1 flex items-center justify-center p-6 overflow-y-auto">
-        <div className="w-full max-w-md anim-rise py-8">
-          <div className="lg:hidden mb-6"><BrandHorizontal surface="onLight" height={44} /></div>
+    <div className="min-h-screen bg-paper md:grid md:grid-cols-[minmax(300px,.8fr)_1.2fr] lg:grid-cols-[minmax(380px,.95fr)_1.05fr] md:gap-5 md:p-5"
+      style={{ '--accent': brand.accent } as React.CSSProperties}>
+      <BrandPanel brand={brand} branded={branded} orgName={orgName} orgDesc={orgDesc} />
+      <main id="main-content" tabIndex={-1} className="grid grid-cols-[minmax(0,1fr)] place-items-start md:place-items-center px-5 py-6 md:px-6 md:py-8 outline-none min-w-0">
+        <div className="w-full max-w-[430px] anim-rise">
+          <div className="md:hidden mb-6"><BrandHorizontal surface="onLight" height={36} /></div>
+
+          <section className="card flex items-center gap-3.5 !p-3.5 mb-6" aria-label="Your organisation">
+            <OrgMark brand={brand} size={54} />
+            <div className="min-w-0 flex-1">
+              <p className="text-[9px] font-bold tracking-[0.14em] text-ink-faint">YOUR ORGANISATION</p>
+              <p className="font-display font-bold text-[15px] text-ink truncate my-0.5">{orgName}</p>
+              <p className="text-[11px] text-ink-faint truncate">{orgDesc}</p>
+            </div>
+            <button type="button" className="btn-ghost btn-sm shrink-0" onClick={() => setBrandOpen(true)}>Brand this page</button>
+          </section>
 
           {screen === 'signin' && <SignIn onRegister={() => setScreen('register')} onVerify={(em) => { setVerifyEmail(em); setScreen('verify'); }} demoAccounts={demoAccounts} demoLogin={demoLogin} />}
           {screen === 'register' && <Register onBack={() => setScreen('signin')} onVerify={(em) => { setVerifyEmail(em); setScreen('verify'); }} />}
           {screen === 'verify' && <Verify email={verifyEmail} onChangeEmail={() => setScreen('register')} onDone={() => setScreen('signin')} />}
+
+          <p className="text-center text-[10.5px] text-ink-faint mt-6">Access is managed by your organisation administrator. · Powered by CORTEXA Office</p>
         </div>
-      </div>
+      </main>
+      <BrandModal open={brandOpen} onClose={() => setBrandOpen(false)} brand={brand} onSave={saveBrand} />
       <ToastHost />
     </div>
   );
 }
 
-/* ── brand panel ─────────────────────────────────────────────────────── */
-function BrandPanel() {
+function AuthTabs({ screen, onChange }: { screen: AuthScreen; onChange: (s: AuthScreen) => void }) {
+  const tabs: { id: AuthScreen; label: string }[] = [{ id: 'signin', label: 'Sign in' }, { id: 'register', label: 'First-time setup' }];
   return (
-    <div className="hidden lg:flex flex-col w-[44%] xl:w-[40%] bg-pine-900 sidebar-texture text-pine-100 p-10 xl:p-14 relative overflow-hidden">
-      <span aria-hidden className="pointer-events-none absolute -right-40 -bottom-40 size-[520px] rounded-full border border-white/10" />
-      <span aria-hidden className="pointer-events-none absolute -right-20 -bottom-20 size-[360px] rounded-full border border-white/10" />
-      <div className="relative"><BrandHorizontal surface="onDark" height={64} /></div>
-      <div className="mt-auto relative">
-        <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-brass-400">The institutional memory doctrine</p>
-        <h1 className="font-display font-extrabold text-[30px] xl:text-[35px] leading-[1.12] text-white mt-3 tracking-tight max-w-md">
-          Every document has a history.<br />Every task has a deadline.<br />Every action leaves a record.
-        </h1>
-        <div className="mt-8 grid grid-cols-2 gap-x-8 gap-y-2.5 max-w-md">
-          {[
-            ['Correspondence registry', 'Incoming · outgoing · threaded'],
-            ['Matters & case files', 'The complete story of an issue'],
-            ['Executive workflow', 'Approvals · delegation · decisions'],
-            ['Meetings & invitations', 'Calendar · minutes · action points'],
-            ['Records vault', 'Versions · OCR text · retention'],
-            ['Built for accountability', 'Roles · approvals · audit trail'],
-          ].map(([t, s]) => (
-            <div key={t} className="flex gap-2.5 items-start">
-              <span className="text-brass-400 mt-1"><IcCheck size={12} /></span>
-              <div>
-                <p className="text-[13px] font-semibold text-white">{t}</p>
-                <p className="text-[11px] text-pine-300">{s}</p>
-              </div>
+    <div role="tablist" aria-label="Sign in or set up" className="flex border-b border-line mb-5">
+      {tabs.map((t) => (
+        <button key={t.id} role="tab" aria-selected={screen === t.id} onClick={() => onChange(t.id)}
+          className={cx('relative px-3.5 py-2.5 text-[12px] font-bold cursor-pointer transition-colors', screen === t.id ? 'text-ink' : 'text-ink-faint hover:text-ink')}>
+          {t.label}
+          {screen === t.id && <span className="absolute left-3 right-3 -bottom-px h-0.5 rounded-full bg-[var(--accent)]" />}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/* ── brand panel (desktop and tablet) ─────────────────────────────────── */
+function BrandPanel({ brand, branded, orgName, orgDesc }: { brand: SigninBrand; branded: boolean; orgName: string; orgDesc: string }) {
+  return (
+    <aside className="hidden md:flex flex-col relative overflow-hidden rounded-[22px] text-white px-9 py-9 min-h-[calc(100vh-40px)]"
+      style={{ background: 'linear-gradient(150deg,#170f42 10%,color-mix(in srgb,var(--accent) 38%,#170f42) 100%)' }}>
+      <span aria-hidden className="pointer-events-none absolute -right-[220px] top-[18%] size-[520px] rounded-full border border-white/10 shadow-[0_0_0_44px_rgba(255,255,255,0.03),0_0_0_92px_rgba(255,255,255,0.02)]" />
+      <span aria-hidden className="pointer-events-none absolute -right-[120px] top-[29%] size-[330px] rounded-full border border-white/10 rotate-[28deg]" />
+      <div className="relative">
+        {branded ? (
+          <div className="flex items-center gap-3">
+            <span className="size-[52px] rounded-[13px] grid place-items-center overflow-hidden bg-white/10 border border-white/20 font-display font-extrabold text-[16px]">
+              {brand.logo ? <img src={brand.logo} alt="" className="w-full h-full object-contain p-1.5" /> : initialsOf(orgName)}
+            </span>
+            <div className="min-w-0"><p className="font-display font-extrabold text-[17px] truncate">{orgName}</p><p className="text-[11px] text-white/70 truncate">{orgDesc}</p></div>
+          </div>
+        ) : (
+          <BrandHorizontal surface="onDark" height={52} />
+        )}
+      </div>
+      <div className="relative my-auto max-w-[470px] py-12">
+        <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#9eeaf5]">A more connected way to work</p>
+        <h1 className="font-display font-extrabold text-[clamp(32px,3.6vw,50px)] leading-[1.1] tracking-[-0.04em] my-4">Bring your people. Bring your purpose.</h1>
+        <p className="text-[#d4d3e8] leading-[1.7] mb-7 text-[14px]">
+          One considered workspace for the documents, correspondence and decisions that move {branded ? orgName : 'your organisation'} forward.
+        </p>
+        {[
+          [<IcShield size={15} key="a" />, 'Secure access for your entire organisation'],
+          [<IcCheck size={15} key="b" />, 'Documents, minutes and approvals in one record'],
+          [<IcSeal size={15} key="c" />, 'Every action leaves an accountable trail'],
+        ].map(([ic, t], i) => (
+          <div key={i} className="flex gap-3 items-center text-[13px] text-[#e6e5f2] mt-3.5">
+            <span className="size-[30px] rounded-[9px] border border-white/20 bg-white/10 grid place-items-center text-[#8ceafa]">{ic}</span>{t}
+          </div>
+        ))}
+      </div>
+      <div className="relative flex items-center justify-between gap-3 text-[11px] text-[#b6b4d2]">
+        <span className="flex items-center gap-2"><BrandSymbol surface="onDark" size={24} />Powered by CORTEXA Office</span>
+        <span>© {new Date().getFullYear()} · Secure workspace access</span>
+      </div>
+    </aside>
+  );
+}
+
+function BrandModal({ open, onClose, brand, onSave }: { open: boolean; onClose: () => void; brand: SigninBrand; onSave: (b: SigninBrand) => void }) {
+  const [d, setD] = useState<SigninBrand>(brand);
+  const [err, setErr] = useState('');
+  const fileRef = useRef<HTMLInputElement>(null);
+  useEffect(() => { if (open) { setD(brand); setErr(''); } }, [open, brand]);
+
+  const pick = (f?: File) => {
+    if (!f) return;
+    if (!LOGO_TYPES.includes(f.type)) { setErr('Choose a PNG, JPG, SVG or WebP image.'); return; }
+    if (f.size > 3 * 1024 * 1024) { setErr('Please choose a logo smaller than 3 MB.'); return; }
+    const r = new FileReader();
+    r.onload = () => { setErr(''); setD((p) => ({ ...p, logo: String(r.result) })); };
+    r.readAsDataURL(f);
+  };
+
+  return (
+    <Modal open={open} onClose={onClose} title="Organisation branding" w="max-w-md"
+      subtitle="Preview how this sign-in page represents your team. Your choices are kept in this browser."
+      footer={<>
+        <button className="btn-ghost" onClick={onClose}>Cancel</button>
+        <button className="btn-primary" onClick={() => { onSave({ ...d, name: d.name.trim(), desc: d.desc.trim() }); onClose(); }}>Apply branding</button>
+      </>}>
+      <div className="space-y-4">
+        {err && <Alert>{err}</Alert>}
+        <div className="flex items-center gap-3.5 rounded-xl border-[1.5px] border-dashed border-line p-3.5 bg-paper">
+          <OrgMark brand={d} size={54} />
+          <div className="min-w-0">
+            <p className="text-[12px] font-bold text-ink">Organisation logo</p>
+            <p className="text-[10.5px] text-ink-faint">PNG, JPG, SVG or WebP, up to 3 MB. Transparent images work best.</p>
+            <input ref={fileRef} type="file" accept={LOGO_TYPES.join(',')} hidden onChange={(e) => { pick(e.target.files?.[0]); e.target.value = ''; }} />
+            <div className="flex gap-2 mt-2">
+              <button type="button" className="btn-ghost btn-sm" onClick={() => fileRef.current?.click()}>Choose logo</button>
+              {d.logo && <button type="button" className="btn-ghost btn-sm" onClick={() => setD((p) => ({ ...p, logo: '' }))}>Remove</button>}
             </div>
-          ))}
+          </div>
         </div>
-        <div className="flex items-center gap-2 mt-10 text-[10.5px] text-pine-300/80">
-          <IcShield size={13} />
-          <p>Demonstration build: sign-in and records stay in this browser until the secure server backend is connected.</p>
+        <Field label="Organisation name">
+          <input className="input" maxLength={48} value={d.name} placeholder="Your Organisation" onChange={(e) => setD((p) => ({ ...p, name: e.target.value }))} />
+        </Field>
+        <Field label="Workspace descriptor">
+          <input className="input" maxLength={60} value={d.desc} placeholder="e.g. Staff workspace" onChange={(e) => setD((p) => ({ ...p, desc: e.target.value }))} />
+        </Field>
+        <div>
+          <p className="label">Accent colour</p>
+          <div className="flex items-center gap-2.5">
+            {ACCENTS.map((c) => (
+              <button key={c} type="button" aria-label={`Accent ${c}`} aria-pressed={d.accent === c} onClick={() => setD((p) => ({ ...p, accent: c }))}
+                className={cx('size-7 rounded-full border-2 border-card cursor-pointer', d.accent === c ? 'outline outline-2 outline-pine-900' : 'outline outline-1 outline-line')}
+                style={{ background: c }} />
+            ))}
+            <input type="color" aria-label="Custom colour" value={d.accent} onChange={(e) => setD((p) => ({ ...p, accent: e.target.value }))} className="size-8 p-0 border-0 bg-transparent cursor-pointer" />
+          </div>
         </div>
       </div>
-    </div>
+    </Modal>
   );
 }
 
@@ -113,11 +248,12 @@ function SignIn({ onRegister, onVerify, demoAccounts, demoLogin }: {
 
   return (
     <div>
-      <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-brass-600">Workspace sign in</p>
-      <h2 className="font-display font-extrabold text-[24px] text-ink tracking-tight mt-1">Open the registry</h2>
-      <p className="text-[13px] text-ink-soft mt-1.5">Sign in to your organisation's secure workspace.</p>
+      <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-[var(--accent)]">Welcome to your workspace</p>
+      <h2 className="font-display font-extrabold text-[28px] text-ink tracking-[-0.04em] mt-2">Sign in to continue.</h2>
+      <p className="text-[13px] text-ink-faint mt-1.5 mb-5">Your team's work is right where you left it.</p>
+      <AuthTabs screen="signin" onChange={(t) => t === 'register' && onRegister()} />
 
-      <form className="mt-5 space-y-3.5" onSubmit={submit} noValidate>
+      <form className="space-y-3.5" onSubmit={submit} noValidate>
         {error && <Alert>{error}</Alert>}
         <Field label="Official email" req>
           <input className="input" type="email" autoComplete="email" value={email} placeholder="you@organisation.gov"
@@ -126,18 +262,18 @@ function SignIn({ onRegister, onVerify, demoAccounts, demoLogin }: {
         <Field label="Password" req>
           <PasswordField value={pwd} onChange={setPwd} placeholder="••••••••" autoComplete="current-password" />
         </Field>
-        <button type="submit" className="btn-primary w-full !h-10" disabled={busy || lockS > 0}>
-          {busy ? <><Spinner /> Verifying credentials…</> : lockS > 0 ? <><IcClock size={14} /> Locked — retry in {lockS}s</> : 'Sign in securely'}
+        <button type="submit" className="btn-primary w-full !h-12 !rounded-[10px]" disabled={busy || lockS > 0}>
+          {busy ? <><Spinner /> Verifying credentials…</> : lockS > 0 ? <><IcClock size={14} /> Locked, retry in {lockS}s</> : 'Sign in securely →'}
         </button>
       </form>
 
       <p className="text-[13px] text-ink-soft mt-4 text-center">
-        New institution?{' '}
-        <button className="font-semibold text-pine-700 hover:underline cursor-pointer" onClick={onRegister}>Create your organisation</button>
+        New to this workspace?{' '}
+        <button className="font-semibold text-[var(--accent)] hover:underline cursor-pointer" onClick={onRegister}>Set up your access</button>
       </p>
 
       {DEMO_MODE && (
-      <div className="mt-7">
+      <div className="mt-6">
         <p className="label">Demo tenant — Cortexa Demo Foundation</p>
         <div className="grid grid-cols-2 gap-2">
           {demoAccounts.map((u) => (
@@ -210,12 +346,12 @@ function Register({ onBack, onVerify }: { onBack: () => void; onVerify: (email: 
 
   return (
     <div>
-      <button className="btn-ghost btn-sm mb-4" onClick={onBack}><IcChevL size={13} /> Back to sign in</button>
-      <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-brass-600">Create organisation</p>
-      <h2 className="font-display font-extrabold text-[22px] text-ink tracking-tight mt-1 leading-tight">Bring your organisation's office into one secure workspace.</h2>
-      <p className="text-[13px] text-ink-soft mt-1.5">You'll become the organisation administrator. We'll verify your email with a six-digit code.</p>
+      <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-[var(--accent)]">Create your organisation</p>
+      <h2 className="font-display font-extrabold text-[26px] text-ink tracking-[-0.04em] mt-2 leading-tight">Set up your access.</h2>
+      <p className="text-[13px] text-ink-faint mt-1.5 mb-5">You'll become the organisation administrator. We'll verify your email with a six-digit code.</p>
+      <AuthTabs screen="register" onChange={(t) => t === 'signin' && onBack()} />
 
-      <form className="mt-5 space-y-3" onSubmit={submit} noValidate>
+      <form className="space-y-3" onSubmit={submit} noValidate>
         {topError && <Alert>{topError}</Alert>}
         <div className="grid grid-cols-2 gap-3">
           <Field label="First name" req error={errors.firstName}>
@@ -274,14 +410,14 @@ function Register({ onBack, onVerify }: { onBack: () => void; onVerify: (email: 
         </label>
         {errors.terms && <p className="text-[11px] text-clay-600 font-medium -mt-1">{errors.terms}</p>}
 
-        <button type="submit" className="btn-brass w-full !h-10" disabled={busy}>
-          {busy ? <><Spinner /> Creating organisation…</> : 'Create organisation'}
+        <button type="submit" className="btn-primary w-full !h-12 !rounded-[10px]" disabled={busy}>
+          {busy ? <><Spinner /> Creating organisation…</> : 'Create my access →'}
         </button>
       </form>
 
       <p className="text-[13px] text-ink-soft mt-4 text-center">
-        Already have an account?{' '}
-        <button className="font-semibold text-pine-700 hover:underline cursor-pointer" onClick={onBack}>Sign in</button>
+        Already have access?{' '}
+        <button className="font-semibold text-[var(--accent)] hover:underline cursor-pointer" onClick={onBack}>Sign in</button>
       </p>
     </div>
   );
@@ -373,7 +509,7 @@ function Verify({ email, onChangeEmail, onDone }: { email: string; onChangeEmail
 
   return (
     <div>
-      <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-brass-600">Identity verification</p>
+      <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-[var(--accent)]">Identity verification</p>
       <h2 className="font-display font-extrabold text-[24px] text-ink tracking-tight mt-1">Check your inbox</h2>
       <p className="text-[13px] text-ink-soft mt-1.5 leading-relaxed">
         We've sent a 6-digit verification code to <span className="font-semibold text-ink font-mono text-[12.5px]">{maskEmail(email)}</span>.
@@ -482,11 +618,8 @@ export function SetupWizard() {
   return (
     <div className="min-h-screen ledger-bg flex flex-col">
       <header className="px-6 py-4 border-b border-line flex items-center gap-3">
-        <BrandSymbol surface="onLight" size={34} />
-        <div>
-          <p className="font-display font-extrabold text-[16px] text-ink leading-none">CORTEXA</p>
-          <p className="text-[10.5px] text-ink-faint mt-0.5">Setting up <span className="font-semibold text-ink">{org?.name}</span></p>
-        </div>
+        <BrandHorizontal surface="onLight" height={34} />
+        <p className="text-[11px] text-ink-faint border-l border-line pl-3">Setting up <span className="font-semibold text-ink">{org?.name}</span></p>
         <span className="ml-auto chip bg-moss-100 text-moss-700"><IcCheck size={11} /> Email verified</span>
       </header>
 

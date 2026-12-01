@@ -214,7 +214,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
       )}>
         <button className="lg:hidden absolute right-3 top-4 text-pine-200 hover:text-white cursor-pointer" onClick={() => setSideOpen(false)} aria-label="Close menu"><IcX size={18} /></button>
         <div className="px-4 pt-5 pb-4">
-          <BrandLockup surface="onDark" size={38} />
+          <BrandLockup surface="onDark" size={42} />
           <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-pine-300/70 mt-3.5 truncate">{org?.name ?? 'Workspace'}</p>
         </div>
         <div className="mx-4 border-t border-white/10" />
