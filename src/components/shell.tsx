@@ -45,7 +45,7 @@ function LiveRegister() {
     + db.meetings.filter((r) => r.orgId === oid && !r.archived).length
     + db.tasks.filter((r) => r.orgId === oid && !r.archived).length;
   return (
-    <span className="hidden xl:flex items-center gap-2 text-[11px] font-mono text-ink-faint" title="Active records across correspondence, documents, matters, meetings and tasks">
+    <span className="hidden 2xl:flex items-center gap-2 text-[11px] font-mono text-ink-faint whitespace-nowrap" title="Active records across correspondence, documents, matters, meetings and tasks">
       <span className="dot bg-pine-500 live-dot" />
       register live · {count} records
     </span>
@@ -260,17 +260,17 @@ export function Shell({ children }: { children: React.ReactNode }) {
       {/* ── main column ── */}
       <div className="flex-1 min-w-0 flex flex-col ledger-bg">
         <header className="sticky top-0 z-30 bg-card/90 backdrop-blur border-b border-line">
-          <div className="flex items-center gap-3 px-4 sm:px-6 h-14">
+          <div className="flex items-center gap-2 sm:gap-3 px-3 sm:px-6 h-14">
             <button className="lg:hidden text-ink-soft hover:text-ink cursor-pointer" onClick={() => setSideOpen(true)} aria-label="Open menu"><IcMenu size={20} /></button>
             <span className="lg:hidden shrink-0"><BrandSymbol surface="onLight" size={30} /></span>
             <div className="min-w-0">
-              <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-ink-faint leading-none hidden sm:block">{org?.name}</p>
+              <p className="text-[10.5px] text-ink-faint leading-none hidden sm:block truncate max-w-[200px]">{org?.name} <span className="px-1">/</span> Workspace</p>
               <h2 className="font-display font-bold text-[14.5px] text-ink leading-tight truncate">{TITLES[route.name] ?? 'Cortexa'}</h2>
             </div>
             <div className="flex-1" />
             <NetworkPill />
             <LiveRegister />
-            <span className="hidden md:flex items-center gap-1.5 text-[11.5px] font-mono text-ink-faint"><IcClock size={13} />{now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+            <span className="hidden 2xl:flex items-center gap-1.5 text-[11.5px] font-mono text-ink-faint whitespace-nowrap"><IcClock size={13} />{now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
             <div className="hidden md:block"><GlobalSearch /></div>
             <button onClick={() => setAssistOpen(true)} className="btn-ghost !px-2.5 relative" title="Cortexa Assistant — ask the register anything">
               <span className="text-brass-600"><IcSpark size={16} /></span>
@@ -283,7 +283,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
             {canUser('create') || canUser('register') ? (
               <div className="relative">
                 <button className="btn-brass !px-2.5" onClick={() => setQuickOpen((v) => !v)} aria-label="Quick actions">
-                  <IcPlus size={16} /><span className="hidden sm:inline">Quick</span><IcChevD size={12} />
+                  <IcPlus size={16} /><span className="hidden sm:inline">Quick</span><span className="hidden sm:inline"><IcChevD size={12} /></span>
                 </button>
                 {quickOpen && (
                   <>
@@ -302,7 +302,11 @@ export function Shell({ children }: { children: React.ReactNode }) {
             ) : null}
             <div className="relative">
               <button className="flex items-center gap-1 cursor-pointer" onClick={() => setUserOpen((v) => !v)} aria-label="Account menu">
-                {me && <Avatar name={me.name} color={me.color} size={30} />}
+                {me && <Avatar name={me.name} color={me.color} size={32} />}
+                <span className="hidden xl:block text-left leading-tight ml-1.5">
+                  <span className="block text-[11.5px] font-bold text-ink whitespace-nowrap">{me?.name}</span>
+                  <span className="block text-[10px] text-ink-faint whitespace-nowrap">{me?.role}</span>
+                </span>
               </button>
               {userOpen && (
                 <>
@@ -395,7 +399,7 @@ export function GlobalSearch({ autoFocus, big }: { autoFocus?: boolean; big?: bo
       <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-ink-faint"><IcSearch size={15} /></span>
       <input
         ref={inputRef}
-        className={cx('input !pl-8', big && '!h-11 !text-[14px]')}
+        className={cx('input !pl-8', big ? '!h-11 !text-[14px]' : '!pr-14')}
         placeholder="Search correspondence, documents, matters, people…"
         aria-label="Search the institutional register"
         value={q}
@@ -408,6 +412,7 @@ export function GlobalSearch({ autoFocus, big }: { autoFocus?: boolean; big?: bo
           if (e.key === 'Escape') { setFocus(false); (e.target as HTMLInputElement).blur(); }
         }}
       />
+      {!big && <kbd aria-hidden className="hidden xl:block absolute right-2 top-1/2 -translate-y-1/2 text-[10px] text-ink-faint bg-pine-50 px-1.5 py-0.5 rounded font-sans">Ctrl K</kbd>}
       {showDrop && (
         <div className="absolute left-0 right-0 mt-1.5 card shadow-xl z-50 max-h-[420px] overflow-y-auto anim-pop">
           {total === 0 ? (
