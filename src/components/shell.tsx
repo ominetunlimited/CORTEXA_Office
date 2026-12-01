@@ -13,6 +13,7 @@ import {
 } from './icons';
 import { SESSION_IDLE_MS, SESSION_ABS_MS } from '../lib/security';
 import { BrandLockup, BrandSymbol } from './brand';
+import { prefetchView, viewForRoute } from '../lib/views';
 import { getThemeChoice, setThemeChoice, type ThemeChoice } from '../lib/theme';
 
 const TITLES: Record<string, string> = {
@@ -224,7 +225,8 @@ export function Shell({ children }: { children: React.ReactNode }) {
               <p className="px-2.5 mb-1 text-[9.5px] font-bold uppercase tracking-[0.18em] text-pine-300/70">{g.section}</p>
               <div className="space-y-0.5">
                 {g.items.map((it) => (
-                  <button key={it.name} className={cx('nav-item', isActive(it.name) && 'active')} onClick={() => navTo({ name: it.name })}>
+                  <button key={it.name} className={cx('nav-item', isActive(it.name) && 'active')} onClick={() => navTo({ name: it.name })}
+                    onPointerEnter={() => { const v = viewForRoute(it.name); if (v) prefetchView(v); }} onFocus={() => { const v = viewForRoute(it.name); if (v) prefetchView(v); }}>
                     <it.icon size={16} />
                     <span className="flex-1 text-left">{it.label}</span>
                     {!!it.badge && <span className={cx('text-[10px] font-mono font-semibold text-white rounded px-1.5 py-px', it.badgeTone)}>{it.badge}</span>}
