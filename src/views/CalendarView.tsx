@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { useStore, canSee } from '../lib/store';
-import { PageHead, Chip, Seg, Drawer, Field, EmptyState } from '../components/ui';
+import { PageHead, Chip, Seg, Drawer, Field, EmptyState, DayBox } from '../components/ui';
 import { MEETING_STATUS_META, TASK_STATUS_META, type Meeting } from '../lib/types';
 import { cx, dateOnly, daysUntil, fmtDate, fmtTime12, fmtWeekday, fmtDateShort } from '../lib/utils';
 import { IcChevL, IcChevR, IcCalendar, IcClock, IcUsers, IcCheckSquare, IcPlus } from '../components/icons';
@@ -175,11 +175,12 @@ export function CalendarView() {
             <div className="card"><EmptyState icon={<IcCalendar size={20} />} title="Nothing upcoming" body="No meetings, deadlines or task due dates ahead. The register is calm." /></div>
           )}
           {Object.entries(agenda).slice(0, 14).map(([d, list]) => (
-            <div key={d}>
-              <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-ink-faint mb-1.5">
-                {d === todayStr ? 'Today' : daysUntil(d) === 1 ? 'Tomorrow' : `${fmtWeekday(d)} · ${fmtDate(d)}`}
-              </p>
-              <div className="card divide-y divide-line-soft overflow-hidden">
+            <div key={d} className="flex gap-3.5 items-start">
+              <div className="pt-1 flex flex-col items-center gap-1">
+                <DayBox iso={d} tone={d === todayStr ? 'navy' : 'blue'} />
+                <span className="text-[9.5px] font-bold uppercase tracking-wider text-ink-faint">{d === todayStr ? 'Today' : daysUntil(d) === 1 ? 'Tomorrow' : ''}</span>
+              </div>
+              <div className="card divide-y divide-line-soft overflow-hidden flex-1 min-w-0">
                 {list.map((it) => (
                   <button key={it.kind + it.id} onClick={() => nav({ name: it.routeName, id: it.id })}
                     className="w-full flex items-center gap-3 px-4 py-2.5 hover:bg-pine-50/70 cursor-pointer text-left transition-colors">
