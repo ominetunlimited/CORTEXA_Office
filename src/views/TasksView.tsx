@@ -1,14 +1,16 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useStore } from '../lib/store';
-import { PageHead, Chip, EmptyState, Modal, Field, Avatar, Toggle } from '../components/ui';
+import { PageHead, Chip, EmptyState, Modal, Field, Avatar, Toggle, Seg } from '../components/ui';
 import { QAHost } from '../components/quick';
 import {
   TASK_STATUSES, TASK_STATUS_META, PRIORITY_META, PRIORITIES,
   type TaskItem, type TaskStatus, type Priority,
 } from '../lib/types';
 import { cx, daysUntil, dueLabel, fmtDate, relTime, dateOnly } from '../lib/utils';
-import { IcCheckSquare, IcSearch, IcPlus, IcClock, IcSeal, IcEnvelope, IcUsers, IcFile } from '../components/icons';
+import { IcCheck, IcCheckSquare, IcSearch, IcPlus, IcClock, IcSeal, IcEnvelope, IcUsers, IcFile } from '../components/icons';
 
+type Layout = 'list' | 'board';
+const LAYOUT_KEY = 'cortexa.tasks-layout';
 const COLS: TaskStatus[] = ['Not Started', 'In Progress', 'Pending', 'Completed'];
 
 export function TasksView() {
@@ -17,6 +19,9 @@ export function TasksView() {
   const [mineOnly, setMineOnly] = useState(false);
   const [deptId, setDeptId] = useState('');
   const [qa, setQa] = useState(false);
+  const [layout, setLayoutState] = useState<Layout>(() => { try { return localStorage.getItem(LAYOUT_KEY) === 'board' ? 'board' : 'list'; } catch { return 'list'; } });
+  const setLayout = (l: Layout) => { setLayoutState(l); try { localStorage.setItem(LAYOUT_KEY, l); } catch { /* ignore */ } };
+  const { updateTask } = useStore();
   const [selId, setSelId] = useState<string | null>(route.id ?? null);
 
   /* deep-link sync — opening a task from a notification or dashboard while
@@ -53,6 +58,7 @@ export function TasksView() {
         <select className="input !w-auto" value={deptId} onChange={(e) => setDeptId(e.target.value)}>
           <option value="">Department</option>{departments.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
         </select>
+        <Seg value={layout} onChange={setLayout} options={[{ v: 'list', label: 'List' }, { v: 'board', label: 'Board' }]} />
         <span className="ref text-ink-faint ml-auto">{tasks.length} task{tasks.length === 1 ? '' : 's'}</span>
       </div>
 
@@ -61,6 +67,8 @@ export function TasksView() {
           body="Create tasks from correspondence, meetings or matters — each with an owner, deadline and audit trail.">
           {canUser('create') && <button className="btn-primary" onClick={() => setQa(true)}><IcPlus size={14} /> Create the first task</button>}
         </EmptyState></div>
+      ) : layout === 'list' ? (
+        <TaskList tasks={tasks} onOpen={setSelId} onToggle={(t, done) => updateTask(t.id, { status: done ? 'Completed' : 'Not Started' }, 'Status changed')} />
       ) : (
         <div className="grid sm:grid-cols-2 xl:grid-cols-4 gap-3.5 items-start">
           {COLS.map((col) => {
@@ -109,6 +117,53 @@ export function TasksView() {
 
       {sel && <TaskDetail key={sel.id} t={sel} onClose={() => { setSelId(null); if (route.id) nav({ name: 'tasks' }); }} />}
       <QAHost open={qa ? 'task' : null} onClose={() => setQa(false)} />
+    </div>
+  );
+}
+
+/* List layout from the desktop design: tick box, title, due pill, priority dot. */
+function TaskList({ tasks, onOpen, onToggle }: { tasks: TaskItem[]; onOpen: (id: string) => void; onToggle: (t: TaskItem, done: boolean) => void }) {
+  const { me, users, canUser } = useStore();
+  const open = tasks.filter((t) => !['Completed', 'Cancelled'].includes(t.status)).sort((a, b) => (a.dueDate ?? '9999').localeCompare(b.dueDate ?? '9999'));
+  const closed = tasks.filter((t) => ['Completed', 'Cancelled'].includes(t.status)).sort((a, b) => (b.completedAt ?? '').localeCompare(a.completedAt ?? ''));
+  const Row = ({ t }: { t: TaskItem }) => {
+    const done = t.status === 'Completed';
+    const cancelled = t.status === 'Cancelled';
+    const due = dueLabel(t.dueDate);
+    const overdue = !done && !cancelled && !!t.dueDate && daysUntil(t.dueDate) < 0;
+    const assignee = users.find((u) => u.id === t.assigneeId);
+    const may = !cancelled && (canUser('assign') || canUser('create') || t.assigneeId === me?.id);
+    return (
+      <li className="flex items-center gap-3 px-4 py-3 border-t border-line-soft first:border-t-0 hover:bg-pine-50/60 transition-colors">
+        <button type="button" role="checkbox" aria-checked={done} aria-label={done ? `Reopen ${t.title}` : `Complete ${t.title}`} disabled={!may}
+          onClick={() => onToggle(t, !done)}
+          className={cx('w-[18px] h-[18px] rounded-[5px] border-[1.5px] grid place-items-center shrink-0 transition-colors',
+            done ? 'bg-moss-600 border-moss-600 text-white' : 'bg-card border-line hover:border-pine-500', !may && 'opacity-50 cursor-not-allowed', may && 'cursor-pointer')}>
+          {done && <IcCheck size={11} />}
+        </button>
+        <button type="button" onClick={() => onOpen(t.id)} className="flex-1 min-w-0 text-left cursor-pointer">
+          <span className={cx('block text-[13px] font-semibold truncate', (done || cancelled) ? 'line-through text-ink-faint' : 'text-ink')}>{t.title}</span>
+          <span className="block text-[11px] text-ink-faint font-mono truncate">{t.ref}{cancelled ? ' · cancelled' : ''}</span>
+        </button>
+        {(t.priority === 'Urgent' || t.priority === 'Important') && !done && <span className="w-1.5 h-1.5 rounded-full bg-[#e98a48] shrink-0" title={`${t.priority} priority`} aria-label={`${t.priority} priority`} />}
+        {assignee && <span className="hidden sm:block"><Avatar name={assignee.name} color={assignee.color} size={22} /></span>}
+        <span className={cx('text-[10px] font-semibold px-2.5 py-1 rounded-full whitespace-nowrap',
+          overdue ? 'bg-clay-100 text-clay-700' : due.tone === 'today' ? 'bg-[#eaf5ff] text-[#167bc0]' : 'bg-[#f2f3fa] text-ink-soft')}>{done ? 'Done' : due.text}</span>
+      </li>
+    );
+  };
+  return (
+    <div className="grid gap-4">
+      <section className="card overflow-hidden" aria-label="Open tasks">
+        <header className="px-4 py-3 flex items-baseline gap-2"><h3 className="font-display font-bold text-[14px]">To do</h3><span className="ref text-ink-faint">{open.length}</span></header>
+        {open.length ? <ul>{open.map((t) => <Row key={t.id} t={t} />)}</ul> : <p className="px-4 pb-4 text-[12.5px] text-ink-faint">Nothing open. Well done.</p>}
+      </section>
+      {closed.length > 0 && (
+        <section className="card overflow-hidden" aria-label="Completed tasks">
+          <header className="px-4 py-3 flex items-baseline gap-2"><h3 className="font-display font-bold text-[14px] text-ink-soft">Completed</h3><span className="ref text-ink-faint">{closed.length}</span></header>
+          <ul>{closed.slice(0, 20).map((t) => <Row key={t.id} t={t} />)}</ul>
+        </section>
+      )}
     </div>
   );
 }

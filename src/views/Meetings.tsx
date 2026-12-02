@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { useStore } from '../lib/store';
-import { PageHead, Chip, EmptyState, Drawer, KV, Avatar, Field, Modal, Seg, Confirm } from '../components/ui';
+import { PageHead, Chip, EmptyState, Drawer, KV, Avatar, Field, Modal, Seg, Confirm, DayBox } from '../components/ui';
 import { QAHost } from '../components/quick';
 import {
   MEETING_STATUSES, MEETING_STATUS_META, RESPONSE_OPTIONS, RESPONSE_META,
@@ -62,8 +62,11 @@ export function Meetings() {
             return (
               <button key={m.id} onClick={() => nav({ name: 'meeting', id: m.id })}
                 className={cx('card p-4 text-left hover:border-pine-400 hover:shadow-md hover:-translate-y-px transition-all duration-200 cursor-pointer group', m.status === 'Cancelled' && 'opacity-65')}>
+                <div className="flex gap-3.5">
+                <DayBox iso={m.date} tone={du === 0 && m.date >= dateOnly(0) ? 'navy' : 'blue'} />
+                <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-2 flex-wrap">
-                  <span className={cx('chip', du === 0 && m.date >= dateOnly(0) ? 'bg-pine-700 text-pine-50' : 'bg-line-soft text-ink-soft')}>{dayLabel}</span>
+                  {(du === 0 || du === 1) && m.date >= dateOnly(0) && <span className={cx('chip', du === 0 ? 'bg-pine-700 text-pine-50' : 'bg-line-soft text-ink-soft')}>{dayLabel}</span>}
                   <Chip meta={MEETING_STATUS_META[m.status]} />
                   {m.isInvitation && <span className="chip bg-brass-100 text-brass-700"><IcSeal size={11} /> Invitation · {m.response}</span>}
                   <span className="ml-auto ref text-ink-faint">{fmtTime12(m.startTime)}</span>
@@ -76,6 +79,8 @@ export function Meetings() {
                     return u ? <Avatar key={pid} name={u.name} color={u.color} size={22} className="ring-2 ring-card" /> : null;
                   })}
                   {organiser && <span className="text-[11px] text-ink-faint ml-3.5">Organised by {organiser.name}</span>}
+                </div>
+                </div>
                 </div>
               </button>
             );

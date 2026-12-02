@@ -333,3 +333,16 @@ export function useSettling(key: string, ms = 320): boolean {
   }, [key, ms]);
   return settling;
 }
+
+
+/** Date block from the desktop design: weekday over day number. */
+export function DayBox({ iso, tone = 'blue' }: { iso: string; tone?: 'blue' | 'navy' }) {
+  const d = new Date(iso + 'T00:00:00');
+  return (
+    <div className={cx('w-12 h-[51px] rounded-[9px] flex flex-col items-center justify-center shrink-0',
+      tone === 'navy' ? 'bg-pine-900 text-white' : 'bg-[#eff7ff] text-[#157dc0]')} aria-hidden="true">
+      <small className="text-[8px] uppercase font-bold tracking-[0.8px]">{d.toLocaleDateString('en-GB', { weekday: 'short' })}</small>
+      <b className="font-display font-extrabold text-[19px] leading-none">{String(d.getDate()).padStart(2, '0')}</b>
+    </div>
+  );
+}
