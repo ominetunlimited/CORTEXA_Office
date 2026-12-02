@@ -24,7 +24,7 @@ const TITLES: Record<string, string> = {
   departments: 'Departments', reports: 'Reports & Analytics', archive: 'Institutional Archive',
   admin: 'Administration', search: 'Registry Search', account: 'Profile & Security',
   finance: 'Finance & Bookkeeping', deadlines: 'Deadline Centre',
-  announcements: 'Announcements', assets: 'Asset Register',
+  announcements: 'Announcements', assets: 'Asset Register', approvals: 'Approvals', notes: 'Notes & Reminders',
 };
 
 function useClock() {
@@ -146,6 +146,12 @@ export function Shell({ children }: { children: React.ReactNode }) {
     [db.tasks, me],
   );
 
+  const pendingApprovals = useMemo(() => !me || !canUser('approve') ? 0 : db.approvals.filter((a) => {
+    if (a.orgId !== me.orgId || a.overall !== 'Pending') return false;
+    const s = a.chain[a.currentStep];
+    return !!s && (s.role === me.role || me.role === 'Organisation Admin' || me.role === 'Super Admin');
+  }).length, [db.approvals, me, canUser]);
+
   const navTo = (r: Route) => { nav(r); setSideOpen(false); };
 
   type NavItem = { name: Route['name']; label: string; icon: (p: { size?: number }) => React.ReactElement; badge?: number; badgeTone?: string };
@@ -171,8 +177,10 @@ export function Shell({ children }: { children: React.ReactNode }) {
         { name: 'matters', label: 'Matters', icon: IcSeal },
         { name: 'documents', label: 'Documents', icon: IcFile },
         { name: 'meetings', label: 'Meetings', icon: IcUsers },
+        { name: 'approvals', label: 'Approvals', icon: IcStamp, badge: pendingApprovals, badgeTone: 'bg-brass-500' },
         { name: 'tasks', label: 'Tasks', icon: IcCheckSquare, badge: overdueTasks, badgeTone: 'bg-clay-500' },
         { name: 'calendar', label: 'Calendar', icon: IcCalendar },
+        { name: 'notes', label: 'Notes', icon: IcBook },
       ],
     },
     ...(ops.length ? [{ section: 'Operations', items: ops }] : []),
