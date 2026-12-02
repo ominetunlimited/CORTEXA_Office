@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { useStore } from '../lib/store';
+import { useStore, approvalRolesFor } from '../lib/store';
 import type { Route, NotificationItem } from '../lib/types';
 import { relTime, cx, fmtTime12, daysUntil } from '../lib/utils';
 import { useNetwork, queueSize } from '../lib/offline';
@@ -146,11 +146,16 @@ export function Shell({ children }: { children: React.ReactNode }) {
     [db.tasks, me],
   );
 
-  const pendingApprovals = useMemo(() => !me || !canUser('approve') ? 0 : db.approvals.filter((a) => {
-    if (a.orgId !== me.orgId || a.overall !== 'Pending') return false;
-    const s = a.chain[a.currentStep];
-    return !!s && (s.role === me.role || me.role === 'Organisation Admin' || me.role === 'Super Admin');
-  }).length, [db.approvals, me, canUser]);
+  const pendingApprovals = useMemo(() => {
+    if (!me) return 0;
+    const ap = approvalRolesFor(db, me);
+    if (!canUser('approve') && ap.onBehalfOf.size === 0) return 0;
+    return db.approvals.filter((a) => {
+      if (a.orgId !== me.orgId || a.overall !== 'Pending') return false;
+      const s = a.chain[a.currentStep];
+      return !!s && (ap.roles.includes(s.role) || me.role === 'Organisation Admin' || me.role === 'Super Admin');
+    }).length;
+  }, [db, me, canUser]);
 
   const navTo = (r: Route) => { nav(r); setSideOpen(false); };
 

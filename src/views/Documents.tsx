@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { useStore, canSee } from '../lib/store';
+import { useStore, canSee, approvalRolesFor } from '../lib/store';
 import { PageHead, Chip, EmptyState, Drawer, KV, Avatar, Field, Modal, Confirm, Hi, Seg } from '../components/ui';
 import { MinutingPanel } from './MinutingPanel';
 import { QAHost } from '../components/quick';
@@ -144,8 +144,9 @@ function DocDetail({ d, onClose }: { d: DocumentRecord; onClose: () => void }) {
   const comments = db.comments.filter((x) => x.targetType === 'document' && x.targetId === d.id);
   const owner = users.find((u) => u.id === d.ownerId);
   const matter = db.matters.find((m) => m.id === d.matterId);
-  const myStep = approval && approval.overall === 'Pending' && canUser('approve') &&
-    (approval.chain[approval.currentStep]?.role === me?.role || me?.role === 'Organisation Admin' || me?.role === 'Super Admin')
+  const apr = approvalRolesFor(db, me);
+  const myStep = approval && approval.overall === 'Pending' && (canUser('approve') || apr.onBehalfOf.size > 0) &&
+    (apr.roles.includes(approval.chain[approval.currentStep]?.role) || me?.role === 'Organisation Admin' || me?.role === 'Super Admin')
     ? approval.chain[approval.currentStep] : undefined;
 
   const doDownload = () => {
