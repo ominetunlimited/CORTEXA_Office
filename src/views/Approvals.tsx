@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { useStore } from '../lib/store';
+import { useStore, approvalRolesFor } from '../lib/store';
 import { PageHead, Chip, EmptyState, Modal, Field, Seg } from '../components/ui';
 import { APPROVAL_META, type ApprovalRecord, type ApprovalState } from '../lib/types';
 import { cx, fmtDateTime, relTime } from '../lib/utils';
@@ -16,9 +16,11 @@ export function ApprovalsView() {
 
   const all = useMemo(() => db.approvals.filter((a) => a.orgId === me?.orgId).sort((a, b) => b.createdAt.localeCompare(a.createdAt)), [db.approvals, me]);
   const isMine = (a: ApprovalRecord) => {
-    if (a.overall !== 'Pending' || !me || !canUser('approve')) return false;
+    if (a.overall !== 'Pending' || !me) return false;
+    const ap = approvalRolesFor(db, me);
+    if (!canUser('approve') && ap.onBehalfOf.size === 0) return false;
     const s = a.chain[a.currentStep];
-    return !!s && (s.role === me.role || me.role === 'Organisation Admin' || me.role === 'Super Admin');
+    return !!s && (ap.roles.includes(s.role) || me.role === 'Organisation Admin' || me.role === 'Super Admin');
   };
   const mine = all.filter(isMine);
   const requested = all.filter((a) => a.requestedById === me?.id);

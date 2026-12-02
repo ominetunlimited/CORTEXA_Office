@@ -5,7 +5,7 @@ import type {
   EmailRecord, Role, SecurityLevel, CorrStatus, TaskStatus, ResponseOption, DocCategory,
   Priority, MatterEvent, ApprovalState, SessionInfo, PendingSignup, OrgType,
   FinanceTxn, BudgetLine, Vendor, Invoice, Announcement, Asset, FeatureFlags, OrgBrand, FlagKey,
-  MinuteEntry, MinuteKind, MinuteAttachment, NoteItem, NoteVisibility,
+  MinuteEntry, MinuteKind, MinuteAttachment, NoteItem, NoteVisibility, ExecGrant,
 } from './types';
 import { buildSeed, SEED_VERSION } from './seed';
 import { uid, daysUntil, pad, d, dateOnly } from './utils';
@@ -61,6 +61,25 @@ export function secRank(level: SecurityLevel): number {
 export function canSee(user: User | null, level: SecurityLevel): boolean {
   if (!user) return false;
   return secRank(level) <= CLEARANCE[user.role];
+}
+
+/* Roles whose approval steps this person may decide: their own, plus those of
+   any executive who has given them a live APPROVE_EXECUTIVE_DOCUMENT delegation
+   (started, not expired, not revoked). Used by the UI and by the store. */
+export function approvalRolesFor(db: DB, user: User | null): { roles: Role[]; onBehalfOf: Map<Role, string> } {
+  const roles: Role[] = user ? [user.role] : [];
+  const onBehalfOf = new Map<Role, string>();
+  if (!user) return { roles, onBehalfOf };
+  const now = Date.now();
+  for (const dl of db.delegations ?? []) {
+    if (dl.orgId !== user.orgId || dl.delegateUserId !== user.id || dl.revoked) continue;
+    if (!dl.grants.includes('APPROVE_EXECUTIVE_DOCUMENT')) continue;
+    if (Date.parse(dl.startsAt) > now || (dl.expiresAt && Date.parse(dl.expiresAt) <= now)) continue;
+    const ex = db.executives.find((e) => e.id === dl.executiveId);
+    const boss = ex && db.users.find((u) => u.id === ex.userId && u.active);
+    if (boss && !roles.includes(boss.role)) { roles.push(boss.role); onBehalfOf.set(boss.role, boss.name); }
+  }
+  return { roles, onBehalfOf };
 }
 
 /* ── context ──────────────────────────────────────────────────────────── */
@@ -126,6 +145,10 @@ interface StoreCtx {
   secureDeleteDocument: (docId: string, password: string) => { ok: boolean; error?: string };
   restoreVersion: (docId: string, version: string) => void;
   addComment: (targetType: CommentItem['targetType'], targetId: string, text: string) => void;
+  createDelegation: (input: { executiveId: string; delegateUserId: string; grants: ExecGrant[]; days: number }) => { ok: boolean; error?: string };
+  revokeDelegation: (id: string) => void;
+  offboardPreview: (userId: string) => { tasks: number; documents: number; owned: number; delegations: number; sessions: number };
+  offboardUser: (userId: string, successorId: string, reason: string) => { ok: boolean; error?: string };
   saveNote: (input: { id?: string; title: string; body: string; visibility: NoteVisibility; departmentId?: string; remindAt?: string; pinned?: boolean }) => { ok: boolean; error?: string };
   setNoteFlag: (id: string, patch: { pinned?: boolean; done?: boolean }) => void;
   deleteNote: (id: string) => void;
@@ -1258,14 +1281,18 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   /* ── approvals ── */
 
   const decideApproval = useCallback((approvalId: string, decision: Exclude<ApprovalState, 'Pending'>, comment?: string) => {
-    if (!canUser('approve')) { toast('Your role cannot decide approvals.', 'error'); return; }
+    const ap = approvalRolesFor(dbRef.current, me);
+    if (!canUser('approve') && ap.onBehalfOf.size === 0) { toast('Your role cannot decide approvals.', 'error'); return; }
     if (!own(db, db.approvals, approvalId)) { logDenied('approval', approvalId); return; }
     mutate((dd) => {
       const a = own(dd, dd.approvals, approvalId);
       if (!a || a.overall !== 'Pending') return;
       const step = a.chain[a.currentStep];
-      const mayDecide = step.role === me!.role || me!.role === 'Organisation Admin' || me!.role === 'Super Admin';
+      const live = approvalRolesFor(dd, me);
+      const mayDecide = live.roles.includes(step.role) || me!.role === 'Organisation Admin' || me!.role === 'Super Admin';
       if (!mayDecide) { secAudit(dd, 'Denied approval decision (not the assigned role)', a.id, 'denied', me); return; }
+      const behalf = step.role !== me!.role ? live.onBehalfOf.get(step.role) : undefined;
+      if (behalf) { comment = `${comment ? comment + ' ' : ''}(Decided by ${me!.name} on behalf of ${behalf} under a recorded delegation.)`; }
       step.state = decision;
       step.userId = me!.id;
       step.decidedAt = new Date().toISOString();
@@ -1430,7 +1457,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     if (!canUser('manageUsers')) return { ok: false, error: 'Only administrators can manage users.' };
     const em = normalizeEmail(input.email);
     if (!isValidEmail(em)) return { ok: false, error: 'Enter a valid email address.' };
-    if (db.users.filter((u) => u.orgId === me?.orgId).length >= 20) {
+    if (db.users.filter((u) => u.orgId === me?.orgId && u.active).length >= 20) {
       return { ok: false, error: 'User limit reached (20 seats on this plan).' };
     }
     if (db.users.some((u) => u.orgId === me?.orgId && u.email.toLowerCase() === em)) {
@@ -1464,11 +1491,113 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         secAudit(dd, 'Denied role change (insufficient permission)', `${u.email} → ${patch.role}`, 'denied', me);
         return;
       }
+      /* anti-escalation: nobody may grant or change a role above their own,
+         and an active admin must always remain */
+      const isAdmin = (r: Role) => r === 'Organisation Admin' || r === 'Super Admin';
+      if ((patch.role === 'Super Admin' && me!.role !== 'Super Admin') || (u.role === 'Super Admin' && me!.role !== 'Super Admin' && (patch.role || patch.active === false))) {
+        secAudit(dd, 'Denied role change (cannot affect a higher role)', `${u.email}`, 'denied', me);
+        return;
+      }
+      const losingAdmin = isAdmin(u.role) && u.active && ((patch.role && !isAdmin(patch.role)) || patch.active === false);
+      if (losingAdmin && dd.users.filter((x) => x.orgId === u.orgId && x.active && isAdmin(x.role)).length <= 1) {
+        secAudit(dd, 'Denied change (last active administrator)', `${u.email}`, 'denied', me);
+        return;
+      }
       Object.assign(u, patch);
-      audit(dd, patch.active === false ? 'Deactivated user' : patch.role ? `Changed role to ${patch.role}` : 'Updated user', 'user', u.name, u.id);
+      if (patch.active === false) dd.sessions = dd.sessions.filter((x) => x.userId !== u.id);
+      audit(dd, patch.active === false ? 'Suspended user' : patch.role ? `Changed role to ${patch.role}` : 'Updated user', 'user', u.name, u.id);
       if (patch.role) secAudit(dd, `Role changed to ${patch.role}`, `${u.email}`, 'success', me);
     });
   }, [db, mutate, canUser, me]);
+
+  /* ── delegation & offboarding ── */
+
+  const createDelegation = useCallback((input: { executiveId: string; delegateUserId: string; grants: ExecGrant[]; days: number }) => {
+    if (!me) return { ok: false, error: 'Sign in again to continue.' };
+    const ex = dbRef.current.executives.find((e) => e.id === input.executiveId && e.orgId === me.orgId);
+    if (!ex) return { ok: false, error: 'That executive office was not found.' };
+    if (ex.userId !== me.id && !canUser('manageUsers')) return { ok: false, error: 'Only the executive or an administrator can delegate this office.' };
+    const delegate = dbRef.current.users.find((u) => u.id === input.delegateUserId && u.orgId === me.orgId && u.active);
+    if (!delegate) return { ok: false, error: 'Choose an active member of the organisation.' };
+    if (delegate.id === ex.userId) return { ok: false, error: 'You cannot delegate to the office holder.' };
+    if (!input.grants.length) return { ok: false, error: 'Choose at least one permission to delegate.' };
+    if (!Number.isFinite(input.days) || input.days < 1 || input.days > 90) return { ok: false, error: 'A delegation lasts between 1 and 90 days.' };
+    const starts = new Date();
+    mutate((dd) => {
+      dd.delegations.push({
+        id: uid('del'), orgId: me.orgId, executiveId: ex.id, delegateUserId: delegate.id, grants: input.grants,
+        startsAt: starts.toISOString(), expiresAt: new Date(starts.getTime() + input.days * 86400000).toISOString(),
+        acting: false, revoked: false, createdAt: starts.toISOString(),
+      });
+      audit(dd, `Delegated ${input.grants.length} permission${input.grants.length === 1 ? '' : 's'} for ${input.days} day${input.days === 1 ? '' : 's'}`, 'delegation', `${ex.title} to ${delegate.name}`);
+      notify(dd, delegate.id, 'System', 'You have been given delegated authority', `${ex.title}: ${input.grants.length} permission(s) for ${input.days} day(s).`, { name: 'dashboard' });
+    });
+    toast('Delegation recorded');
+    return { ok: true };
+  }, [mutate, me, canUser, toast]);
+
+  const revokeDelegation = useCallback((id: string) => {
+    mutate((dd) => {
+      const dl = dd.delegations.find((x) => x.id === id && x.orgId === me?.orgId);
+      const ex = dl && dd.executives.find((e) => e.id === dl.executiveId);
+      if (!dl || !ex || dl.revoked) return;
+      if (ex.userId !== me?.id && !canUser('manageUsers')) return;
+      dl.revoked = true;
+      audit(dd, 'Revoked delegation', 'delegation', `${ex.title} to ${dd.users.find((u) => u.id === dl.delegateUserId)?.name ?? 'delegate'}`);
+      notify(dd, dl.delegateUserId, 'System', 'A delegation was withdrawn', ex.title, { name: 'dashboard' });
+    });
+    toast('Delegation revoked', 'info');
+  }, [mutate, me, canUser, toast]);
+
+  const offboardPreview = useCallback((userId: string) => {
+    const d0 = dbRef.current;
+    return {
+      tasks: d0.tasks.filter((t) => t.assigneeId === userId && !t.archived && !['Completed', 'Cancelled'].includes(t.status)).length,
+      documents: d0.documents.filter((x) => x.routeToUserId === userId && !x.archived).length,
+      owned: d0.documents.filter((x) => x.ownerId === userId && !x.archived).length,
+      delegations: d0.delegations.filter((x) => !x.revoked && (x.delegateUserId === userId || d0.executives.find((e) => e.id === x.executiveId)?.userId === userId)).length,
+      sessions: d0.sessions.filter((x) => x.userId === userId).length,
+    };
+  }, []);
+
+  /* Offboarding moves the work, not just the login: open tasks, documents on
+     the person's desk and documents they own go to a named successor; their
+     delegations end; sessions are revoked; the account is suspended. Nothing
+     is deleted, so the institution keeps its memory. */
+  const offboardUser = useCallback((userId: string, successorId: string, reason: string) => {
+    if (!me || !canUser('manageUsers')) return { ok: false, error: 'Only administrators can offboard staff.' };
+    const u = dbRef.current.users.find((x) => x.id === userId && x.orgId === me.orgId);
+    const succ = dbRef.current.users.find((x) => x.id === successorId && x.orgId === me.orgId && x.active);
+    if (!u) return { ok: false, error: 'That person is not in this organisation.' };
+    if (u.id === me.id) return { ok: false, error: 'You cannot offboard yourself.' };
+    if (!succ || succ.id === u.id) return { ok: false, error: 'Choose an active successor to receive the work.' };
+    if (!reason.trim()) return { ok: false, error: 'Record the reason for offboarding.' };
+    const isAdmin = (r: Role) => r === 'Organisation Admin' || r === 'Super Admin';
+    if (u.role === 'Super Admin' && me.role !== 'Super Admin') return { ok: false, error: 'Only a Super Admin can offboard a Super Admin.' };
+    if (isAdmin(u.role) && u.active && dbRef.current.users.filter((x) => x.orgId === u.orgId && x.active && isAdmin(x.role)).length <= 1) return { ok: false, error: 'This is the last active administrator. Appoint another first.' };
+    const pre = offboardPreview(userId);
+    mutate((dd) => {
+      const user = dd.users.find((x) => x.id === userId)!;
+      dd.tasks.forEach((t) => { if (t.assigneeId === userId && !t.archived && !['Completed', 'Cancelled'].includes(t.status)) t.assigneeId = succ.id; });
+      dd.documents.forEach((x) => {
+        if (x.routeToUserId === userId && !x.archived) x.routeToUserId = succ.id;
+        if (x.ownerId === userId) x.ownerId = succ.id;
+      });
+      dd.delegations.forEach((x) => {
+        const boss = dd.executives.find((e) => e.id === x.executiveId)?.userId;
+        if (!x.revoked && (x.delegateUserId === userId || boss === userId)) x.revoked = true;
+      });
+      dd.executives.forEach((e) => { e.officeTeam = e.officeTeam.filter((m) => m.userId !== userId); });
+      dd.sessions = dd.sessions.filter((x) => x.userId !== userId);
+      user.active = false;
+      user.aiEnabled = false;
+      audit(dd, `Offboarded ${user.name}: ${pre.tasks} task(s), ${pre.documents} desk item(s), ${pre.owned} owned document(s) moved to ${succ.name}. Reason: ${reason.trim().slice(0, 200)}`, 'user', user.name, user.id);
+      secAudit(dd, 'Staff offboarded', user.email, 'success', me);
+      notify(dd, succ.id, 'System', `Work handed over from ${user.name}`, `${pre.tasks} task(s), ${pre.documents} document(s) on the desk and ${pre.owned} owned document(s).`, { name: 'tasks' });
+    });
+    toast(`${u.name} offboarded. Work moved to ${succ.name}.`);
+    return { ok: true };
+  }, [me, canUser, mutate, offboardPreview, toast]);
 
   const updateOrg = useCallback((patch: Partial<Organisation>) => {
     if (!canUser('manageOrg')) { toast('Only administrators can change organisation settings.', 'error'); return; }
@@ -1872,7 +2001,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     toasts, toast, dismissToast,
     nextRef, canUser, searchAll, askAssistant,
     registerCorrespondence, updateCorrespondence, respondCorrespondence,
-    addDocument, addDocumentVersion, updateDocument, restoreVersion, addComment, minuteDocument, saveNote, setNoteFlag, deleteNote,
+    addDocument, addDocumentVersion, updateDocument, restoreVersion, addComment, minuteDocument, createDelegation, revokeDelegation, offboardPreview, offboardUser, saveNote, setNoteFlag, deleteNote,
     addDocTag, removeDocTag, lockDocument, unlockDocument, shareDocument, unshareDocument,
     compressDocument, secureDeleteDocument,
     createMatter, updateMatter, linkToMatter,

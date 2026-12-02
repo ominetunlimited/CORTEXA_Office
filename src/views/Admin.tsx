@@ -5,7 +5,7 @@ import { ROLES, type Role, ALL_FLAGS, type FlagKey } from '../lib/types';
 import { cx, fmtDateTime, pad, relTime } from '../lib/utils';
 import { IcShield, IcPlus, IcSearch, IcCheck, IcX, IcAlert, IcStamp, IcUsers, IcSpark, IcLogout, IcLock } from '../components/icons';
 
-type AdminTab = 'users' | 'roles' | 'aiseats' | 'modules' | 'org' | 'workflow' | 'notifications' | 'audit' | 'security' | 'danger';
+type AdminTab = 'users' | 'access' | 'roles' | 'aiseats' | 'modules' | 'org' | 'workflow' | 'notifications' | 'audit' | 'security' | 'danger';
 
 const MATRIX: { cap: _C; label: string }[] = [
   { cap: 'register', label: 'Register correspondence' },
@@ -25,7 +25,7 @@ const MATRIX: { cap: _C; label: string }[] = [
 export function Admin() {
   const { canUser } = useStore();
   const available: { id: AdminTab; label: string }[] = [];
-  if (canUser('manageUsers')) available.push({ id: 'users', label: 'Users' });
+  if (canUser('manageUsers')) available.push({ id: 'users', label: 'Users' }, { id: 'access', label: 'Delegation' });
   available.push({ id: 'roles', label: 'Roles & Permissions' });
   if (canUser('manageUsers')) available.push({ id: 'aiseats', label: 'AI Assistant' });
   if (canUser('manageOrg')) available.push({ id: 'modules', label: 'Modules' });
@@ -42,6 +42,7 @@ export function Admin() {
       <Tabs active={tab} onChange={(t) => setTab(t as AdminTab)} tabs={available} />
       <div className="mt-4">
         {tab === 'users' && <UsersTab />}
+        {tab === 'access' && <DelegationTab />}
         {tab === 'roles' && <RolesTab />}
         {tab === 'aiseats' && <AISeatsTab />}
         {tab === 'modules' && <ModulesTab />}
@@ -61,7 +62,8 @@ function UsersTab() {
   const { users, departments, me, canUser, addUser, updateUser, toast } = useStore();
   const [addOpen, setAddOpen] = useState(false);
   const [f, setF] = useState({ name: '', email: '', title: '', role: 'Staff' as Role, departmentId: '' });
-  const seats = users.length;
+  const seats = users.filter((u) => u.active).length;
+  const [off, setOff] = useState<string | null>(null);
 
   const submit = () => {
     if (!f.name.trim() || !/\S+@\S+\.\S+/.test(f.email)) { toast('Name and a valid email are required.', 'error'); return; }
@@ -90,7 +92,7 @@ function UsersTab() {
       <div className="card overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full min-w-[760px]">
-            <thead><tr><th className="th">User</th><th className="th">Role</th><th className="th">Department</th><th className="th">Change role</th><th className="th">Active</th></tr></thead>
+            <thead><tr><th className="th">User</th><th className="th">Role</th><th className="th">Department</th><th className="th">Change role</th><th className="th">Active</th><th className="th">Offboard</th></tr></thead>
             <tbody>
               {users.map((u) => (
                 <tr key={u.id} className={cx(!u.active && 'opacity-55')}>
@@ -121,6 +123,9 @@ function UsersTab() {
                     <Toggle checked={u.active} disabled={u.id === me?.id || !canUser('manageUsers')}
                       onChange={(v) => updateUser(u.id, { active: v })} />
                   </td>
+                  <td className="td">
+                    {u.id !== me?.id && canUser('manageUsers') && u.active && <button className="btn-ghost btn-sm !text-clay-600" onClick={() => setOff(u.id)}>Offboard…</button>}
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -128,6 +133,7 @@ function UsersTab() {
         </div>
       </div>
 
+      {off && <OffboardModal userId={off} onClose={() => setOff(null)} />}
       <Modal open={addOpen} onClose={() => setAddOpen(false)} title="Add user" subtitle="An invitation is recorded; the user signs in with the demo password"
         footer={<><button className="btn-ghost" onClick={() => setAddOpen(false)}>Cancel</button><button className="btn-primary" onClick={submit}>Invite user</button></>}>
         <div className="grid sm:grid-cols-2 gap-3">
@@ -530,6 +536,105 @@ function SecurityTab() {
       <p className="text-[11.5px] text-ink-faint mt-3 flex items-center gap-1.5">
         <IcShield size={13} /> Verification codes are stored only as salted digests, expire after 10 minutes and are limited to 5 attempts. Sign-in failures use progressive lockouts.
       </p>
+    </div>
+  );
+}
+
+
+/* ── offboarding ─────────────────────────────────────────────────────── */
+function OffboardModal({ userId, onClose }: { userId: string; onClose: () => void }) {
+  const { users, offboardPreview, offboardUser } = useStore();
+  const u = users.find((x) => x.id === userId);
+  const pre = useMemo(() => offboardPreview(userId), [offboardPreview, userId]);
+  const [succ, setSucc] = useState('');
+  const [reason, setReason] = useState('');
+  const [err, setErr] = useState('');
+  if (!u) return null;
+  const go = () => { const r = offboardUser(userId, succ, reason); if (!r.ok) setErr(r.error ?? 'Could not offboard.'); else onClose(); };
+  return (
+    <Modal open onClose={onClose} title={`Offboard ${u.name}`} subtitle="The account is suspended, sessions end, and the work moves to a named successor. Nothing is deleted."
+      footer={<><button className="btn-ghost" onClick={onClose}>Cancel</button><button className="btn-danger" disabled={!succ || !reason.trim()} onClick={go}>Offboard and hand over</button></>}>
+      <ul className="text-[12.5px] text-ink-soft space-y-1 mb-3" aria-label="What will move">
+        <li><b className="text-ink">{pre.tasks}</b> open task{pre.tasks === 1 ? '' : 's'}</li>
+        <li><b className="text-ink">{pre.documents}</b> document{pre.documents === 1 ? '' : 's'} on their desk</li>
+        <li><b className="text-ink">{pre.owned}</b> document{pre.owned === 1 ? '' : 's'} they own</li>
+        <li><b className="text-ink">{pre.delegations}</b> delegation{pre.delegations === 1 ? '' : 's'} that will end</li>
+        <li><b className="text-ink">{pre.sessions}</b> signed-in session{pre.sessions === 1 ? '' : 's'} that will be revoked</li>
+      </ul>
+      <div className="space-y-3">
+        <Field label="Successor" req>
+          <select className="input" value={succ} onChange={(e) => setSucc(e.target.value)}>
+            <option value="">Choose who takes over…</option>
+            {users.filter((x) => x.active && x.id !== userId).map((x) => <option key={x.id} value={x.id}>{x.name}, {x.title}</option>)}
+          </select>
+        </Field>
+        <Field label="Reason (kept in the audit trail)" req><textarea className="textarea" rows={2} maxLength={200} value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
+        {err && <p role="alert" className="text-[12px] text-clay-700">{err}</p>}
+      </div>
+    </Modal>
+  );
+}
+
+/* ── delegation ──────────────────────────────────────────────────────── */
+const GRANT_LABEL: Record<string, string> = {
+  APPROVE_EXECUTIVE_DOCUMENT: 'Decide approvals on their behalf',
+  VIEW_EXECUTIVE_CORRESPONDENCE: 'View executive correspondence',
+  MANAGE_EXECUTIVE_CALENDAR: 'Manage calendar',
+  MANAGE_EXECUTIVE_MEETINGS: 'Manage meetings',
+  PREPARE_EXECUTIVE_REPORT: 'Prepare reports',
+  MANAGE_EXECUTIVE_TASKS: 'Manage tasks',
+  CREATE_EXECUTIVE_DRAFT: 'Create drafts',
+};
+function DelegationTab() {
+  const { db, me, users, createDelegation, revokeDelegation } = useStore();
+  const execs = db.executives.filter((e) => e.orgId === me?.orgId);
+  const [exId, setExId] = useState(execs[0]?.id ?? '');
+  const [to, setTo] = useState('');
+  const [days, setDays] = useState(7);
+  const [grants, setGrants] = useState<string[]>([]);
+  const [err, setErr] = useState('');
+  const list = db.delegations.filter((d) => d.orgId === me?.orgId).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  const now = Date.now();
+  const state = (d: typeof list[number]) => d.revoked ? 'Revoked' : d.expiresAt && Date.parse(d.expiresAt) <= now ? 'Expired' : 'Active';
+  const submit = () => {
+    const r = createDelegation({ executiveId: exId, delegateUserId: to, grants: grants as never, days });
+    if (!r.ok) setErr(r.error ?? 'Could not delegate.'); else { setErr(''); setGrants([]); setTo(''); }
+  };
+  return (
+    <div className="grid lg:grid-cols-2 gap-4 items-start">
+      <div className="card p-4 space-y-3">
+        <h3 className="font-display font-bold text-[14px]">Delegate authority for a limited time</h3>
+        <p className="text-[12px] text-ink-soft">Each delegation names what is handed over and when it ends. The delegate keeps their own security clearance, and every decision they make for the executive is marked as made on their behalf.</p>
+        <Field label="Executive office"><select className="input" value={exId} onChange={(e) => setExId(e.target.value)}>{execs.map((e) => <option key={e.id} value={e.id}>{e.title}, {users.find((u) => u.id === e.userId)?.name}</option>)}</select></Field>
+        <Field label="Delegate to" req><select className="input" value={to} onChange={(e) => setTo(e.target.value)}><option value="">Choose a person…</option>{users.filter((u) => u.active && u.id !== execs.find((e) => e.id === exId)?.userId).map((u) => <option key={u.id} value={u.id}>{u.name}, {u.title}</option>)}</select></Field>
+        <Field label="Lasts (days, 1 to 90)"><input type="number" min={1} max={90} className="input" value={days} onChange={(e) => setDays(Number(e.target.value))} /></Field>
+        <fieldset><legend className="label">What is delegated</legend>
+          {Object.entries(GRANT_LABEL).map(([k, v]) => (
+            <label key={k} className="flex items-center gap-2 text-[12.5px] py-1 cursor-pointer"><input type="checkbox" checked={grants.includes(k)} onChange={(e) => setGrants(e.target.checked ? [...grants, k] : grants.filter((x) => x !== k))} /> {v}</label>
+          ))}
+        </fieldset>
+        {err && <p role="alert" className="text-[12px] text-clay-700">{err}</p>}
+        <button className="btn-primary" onClick={submit} disabled={!exId || !to || !grants.length}>Record delegation</button>
+      </div>
+      <div className="card overflow-hidden">
+        <h3 className="font-display font-bold text-[14px] px-4 py-3">Delegations</h3>
+        {list.length === 0 ? <p className="px-4 pb-4 text-[12.5px] text-ink-faint">No delegations yet.</p> : (
+          <ul>{list.map((d) => {
+            const st = state(d); const ex = db.executives.find((e) => e.id === d.executiveId);
+            return (
+              <li key={d.id} className="px-4 py-3 border-t border-line-soft flex items-start gap-2">
+                <div className="min-w-0 flex-1">
+                  <p className="text-[13px] font-semibold text-ink truncate">{users.find((u) => u.id === d.delegateUserId)?.name} <span className="font-normal text-ink-faint">for {ex?.title}</span></p>
+                  <p className="text-[11.5px] text-ink-faint">{d.grants.map((g) => GRANT_LABEL[g] ?? g.toLowerCase().replace(/_/g, ' ')).join(', ')}</p>
+                  <p className="text-[11px] text-ink-faint mt-0.5">{d.expiresAt ? `Until ${new Date(d.expiresAt).toLocaleDateString('en-GB')}` : 'No end date (open-ended, review it)'}</p>
+                </div>
+                <span className={cx('chip', st === 'Active' ? 'bg-moss-100 text-moss-700' : 'bg-line-soft text-ink-soft')}>{st}</span>
+                {st === 'Active' && <button className="btn-ghost btn-sm !text-clay-600" onClick={() => revokeDelegation(d.id)}>Revoke</button>}
+              </li>
+            );
+          })}</ul>
+        )}
+      </div>
     </div>
   );
 }
