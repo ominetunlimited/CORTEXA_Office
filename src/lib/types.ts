@@ -685,6 +685,24 @@ export interface CommentItem {
   at: string;
 }
 
+/* Notes and reminders. A note is private to its author unless shared. */
+export type NoteVisibility = 'Private' | 'Department' | 'Organisation';
+export interface NoteItem {
+  id: string;
+  orgId: string;
+  authorId: string;
+  title: string;
+  body: string;
+  visibility: NoteVisibility;
+  departmentId?: string;      // required when visibility is Department
+  pinned: boolean;
+  remindAt?: string;          // ISO date-time; the reminder goes to the author only
+  reminded?: boolean;
+  done?: boolean;             // reminder acknowledged
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface RefCounters {
   [key: string]: number; // key: `${orgId}:${kind}:${deptCode}:${year}`
 }
@@ -706,6 +724,7 @@ export interface DB {
   notifications: NotificationItem[];
   audit: AuditEntry[];
   comments: CommentItem[];
+  notes?: NoteItem[];          // optional so older saved workspaces keep loading
   counters: RefCounters;
   /* security domain */
   pendingSignups: PendingSignup[];
@@ -733,7 +752,7 @@ export type RouteName =
   | 'correspondence' | 'matters' | 'matter' | 'documents' | 'meetings' | 'meeting'
   | 'tasks' | 'calendar' | 'contacts' | 'departments' | 'reports' | 'archive'
   | 'admin' | 'search' | 'account'
-  | 'finance' | 'assets' | 'announcements' | 'deadlines';
+  | 'finance' | 'assets' | 'announcements' | 'deadlines' | 'approvals' | 'notes';
 
 export interface Route {
   name: RouteName;

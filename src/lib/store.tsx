@@ -5,7 +5,7 @@ import type {
   EmailRecord, Role, SecurityLevel, CorrStatus, TaskStatus, ResponseOption, DocCategory,
   Priority, MatterEvent, ApprovalState, SessionInfo, PendingSignup, OrgType,
   FinanceTxn, BudgetLine, Vendor, Invoice, Announcement, Asset, FeatureFlags, OrgBrand, FlagKey,
-  MinuteEntry, MinuteKind, MinuteAttachment,
+  MinuteEntry, MinuteKind, MinuteAttachment, NoteItem, NoteVisibility,
 } from './types';
 import { buildSeed, SEED_VERSION } from './seed';
 import { uid, daysUntil, pad, d, dateOnly } from './utils';
@@ -126,6 +126,9 @@ interface StoreCtx {
   secureDeleteDocument: (docId: string, password: string) => { ok: boolean; error?: string };
   restoreVersion: (docId: string, version: string) => void;
   addComment: (targetType: CommentItem['targetType'], targetId: string, text: string) => void;
+  saveNote: (input: { id?: string; title: string; body: string; visibility: NoteVisibility; departmentId?: string; remindAt?: string; pinned?: boolean }) => { ok: boolean; error?: string };
+  setNoteFlag: (id: string, patch: { pinned?: boolean; done?: boolean }) => void;
+  deleteNote: (id: string) => void;
   minuteDocument: (docId: string, input: { kind: MinuteKind; text: string; toUserId?: string; dueDate?: string; urgent?: boolean; attachments?: MinuteAttachment[] }) => { ok: boolean; error?: string };
   createMatter: (input: Partial<Matter> & Pick<Matter, 'title'>) => Matter | null;
   updateMatter: (id: string, patch: Partial<Matter>, label?: string) => void;
@@ -999,6 +1002,75 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     return { ok: true };
   }, [mutate, me, canUser, toast]);
 
+  /* ── notes & reminders ── */
+
+  const saveNote = useCallback((input: { id?: string; title: string; body: string; visibility: NoteVisibility; departmentId?: string; remindAt?: string; pinned?: boolean }) => {
+    if (!me) return { ok: false, error: 'Sign in again to continue.' };
+    const title = input.title.trim(); const body = input.body.trim();
+    if (!title && !body) return { ok: false, error: 'Write a title or some text first.' };
+    if (title.length > 160 || body.length > 8000) return { ok: false, error: 'That note is too long.' };
+    if (input.visibility === 'Department' && !dbRef.current.departments.some((x) => x.id === input.departmentId && x.orgId === me.orgId)) return { ok: false, error: 'Choose the department to share with.' };
+    if (input.remindAt && Number.isNaN(Date.parse(input.remindAt))) return { ok: false, error: 'That reminder time is not valid.' };
+    const existing = input.id ? (dbRef.current.notes ?? []).find((n) => n.id === input.id) : undefined;
+    if (input.id && (!existing || existing.orgId !== me.orgId || existing.authorId !== me.id)) return { ok: false, error: 'Only the author can change a note.' };
+    mutate((dd) => {
+      dd.notes = dd.notes ?? [];
+      const now = new Date().toISOString();
+      const remindAt = input.remindAt ? new Date(input.remindAt).toISOString() : undefined;
+      if (existing) {
+        const n = dd.notes.find((x) => x.id === existing.id)!;
+        const changedTime = n.remindAt !== remindAt;
+        Object.assign(n, { title, body, visibility: input.visibility, departmentId: input.visibility === 'Department' ? input.departmentId : undefined, remindAt, updatedAt: now });
+        if (changedTime) { n.reminded = false; n.done = false; }
+        if (input.pinned !== undefined) n.pinned = input.pinned;
+      } else {
+        dd.notes.unshift({ id: uid('nt'), orgId: me.orgId, authorId: me.id, title, body, visibility: input.visibility,
+          departmentId: input.visibility === 'Department' ? input.departmentId : undefined, pinned: !!input.pinned, remindAt, createdAt: now, updatedAt: now });
+      }
+      audit(dd, existing ? 'Edited note' : 'Created note', 'note', title || 'Untitled note');
+    });
+    toast(existing ? 'Note updated' : 'Note saved');
+    return { ok: true };
+  }, [mutate, me, toast]);
+
+  const setNoteFlag = useCallback((id: string, patch: { pinned?: boolean; done?: boolean }) => {
+    mutate((dd) => {
+      const n = (dd.notes ?? []).find((x) => x.id === id && x.orgId === me?.orgId && x.authorId === me?.id);
+      if (n) Object.assign(n, patch);
+    });
+  }, [mutate, me]);
+
+  const deleteNote = useCallback((id: string) => {
+    mutate((dd) => {
+      const n = (dd.notes ?? []).find((x) => x.id === id && x.orgId === me?.orgId && x.authorId === me?.id);
+      if (!n) return;
+      dd.notes = (dd.notes ?? []).filter((x) => x.id !== id);
+      audit(dd, 'Deleted note', 'note', n.title || 'Untitled note');
+    });
+    toast('Note deleted', 'info');
+  }, [mutate, me, toast]);
+
+  /* due reminders become a notification once, for the author only */
+  useEffect(() => {
+    if (!me) return;
+    const tick = () => {
+      const now = Date.now();
+      const due = (dbRef.current.notes ?? []).filter((n) => n.orgId === me.orgId && n.authorId === me.id && n.remindAt && !n.reminded && Date.parse(n.remindAt) <= now);
+      if (!due.length) return;
+      mutate((dd) => {
+        for (const n of dd.notes ?? []) {
+          if (due.some((x) => x.id === n.id)) {
+            n.reminded = true;
+            notify(dd, me.id, 'Deadlines', 'Reminder', n.title || n.body.slice(0, 80), { name: 'notes', id: n.id });
+          }
+        }
+      });
+    };
+    tick();
+    const iv = window.setInterval(tick, 30000);
+    return () => window.clearInterval(iv);
+  }, [me, mutate]);
+
   const addComment = useCallback((targetType: CommentItem['targetType'], targetId: string, text: string) => {
     mutate((dd) => {
       dd.comments.unshift({ id: uid('cm'), orgId: me!.orgId, targetType, targetId, userId: me!.id, text, at: new Date().toISOString() });
@@ -1192,6 +1264,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       const a = own(dd, dd.approvals, approvalId);
       if (!a || a.overall !== 'Pending') return;
       const step = a.chain[a.currentStep];
+      const mayDecide = step.role === me!.role || me!.role === 'Organisation Admin' || me!.role === 'Super Admin';
+      if (!mayDecide) { secAudit(dd, 'Denied approval decision (not the assigned role)', a.id, 'denied', me); return; }
       step.state = decision;
       step.userId = me!.id;
       step.decidedAt = new Date().toISOString();
@@ -1798,7 +1872,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     toasts, toast, dismissToast,
     nextRef, canUser, searchAll, askAssistant,
     registerCorrespondence, updateCorrespondence, respondCorrespondence,
-    addDocument, addDocumentVersion, updateDocument, restoreVersion, addComment, minuteDocument,
+    addDocument, addDocumentVersion, updateDocument, restoreVersion, addComment, minuteDocument, saveNote, setNoteFlag, deleteNote,
     addDocTag, removeDocTag, lockDocument, unlockDocument, shareDocument, unshareDocument,
     compressDocument, secureDeleteDocument,
     createMatter, updateMatter, linkToMatter,
