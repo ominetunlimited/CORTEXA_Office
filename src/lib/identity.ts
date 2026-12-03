@@ -221,11 +221,11 @@ export async function changeMemberRole(org: string, user: string, roleKey: strin
   return error ? fail(error) : { ok: true };
 }
 
-export interface InvitationRow { id: string; email: string; title: string | null; status: string; expires_at: string; roles: { name: string } | null }
+export interface InvitationRow { id: string; email: string; title: string | null; status: string; expires_at: string; emailed_at: string | null; email_error: string | null; roles: { name: string } | null }
 
 export async function listInvitations(org: string): Promise<Result<InvitationRow[]>> {
   const { data, error } = await supabase().from('invitations')
-    .select('id,email,title,status,expires_at,roles(name)').eq('org_id', org).eq('status', 'pending').order('created_at', { ascending: false });
+    .select('id,email,title,status,expires_at,emailed_at,email_error,roles(name)').eq('org_id', org).eq('status', 'pending').order('created_at', { ascending: false });
   return error ? fail(error) : { ok: true, data: (data ?? []) as unknown as InvitationRow[] };
 }
 
@@ -239,3 +239,34 @@ export const ROLE_KEY: Partial<Record<Role, string>> = {
   'Organisation Admin': 'admin', Executive: 'executive', Secretary: 'secretary', 'Records Officer': 'registry',
   'Department Head': 'staff', Staff: 'staff',
 };
+
+/* ── emailed invitation links ─────────────────────────────────────────── */
+
+export interface InvitationPreview { org_name: string; role_name: string; email: string; status: string; expired: boolean }
+
+/** Public lookup for the /join page. Holding the token proves the email was received. */
+export async function invitationPreview(token: string): Promise<Result<InvitationPreview | null>> {
+  const { data, error } = await supabase().rpc('invitation_preview', { p_token: token });
+  if (error) return fail(error);
+  const row = (data as InvitationPreview[] | null)?.[0] ?? null;
+  return { ok: true, data: row };
+}
+
+export interface SendResult { invitation_id: string; emailed: boolean; reason?: string }
+
+async function callSend(body: Record<string, unknown>): Promise<Result<SendResult>> {
+  const { data, error } = await supabase().functions.invoke('send-invitation', { body });
+  if (error) {
+    let msg: string | undefined;
+    try { msg = ((await (error as { context?: Response }).context?.json?.()) as { error?: string } | undefined)?.error; } catch { /* body not JSON */ }
+    return { ok: false, error: msg ?? friendly((error as { message?: string }).message) ?? 'The invitation service is not reachable. Try again shortly.' };
+  }
+  return { ok: true, data: data as SendResult };
+}
+
+/** Records the invitation as the calling administrator and emails the link when delivery is configured. */
+export const sendInvitation = (org: string, email: string, roleKey: string, title?: string, department?: string) =>
+  callSend({ org, email, role_key: roleKey, title: title ?? null, department: department ?? null });
+
+/** Issues a fresh link (the previous one stops working) and emails it again. */
+export const resendInvitation = (invitationId: string) => callSend({ invitation_id: invitationId });

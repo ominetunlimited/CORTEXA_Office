@@ -124,6 +124,8 @@ interface StoreCtx {
   demoLogin: (userId: string) => void;
   logout: (reason?: string) => void;
   backend: boolean;
+  lastInviteEmailed: () => boolean;
+  resendInvite: (invitationId: string) => Promise<{ ok: boolean; emailed?: boolean; error?: string }>;
   authState: AuthState;
   createWorkspace: (d: { orgName: string; orgType: OrgType; country: string }) => Promise<{ ok: boolean; error?: string }>;
   recheckWorkspace: () => Promise<void>;
@@ -436,6 +438,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   /* ── backend identity (Supabase) ── */
 
   const hydrating = React.useRef(false);
+  const lastInviteEmailed = React.useRef(false);
 
   const applyWorkspace = useCallback((ws: idn.Workspace) => {
     mutate((dd) => {
@@ -466,6 +469,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     const r = await idn.loadWorkspace(sess.user.id, (sess.user.email ?? '').toLowerCase(), dbRef.current.orgs[0]?.id);
     if (r.ok && r.data) applyWorkspace(r.data);
   }, [applyWorkspace]);
+
+  const resendInvite = useCallback(async (invitationId: string) => {
+    if (!me || !canUser('manageUsers')) return { ok: false, error: 'Only administrators can resend invitations.' };
+    const r = await idn.resendInvitation(invitationId);
+    return r.ok ? { ok: true, emailed: !!r.data?.emailed } : { ok: false, error: r.error };
+  }, [me, canUser]);
 
   useEffect(() => {
     if (!BACKEND_MODE) return;
@@ -729,7 +738,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       if (!dr.ok) return { ok: false, error: dr.error };
       const failed: string[] = [];
       for (const raw of input.inviteEmails.map(normalizeEmail).filter((e) => e && isValidEmail(e))) {
-        const ir = await idn.inviteStaff(me.orgId, raw, 'staff', 'Staff', dr.data?.[0]?.id);
+        const ir = await idn.sendInvitation(me.orgId, raw, 'staff', 'Staff', dr.data?.[0]?.id);
         if (!ir.ok) failed.push(raw);
       }
       /* address, phone, logo and reference prefix have no server columns yet: kept for this session only */
@@ -1691,8 +1700,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       if (!key) return { ok: false, error: 'That role has no secure equivalent yet. Choose Staff, Secretary, Records Officer, Executive or Organisation Admin.' };
       const em = normalizeEmail(input.email);
       if (!isValidEmail(em)) return { ok: false, error: 'Enter a valid email address.' };
-      const r = await idn.inviteStaff(me.orgId, em, key, input.title, input.departmentId);
-      return r.ok ? { ok: true } : { ok: false, error: r.error };
+      const r = await idn.sendInvitation(me.orgId, em, key, input.title, input.departmentId);
+      if (!r.ok) return { ok: false, error: r.error };
+      lastInviteEmailed.current = !!r.data?.emailed;
+      return { ok: true };
     })();
   }, [addUserLocal, me, canUser]);
 
@@ -2210,7 +2221,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const value: StoreCtx = {
     db, me, org, departments, users, route, nav,
-    backend: BACKEND_MODE, authState, createWorkspace, recheckWorkspace,
+    backend: BACKEND_MODE, lastInviteEmailed: () => lastInviteEmailed.current, resendInvite, authState, createWorkspace, recheckWorkspace,
     login, demoLogin, logout,
     registerSignup, resendCode, verifyEmail, changeSignupEmail, demoMailFor,
     completeSetup, changePassword, updateProfile,

@@ -61,7 +61,7 @@ export function Admin() {
 
 /* Pending invitations (backend mode). Read through RLS; revoked through the server. */
 function PendingInvitations({ orgId, canManage, refreshKey }: { orgId: string; canManage: boolean; refreshKey: number }) {
-  const { toast } = useStore();
+  const { toast, resendInvite } = useStore();
   const [rows, setRows] = useState<idn.InvitationRow[] | null>(null);
   const [err, setErr] = useState('');
   const [tick, setTick] = useState(0);
@@ -78,7 +78,12 @@ function PendingInvitations({ orgId, canManage, refreshKey }: { orgId: string; c
       <ul className="divide-y divide-line-soft">
         {rows.map((r) => (
           <li key={r.id} className="px-4 py-2.5 flex items-center gap-3 text-[12.5px]">
-            <span className="flex-1 min-w-0 truncate"><span className="font-medium text-ink">{r.email}</span><span className="text-ink-faint"> · {r.roles?.name ?? 'Staff'} · expires {new Date(r.expires_at).toLocaleDateString()}</span></span>
+            <span className="flex-1 min-w-0 truncate"><span className="font-medium text-ink">{r.email}</span><span className="text-ink-faint"> · {r.roles?.name ?? 'Staff'} · expires {new Date(r.expires_at).toLocaleDateString()} · {r.emailed_at ? 'email sent' : r.email_error ? 'email not sent' : 'no email yet'}</span></span>
+            {canManage && <button className="btn-ghost btn-sm" onClick={async () => {
+              const x = await resendInvite(r.id);
+              if (!x.ok) { toast(x.error ?? 'Could not resend.', 'error'); return; }
+              toast(x.emailed ? 'Invitation emailed again. The previous link no longer works.' : 'A new link was issued, but no email was sent because email delivery is not configured yet.', x.emailed ? 'success' : 'info'); setTick((t) => t + 1);
+            }}>Resend</button>}
             {canManage && <button className="btn-ghost btn-sm !text-clay-600" onClick={async () => {
               const x = await idn.revokeInvitation(r.id);
               if (!x.ok) { toast(x.error ?? 'Could not revoke.', 'error'); return; }
@@ -93,7 +98,7 @@ function PendingInvitations({ orgId, canManage, refreshKey }: { orgId: string; c
 
 /* ── users ───────────────────────────────────────────────────────────── */
 function UsersTab() {
-  const { users, departments, me, canUser, addUser, updateUser, toast, backend } = useStore();
+  const { users, departments, me, canUser, addUser, updateUser, toast, backend, lastInviteEmailed } = useStore();
   const [addOpen, setAddOpen] = useState(false);
   const [f, setF] = useState({ name: '', email: '', title: '', role: 'Staff' as Role, departmentId: '' });
   const seats = users.filter((u) => u.active).length;
@@ -103,7 +108,7 @@ function UsersTab() {
     if (!f.name.trim() || !/\S+@\S+\.\S+/.test(f.email)) { toast('Name and a valid email are required.', 'error'); return; }
     const r = await addUser({ name: f.name.trim(), email: f.email.trim(), title: f.title.trim() || 'Staff', role: f.role, departmentId: f.departmentId || undefined, active: true });
     if (!r.ok) { toast(r.error ?? 'Unable to add user.', 'error'); return; }
-    toast(backend ? `Invitation recorded for ${f.email.trim()}. They join after creating an account with that address and verifying it. Email delivery is not connected yet, so tell them directly.` : `${f.name} invited — email verification pending, temporary credential "cortexa"`);
+    toast(backend ? (lastInviteEmailed() ? `Invitation emailed to ${f.email.trim()}. They join after opening the link and verifying their email.` : `Invitation recorded for ${f.email.trim()}, but no email was sent because email delivery is not configured yet. Ask them to create an account with that address.`) : `${f.name} invited — email verification pending, temporary credential "cortexa"`);
     setAddOpen(false); setF({ name: '', email: '', title: '', role: 'Staff', departmentId: '' });
   };
 
