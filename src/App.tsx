@@ -5,6 +5,7 @@ import { GlobalSearch } from './components/shell';
 import { Login } from './views/Login';
 import { Welcome } from './views/Welcome';
 import { NoWorkspace } from './views/NoWorkspace';
+import { Join, type JoinInvite } from './views/Join';
 import { SetupWizard } from './views/Login';
 import { LaunchScreen } from './components/Launch';
 import { Dashboard } from './views/Dashboard';
@@ -80,9 +81,19 @@ function SearchView() {
 
 /* Public entry: welcome page first, then the existing sign-in and set-up screens. */
 function PublicGate() {
-  const [mode, setMode] = React.useState<'welcome' | 'signin' | 'register'>('welcome');
+  const { backend } = useStore();
+  /* An emailed link (/join?t=...) opens the invitation page; the token is kept in memory and removed from the address bar. */
+  const [token] = React.useState<string | null>(() => {
+    if (!backend || window.location.pathname !== '/join') return null;
+    const t = new URLSearchParams(window.location.search).get('t');
+    try { window.history.replaceState(null, '', '/'); } catch { /* ignore */ }
+    return t;
+  });
+  const [mode, setMode] = React.useState<'join' | 'welcome' | 'signin' | 'register'>(token ? 'join' : 'welcome');
+  const [invite, setInvite] = React.useState<JoinInvite | undefined>();
+  if (mode === 'join' && token) return <Join token={token} onHome={() => setMode('welcome')} onSignIn={() => setMode('signin')} onCreate={(i) => { setInvite(i); setMode('register'); }} />;
   if (mode === 'welcome') return <Welcome onSignIn={() => setMode('signin')} onGetStarted={() => setMode('register')} />;
-  return <Login key={mode} initialScreen={mode} onHome={() => setMode('welcome')} />;
+  return <Login key={mode} initialScreen={mode === 'register' ? 'register' : 'signin'} invite={invite} onHome={() => setMode('welcome')} />;
 }
 
 function Router() {

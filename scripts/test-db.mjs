@@ -160,5 +160,32 @@ ok((await fails(`select public.set_member_status($1,$2,'suspended')`, [alpha, be
 ok((await fails(`select public.change_member_role($1,$2,'staff')`, [alpha, ben])) !== null, 'cross-tenant: cannot change another organisation\'s role');
 ok((await fails(`select public.issue_access_grant($1,$2,'finance.view',5,'x')`, [alpha, ben])) !== null, 'cross-tenant: cannot issue grants in another organisation');
 
+// --- Stage 1A: invitation tokens
+const tok = 'a'.repeat(40) + 'B1';
+const hash = (await q(`select encode(sha256(convert_to($1,'utf8')),'hex') h`, [tok]))[0].h;
+await as(cy);
+const invG = (await q(`select public.invite_staff($1,'newhire@gamma.org','staff') id`, [gamma]))[0].id;
+await q(`select public.set_invitation_token($1,$2)`, [invG, hash]);
+await q(`select public.record_invitation_email($1,true,null)`, [invG]);
+ok((await q(`select emailed_at is not null e from public.invitations where id=$1`, [invG]))[0].e === true, 'emailed_at recorded');
+await as(null);
+const pv = await q(`select * from public.invitation_preview($1)`, [tok]);
+ok(pv.length === 1 && pv[0].org_name === 'Gamma Schools' && pv[0].email === 'newhire@gamma.org' && pv[0].expired === false, 'anon preview of a valid token shows only invitation context');
+ok((await q(`select * from public.invitation_preview($1)`, ['z'.repeat(40)])).length === 0, 'unknown token returns nothing');
+ok((await q(`select * from public.invitation_preview($1)`, ['short'])).length === 0, 'short token returns nothing');
+ok((await q(`select * from public.invitation_preview($1)`, [hash])).length === 0, 'the stored hash is not a usable token');
+ok((await fails(`select public.set_invitation_token($1,$2)`, [invG, hash])) !== null, 'anon cannot set a token');
+ok((await fails(`select public.record_invitation_email($1,true,null)`, [invG])) !== null, 'anon cannot record email status');
+await as(ben);
+ok((await fails(`select public.set_invitation_token($1,$2)`, [invG, 'f'.repeat(64)])) !== null, 'cross-tenant: other organisation cannot set a token');
+await as(dee);
+ok((await fails(`select public.record_invitation_email($1,true,null)`, [invG])) !== null, 'non-admin cannot record email status');
+await as(cy);
+ok((await fails(`select public.set_invitation_token($1,'nothex')`, [invG])) !== null, 'malformed hash rejected');
+await q(`select public.revoke_invitation($1)`, [invG]);
+ok((await fails(`select public.set_invitation_token($1,$2)`, [invG, hash])) !== null, 'revoked invitation cannot get a token');
+await as(null);
+ok((await q(`select status from public.invitation_preview($1)`, [tok]))[0].status === 'revoked', 'preview reports revoked status');
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

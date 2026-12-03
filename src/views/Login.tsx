@@ -46,7 +46,7 @@ function OrgMark({ brand, size }: { brand: SigninBrand; size: number }) {
   );
 }
 
-export function Login({ initialScreen = 'signin', onHome }: { initialScreen?: 'signin' | 'register'; onHome?: () => void }) {
+export function Login({ initialScreen = 'signin', onHome, invite }: { initialScreen?: 'signin' | 'register'; onHome?: () => void; invite?: { email: string; org: string; role: string } }) {
   const { db, demoLogin } = useStore();
   const [screen, setScreen] = useState<AuthScreen>(initialScreen);
   const [verifyEmail, setVerifyEmail] = useState('');
@@ -64,7 +64,7 @@ export function Login({ initialScreen = 'signin', onHome }: { initialScreen?: 's
   const orgName = brand.name || 'Your Organisation';
   const orgDesc = brand.desc || 'A workspace powered by CORTEXA';
 
-  if (screen === 'register') return <><Onboarding onSignIn={() => setScreen('signin')} onHome={onHome} onVerify={(em) => { setVerifyEmail(em); setScreen('verify'); }} /><ToastHost /></>;
+  if (screen === 'register') return <><Onboarding invite={invite} onSignIn={() => setScreen('signin')} onHome={onHome} onVerify={(em) => { setVerifyEmail(em); setScreen('verify'); }} /><ToastHost /></>;
 
   return (
     <div className="min-h-screen bg-paper md:grid md:grid-cols-[minmax(300px,.8fr)_1.2fr] lg:grid-cols-[minmax(380px,.95fr)_1.05fr] md:gap-5 md:p-5"
