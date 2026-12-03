@@ -4,6 +4,8 @@ import { Shell } from './components/shell';
 import { GlobalSearch } from './components/shell';
 import { Login } from './views/Login';
 import { Welcome } from './views/Welcome';
+import { NoWorkspace } from './views/NoWorkspace';
+import { SetupWizard } from './views/Login';
 import { LaunchScreen } from './components/Launch';
 import { Dashboard } from './views/Dashboard';
 import { EmptyState, Chip } from './components/ui';
@@ -84,10 +86,13 @@ function PublicGate() {
 }
 
 function Router() {
-  const { me, route } = useStore();
+  const { me, route, authState, org, canUser, backend } = useStore();
   const signedIn = !!me;
   useEffect(() => { if (signedIn) prefetchAllWhenIdle(); }, [signedIn]);
+  if (authState.status === 'booting') return <div className="min-h-screen grid place-items-center bg-paper" role="status" aria-live="polite"><span className="text-[13px] text-ink-faint">Opening your workspace…</span></div>;
+  if (!me && authState.status === 'orphan') return <NoWorkspace />;
   if (!me) return <PublicGate />;
+  if (org && !org.setupComplete && canUser('manageOrg')) return <SetupWizard />;
 
   let view: React.ReactNode;
   switch (route.name) {
@@ -116,6 +121,7 @@ function Router() {
 
   return (
     <Shell>
+      {backend && <p role="note" className="mb-3 rounded-lg border border-line bg-paper px-3 py-2 text-[12px] text-ink-soft">Pre-release workspace: sign-in, organisation, staff and invitations are secured on the server. Documents, tasks, notes and settings are kept for this session only until server storage is connected.</p>}
       <Suspense fallback={<PageSkeleton />}>
         <div key={`${route.name}:${route.id ?? ''}:${route.q ?? ''}`} className="anim-fade">{view}</div>
       </Suspense>

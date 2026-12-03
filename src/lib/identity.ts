@@ -1,0 +1,241 @@
+/* Identity, organisation and invitation services backed by Supabase.
+   Pure async functions: no React, no local store. The store calls these and
+   projects the result into the shapes the existing interface already uses.
+   Authority always comes from the database (RLS and RPC checks); the role
+   mapping below only decides which legacy screens to show. */
+import type { Session } from '@supabase/supabase-js';
+import { supabase } from './supabase';
+import type { Department, OrgType, Organisation, Role, User } from './types';
+
+export interface Result<T = undefined> { ok: boolean; error?: string; data?: T; code?: string }
+
+export interface OrgDraft { orgName: string; orgType: OrgType; country: string }
+
+const fail = <T = undefined>(e: unknown, fallback = 'Something went wrong. Please try again.'): Result<T> => {
+  const m = (e as { message?: string } | null)?.message;
+  return { ok: false, error: friendly(m) ?? fallback, code: (e as { code?: string } | null)?.code };
+};
+
+/** Turn raw backend messages into plain language. Never echo SQL or stack text. */
+export function friendly(m?: string): string | undefined {
+  if (!m) return undefined;
+  const s = m.toLowerCase();
+  if (s.includes('invalid login credentials')) return 'Incorrect email or password.';
+  if (s.includes('email not confirmed')) return 'This email address has not been verified yet. Complete verification to activate the account.';
+  if (s.includes('already registered') || s.includes('already been registered')) return 'An account with this email already exists. Sign in instead.';
+  if (s.includes('password') && s.includes('weak')) return 'Choose a stronger password.';
+  if (s.includes('rate limit') || s.includes('too many')) return 'Too many attempts. Wait a few minutes and try again.';
+  if (s.includes('expired') || s.includes('invalid') && s.includes('token')) return 'That code is incorrect or has expired. Request a new one.';
+  if (s.includes('not allowed')) return 'You do not have permission to do that.';
+  if (s.includes('already a member')) return 'This person is already a member of the organisation.';
+  if (s.includes('duplicate key') && s.includes('invitations')) return 'This person already has a pending invitation.';
+  if (s.includes('more authority than your own')) return 'You cannot assign a role with more authority than your own.';
+  if (s.includes('failed to fetch') || s.includes('network')) return 'Cannot reach the secure service. Check your connection and try again.';
+  if (s.includes('verify your email')) return 'Verify your email address first.';
+  return undefined;
+}
+
+/* ── authentication ─────────────────────────────────────────────────── */
+
+export async function signUp(input: { email: string; password: string; fullName: string; draft?: OrgDraft }): Promise<Result<{ needsVerification: boolean }>> {
+  const { data, error } = await supabase().auth.signUp({
+    email: input.email,
+    password: input.password,
+    options: {
+      emailRedirectTo: window.location.origin,
+      data: { full_name: input.fullName, ...(input.draft ? { org_draft: input.draft } : {}) },
+    },
+  });
+  if (error) return fail(error);
+  /* With confirmation on, an existing address returns a user with no identities. */
+  if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
+    return { ok: false, error: 'An account with this email already exists. Sign in instead.', code: 'exists' };
+  }
+  return { ok: true, data: { needsVerification: !data.session } };
+}
+
+export async function verifyCode(email: string, token: string): Promise<Result> {
+  const { error } = await supabase().auth.verifyOtp({ email, token: token.trim(), type: 'signup' });
+  return error ? fail(error) : { ok: true };
+}
+
+export async function resendCode(email: string): Promise<Result> {
+  const { error } = await supabase().auth.resend({ type: 'signup', email, options: { emailRedirectTo: window.location.origin } });
+  return error ? fail(error) : { ok: true };
+}
+
+export async function signIn(email: string, password: string): Promise<Result> {
+  const { error } = await supabase().auth.signInWithPassword({ email, password });
+  return error ? fail(error) : { ok: true };
+}
+
+export async function signOut(): Promise<void> {
+  try { await supabase().auth.signOut(); } catch { /* local session is cleared regardless */ }
+}
+
+export async function currentSession(): Promise<Session | null> {
+  const { data } = await supabase().auth.getSession();
+  return data.session;
+}
+
+/* ── workspace ──────────────────────────────────────────────────────── */
+
+export interface PendingInvitation { invitation_id: string; org_name: string; role_name: string; title: string | null; expires_at: string }
+
+export async function myPendingInvitations(): Promise<Result<PendingInvitation[]>> {
+  const { data, error } = await supabase().rpc('my_pending_invitations');
+  return error ? fail(error) : { ok: true, data: (data ?? []) as PendingInvitation[] };
+}
+
+export async function acceptInvitations(): Promise<Result<number>> {
+  const { data, error } = await supabase().rpc('accept_invitations');
+  return error ? fail(error) : { ok: true, data: Number(data ?? 0) };
+}
+
+export async function createOrganisation(d: OrgDraft & { timezone?: string; currency?: string; language?: string }): Promise<Result<string>> {
+  const { data, error } = await supabase().rpc('create_organisation', {
+    p_name: d.orgName,
+    p_type: d.orgType,
+    p_timezone: d.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone ?? 'UTC',
+    p_country: d.country,
+    p_language: d.language ?? (navigator.language?.slice(0, 2).toLowerCase() || 'en'),
+    p_currency: d.currency ?? 'USD',
+  });
+  return error ? fail(error) : { ok: true, data: String(data) };
+}
+
+export async function inviteStaff(org: string, email: string, roleKey: string, title?: string, department?: string): Promise<Result<string>> {
+  const { data, error } = await supabase().rpc('invite_staff', {
+    p_org: org, p_email: email, p_role_key: roleKey, p_department: department ?? null, p_title: title ?? null,
+  });
+  return error ? fail(error) : { ok: true, data: String(data) };
+}
+
+export async function createDepartments(org: string, deps: { name: string; code: string }[]): Promise<Result<Department[]>> {
+  if (!deps.length) return { ok: true, data: [] };
+  const { data, error } = await supabase().from('departments')
+    .insert(deps.map((d) => ({ org_id: org, name: d.name.trim(), code: d.code.trim().toUpperCase() })))
+    .select('id,name,code');
+  if (error) return fail(error);
+  return { ok: true, data: (data ?? []).map((r) => ({ id: r.id as string, orgId: org, name: r.name as string, code: (r.code as string) ?? '', description: '' })) };
+}
+
+/* Database role key to the closest legacy role. Presentation only. */
+export function legacyRole(key: string | undefined): Role {
+  switch (key) {
+    case 'owner': case 'admin': return 'Organisation Admin';
+    case 'executive': return 'Executive';
+    case 'secretary': return 'Secretary';
+    case 'registry': return 'Records Officer';
+    case 'auditor': return 'Viewer';
+    default: return 'Staff';
+  }
+}
+
+const PALETTE = ['#146355', '#9C6B1E', '#3E5C76', '#A8402C', '#2E7D4F'];
+const initialsOf = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0]).join('').toUpperCase() || '??';
+
+export interface Workspace { org: Organisation; me: User; staff: User[]; departments: Department[]; roleKey: string }
+
+type Row = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+
+/** Load the caller's first active workspace. Returns null when they belong to none. */
+export async function loadWorkspace(userId: string, email: string, preferredOrg?: string): Promise<Result<Workspace | null>> {
+  const sb = supabase();
+  const mem = await sb.from('memberships')
+    .select('org_id,title,department_id,status,roles(key,name),organisations(id,name,org_type,country,currency,timezone,created_at,status)')
+    .eq('user_id', userId).eq('status', 'active').order('created_at', { ascending: true });
+  if (mem.error) return fail(mem.error);
+  const rows = (mem.data ?? []) as unknown as Row[];
+  const mine = rows.find((r) => r.org_id === preferredOrg) ?? rows.find((r) => r.organisations?.status === 'active') ?? null;
+  if (!mine) return { ok: true, data: null };
+  const o = mine.organisations as Row;
+  const orgId = o.id as string;
+
+  const [staffQ, depQ, profQ] = await Promise.all([
+    sb.from('memberships').select('user_id,title,department_id,status,roles(key,name),profiles(full_name,email)').eq('org_id', orgId).eq('status', 'active'),
+    sb.from('departments').select('id,name,code').eq('org_id', orgId).eq('active', true).order('name'),
+    sb.from('profiles').select('full_name,email').eq('id', userId).maybeSingle(),
+  ]);
+  if (staffQ.error) return fail(staffQ.error);
+  if (depQ.error) return fail(depQ.error);
+
+  const ccy = (o.currency as string) || 'USD';
+  const org: Organisation = {
+    id: orgId, name: o.name, type: (o.org_type as OrgType) ?? 'Other / Not listed',
+    logoInitials: String(o.name).slice(0, 2).toUpperCase(), address: '', email, phone: '',
+    country: o.country ?? undefined,
+    refPrefix: String(o.name).slice(0, 3).toUpperCase().replace(/[^A-Z]/g, 'X'),
+    approvalChain: ['Department Head', 'Executive', 'Organisation Admin'],
+    notificationPrefs: ['Meetings', 'Tasks', 'Approvals', 'Correspondence', 'Deadlines', 'System']
+      .map((category) => ({ category, inApp: true, email: category !== 'Correspondence' && category !== 'System', browser: false })),
+    setupComplete: (depQ.data ?? []).length > 0,
+    currency: { code: ccy, symbol: ccy === 'NGN' ? '₦' : ccy === 'GBP' ? '£' : ccy === 'EUR' ? '€' : ccy === 'USD' ? '$' : ccy },
+    brand: { primary: '#146355', secondary: '#9C6B1E' },
+    flags: { finance: true, assets: true, announcements: true, deadlines: true, ai: true, hr: false, procurement: true, projects: false, board: false },
+    aiSeats: 0, pettyCashOpening: 0, budgetAlertPct: [70, 80, 90, 100],
+    createdAt: o.created_at,
+  };
+
+  const mk = (r: Row, i: number): User => {
+    const p = (r.profiles ?? {}) as Row;
+    const name = (p.full_name as string) || String(p.email ?? '').split('@')[0] || 'Member';
+    return {
+      id: r.user_id, orgId, name, email: p.email ?? '', title: r.title ?? (r.roles?.name as string) ?? 'Staff',
+      role: legacyRole(r.roles?.key), departmentId: r.department_id ?? undefined, active: true,
+      initials: initialsOf(name), color: PALETTE[i % PALETTE.length], emailVerified: true, aiEnabled: false,
+    };
+  };
+  const staff = ((staffQ.data ?? []) as unknown as Row[]).map(mk);
+  const meRow = staff.find((u) => u.id === userId);
+  const prof = (profQ.data ?? {}) as Row;
+  const me: User = meRow ?? mk({ user_id: userId, profiles: { full_name: prof.full_name, email }, roles: mine.roles, title: mine.title, department_id: mine.department_id }, 0);
+  return {
+    ok: true,
+    data: { org, me, staff: staff.length ? staff : [me], departments: (depQ.data ?? []).map((d) => ({ id: d.id as string, orgId, name: d.name as string, code: (d.code as string) ?? '', description: '' })), roleKey: mine.roles?.key as string },
+  };
+}
+
+/** After a verified sign-in: accept invitations, otherwise create the organisation drafted at sign-up. */
+export async function bootstrap(userId: string, email: string, draft?: OrgDraft): Promise<Result<Workspace | null>> {
+  const acc = await acceptInvitations();
+  if (!acc.ok && acc.code !== '42501') return { ok: false, error: acc.error, code: acc.code };
+  let ws = await loadWorkspace(userId, email);
+  if (ws.ok && !ws.data && draft?.orgName) {
+    const made = await createOrganisation(draft);
+    if (!made.ok) return { ok: false, error: made.error, code: made.code };
+    ws = await loadWorkspace(userId, email, made.data);
+  }
+  return ws;
+}
+
+/* ── member administration (server-authoritative) ─────────────────────── */
+
+export async function setMemberStatus(org: string, user: string, status: 'active' | 'suspended' | 'removed', reason?: string): Promise<Result> {
+  const { error } = await supabase().rpc('set_member_status', { p_org: org, p_user: user, p_status: status, p_reason: reason ?? null });
+  return error ? fail(error) : { ok: true };
+}
+
+export async function changeMemberRole(org: string, user: string, roleKey: string): Promise<Result> {
+  const { error } = await supabase().rpc('change_member_role', { p_org: org, p_user: user, p_role_key: roleKey });
+  return error ? fail(error) : { ok: true };
+}
+
+export interface InvitationRow { id: string; email: string; title: string | null; status: string; expires_at: string; roles: { name: string } | null }
+
+export async function listInvitations(org: string): Promise<Result<InvitationRow[]>> {
+  const { data, error } = await supabase().from('invitations')
+    .select('id,email,title,status,expires_at,roles(name)').eq('org_id', org).eq('status', 'pending').order('created_at', { ascending: false });
+  return error ? fail(error) : { ok: true, data: (data ?? []) as unknown as InvitationRow[] };
+}
+
+export async function revokeInvitation(id: string): Promise<Result> {
+  const { error } = await supabase().rpc('revoke_invitation', { p_invitation: id });
+  return error ? fail(error) : { ok: true };
+}
+
+/** Role label to database role key. Viewer has no safe equivalent yet, so it is refused rather than over-granted. */
+export const ROLE_KEY: Partial<Record<Role, string>> = {
+  'Organisation Admin': 'admin', Executive: 'executive', Secretary: 'secretary', 'Records Officer': 'registry',
+  'Department Head': 'staff', Staff: 'staff',
+};

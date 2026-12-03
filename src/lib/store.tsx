@@ -16,6 +16,22 @@ import {
 } from './security';
 import { enqueueIfOffline } from './offline';
 import { DEMO_MODE } from './config';
+import { BACKEND_MODE, supabase } from './supabase';
+import * as idn from './identity';
+
+type MaybeP<T> = T | Promise<T>;
+export type AuthState = { status: 'booting' | 'out' | 'in' | 'orphan'; email?: string };
+
+/* Backend mode starts from an empty workspace: no demo records, nothing read
+   from a previous demo session. Business records are session-only in this
+   build until server-backed documents arrive (see the stage report). */
+function emptyDb(): DB {
+  const s = buildSeed();
+  (Object.keys(s) as (keyof DB)[]).forEach((k) => { if (Array.isArray(s[k])) (s as unknown as Record<string, unknown>)[k] = []; });
+  s.counters = {};
+  s.session = { userId: null, sessionId: null };
+  return s;
+}
 
 const LS_KEY = `cortexa.db.v${SEED_VERSION}`;
 
@@ -107,12 +123,16 @@ interface StoreCtx {
   login: (email: string, password: string) => Promise<{ ok: boolean; error?: string; lockedS?: number }>;
   demoLogin: (userId: string) => void;
   logout: (reason?: string) => void;
-  registerSignup: (input: { firstName: string; lastName: string; orgName: string; orgType: OrgType; country: string; email: string; password: string }) => { ok: boolean; error?: string; field?: string };
-  resendCode: (email: string) => { ok: boolean; error?: string; waitS?: number };
-  verifyEmail: (email: string, code: string) => { ok: boolean; error?: string; expired?: boolean; attemptsLeft?: number };
+  backend: boolean;
+  authState: AuthState;
+  createWorkspace: (d: { orgName: string; orgType: OrgType; country: string }) => Promise<{ ok: boolean; error?: string }>;
+  recheckWorkspace: () => Promise<void>;
+  registerSignup: (input: { firstName: string; lastName: string; orgName: string; orgType: OrgType; country: string; email: string; password: string; invited?: boolean }) => MaybeP<{ ok: boolean; error?: string; field?: string }>;
+  resendCode: (email: string) => MaybeP<{ ok: boolean; error?: string; waitS?: number }>;
+  verifyEmail: (email: string, code: string) => MaybeP<{ ok: boolean; error?: string; expired?: boolean; attemptsLeft?: number }>;
   changeSignupEmail: (oldEmail: string, newEmail: string) => { ok: boolean; error?: string };
   demoMailFor: (email: string) => { code: string; sentAt: number } | null;
-  completeSetup: (input: { address: string; phone: string; logoInitials: string; refPrefix: string; departments: { name: string; code: string }[]; inviteEmails: string[] }) => { ok: boolean; error?: string };
+  completeSetup: (input: { address: string; phone: string; logoInitials: string; refPrefix: string; departments: { name: string; code: string }[]; inviteEmails: string[] }) => MaybeP<{ ok: boolean; error?: string }>;
   changePassword: (current: string, next: string) => { ok: boolean; error?: string };
   updateProfile: (patch: Partial<Pick<User, 'name' | 'title' | 'phone' | 'country'>>) => void;
   mySessions: SessionInfo[];
@@ -148,7 +168,7 @@ interface StoreCtx {
   createDelegation: (input: { executiveId: string; delegateUserId: string; grants: ExecGrant[]; days: number }) => { ok: boolean; error?: string };
   revokeDelegation: (id: string) => void;
   offboardPreview: (userId: string) => { tasks: number; documents: number; owned: number; delegations: number; sessions: number };
-  offboardUser: (userId: string, successorId: string, reason: string) => { ok: boolean; error?: string };
+  offboardUser: (userId: string, successorId: string, reason: string) => MaybeP<{ ok: boolean; error?: string }>;
   saveNote: (input: { id?: string; title: string; body: string; visibility: NoteVisibility; departmentId?: string; remindAt?: string; pinned?: boolean }) => { ok: boolean; error?: string };
   setNoteFlag: (id: string, patch: { pinned?: boolean; done?: boolean }) => void;
   deleteNote: (id: string) => void;
@@ -169,9 +189,9 @@ interface StoreCtx {
   restoreRecord: (kind: 'correspondence' | 'document' | 'matter' | 'meeting' | 'task', id: string) => void;
   addContact: (input: Omit<Contact, 'id' | 'orgId'>) => void;
   updateContact: (id: string, patch: Partial<Contact>) => void;
-  addDepartment: (input: Omit<Department, 'id' | 'orgId'>) => { ok: boolean; error?: string };
+  addDepartment: (input: Omit<Department, 'id' | 'orgId'>) => MaybeP<{ ok: boolean; error?: string }>;
   updateDepartment: (id: string, patch: Partial<Department>) => void;
-  addUser: (input: Omit<User, 'id' | 'orgId' | 'initials' | 'color' | 'pwdHash' | 'emailVerified' | 'pwdChangedAt' | 'aiEnabled' | 'photo'>) => { ok: boolean; error?: string };
+  addUser: (input: Omit<User, 'id' | 'orgId' | 'initials' | 'color' | 'pwdHash' | 'emailVerified' | 'pwdChangedAt' | 'aiEnabled' | 'photo'>) => MaybeP<{ ok: boolean; error?: string }>;
   updateUser: (id: string, patch: Partial<User>) => void;
   updateOrg: (patch: Partial<Organisation>) => void;
   setNotificationPrefs: (prefs: Organisation['notificationPrefs']) => void;
@@ -213,6 +233,7 @@ export function useStore(): StoreCtx {
 /* ── persistence ──────────────────────────────────────────────────────── */
 
 function loadDb(): DB {
+  if (BACKEND_MODE) return emptyDb();
   try {
     const raw = localStorage.getItem(LS_KEY);
     if (raw) {
@@ -246,8 +267,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [toasts, setToasts] = useState<Toast[]>([]);
   const dbRef = React.useRef(db);
   dbRef.current = db;
+  const [authState, setAuthState] = useState<AuthState>({ status: BACKEND_MODE ? 'booting' : 'out' });
 
   useEffect(() => {
+    if (BACKEND_MODE) return;
     try { localStorage.setItem(LS_KEY, JSON.stringify(db)); } catch { /* storage full */ }
   }, [db]);
 
@@ -363,6 +386,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const login = useCallback(async (email: string, password: string) => {
     const em = normalizeEmail(email);
     if (!isValidEmail(em)) return { ok: false, error: 'Enter a valid email address.' };
+    if (BACKEND_MODE) {
+      /* throttling and lockout are enforced by the authentication service */
+      const r = await idn.signIn(em, password);
+      return r.ok ? { ok: true } : { ok: false, error: r.error };
+    }
     /* progressive lockout check */
     const pre = lockoutAfterFailures(db.security.loginAttempts[em]);
     if (pre.locked && (db.security.loginAttempts[em]?.lockedUntil ?? 0) > Date.now()) {
@@ -405,7 +433,80 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     toast(`Signed in as ${u.name}`, 'info');
   }, [db, mutate, toast]);
 
+  /* ── backend identity (Supabase) ── */
+
+  const hydrating = React.useRef(false);
+
+  const applyWorkspace = useCallback((ws: idn.Workspace) => {
+    mutate((dd) => {
+      dd.orgs = [ws.org]; dd.users = ws.staff; dd.departments = ws.departments;
+      if (dd.session.userId !== ws.me.id || !dd.session.sessionId) createSession(dd, ws.me.id);
+    });
+    setAuthState({ status: 'in', email: ws.me.email });
+  }, [mutate]);
+
+  const hydrate = useCallback(async (user: { id: string; email?: string; email_confirmed_at?: string | null; user_metadata?: Record<string, unknown> }) => {
+    if (hydrating.current) return;
+    hydrating.current = true;
+    try {
+      if (!user.email_confirmed_at) { setAuthState({ status: 'out' }); return; }
+      const email = (user.email ?? '').toLowerCase();
+      const draft = user.user_metadata?.org_draft as idn.OrgDraft | undefined;
+      const r = await idn.bootstrap(user.id, email, draft);
+      if (!r.ok) { toast(r.error ?? 'Could not open your workspace.', 'error'); await idn.signOut(); setAuthState({ status: 'out' }); return; }
+      if (!r.data) { setAuthState({ status: 'orphan', email }); return; }
+      applyWorkspace(r.data);
+      setRoute({ name: 'dashboard' });
+    } finally { hydrating.current = false; }
+  }, [applyWorkspace, toast]);
+
+  const refreshWorkspace = useCallback(async () => {
+    const sess = await idn.currentSession();
+    if (!sess) return;
+    const r = await idn.loadWorkspace(sess.user.id, (sess.user.email ?? '').toLowerCase(), dbRef.current.orgs[0]?.id);
+    if (r.ok && r.data) applyWorkspace(r.data);
+  }, [applyWorkspace]);
+
+  useEffect(() => {
+    if (!BACKEND_MODE) return;
+    let alive = true;
+    idn.currentSession()
+      .then((sess) => { if (!alive) return; if (sess) void hydrate(sess.user); else setAuthState({ status: 'out' }); })
+      .catch(() => { if (alive) setAuthState({ status: 'out' }); });
+    const { data: { subscription } } = supabase().auth.onAuthStateChange((ev, sess) => {
+      /* defer: never call back into Supabase from inside this callback */
+      if (ev === 'SIGNED_OUT') {
+        window.setTimeout(() => {
+          const fresh = emptyDb(); dbRef.current = fresh; setDb(fresh);
+          setAuthState({ status: 'out' });
+        }, 0);
+      } else if (ev === 'SIGNED_IN' && sess) {
+        window.setTimeout(() => { if (dbRef.current.session.userId !== sess.user.id) void hydrate(sess.user); }, 0);
+      }
+    });
+    return () => { alive = false; subscription.unsubscribe(); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const createWorkspace = useCallback(async (d: { orgName: string; orgType: OrgType; country: string }) => {
+    const sess = await idn.currentSession();
+    if (!sess) return { ok: false, error: 'Sign in again to continue.' };
+    const made = await idn.createOrganisation(d);
+    if (!made.ok) return { ok: false, error: made.error };
+    const ws = await idn.loadWorkspace(sess.user.id, (sess.user.email ?? '').toLowerCase(), made.data);
+    if (!ws.ok || !ws.data) return { ok: false, error: ws.error ?? 'The organisation was created but could not be opened. Refresh the page.' };
+    applyWorkspace(ws.data);
+    setRoute({ name: 'dashboard' });
+    return { ok: true };
+  }, [applyWorkspace]);
+
+  const recheckWorkspace = useCallback(async () => {
+    const sess = await idn.currentSession();
+    if (sess) { hydrating.current = false; await hydrate(sess.user); }
+  }, [hydrate]);
+
   const logout = useCallback((reason?: string) => {
+    if (BACKEND_MODE) void idn.signOut();
     mutate((dd) => {
       const sid = dd.session.sessionId;
       if (sid) dd.sessions = dd.sessions.filter((s) => s.id !== sid);
@@ -418,7 +519,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   /* ── signup, verification & onboarding ── */
 
-  const registerSignup = useCallback((input: { firstName: string; lastName: string; orgName: string; orgType: OrgType; country: string; email: string; password: string }) => {
+  const registerLocal = useCallback((input: { firstName: string; lastName: string; orgName: string; orgType: OrgType; country: string; email: string; password: string }) => {
     const em = normalizeEmail(input.email);
     if (!isValidEmail(em)) return { ok: false, error: 'Enter a valid email address.', field: 'email' };
     if (db.users.some((u) => u.email.toLowerCase() === em)) return { ok: false, error: 'An account with this email already exists. Sign in instead.', field: 'email' };
@@ -438,7 +539,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     return { ok: true };
   }, [db, mutate]);
 
-  const resendCode = useCallback((email: string) => {
+  const resendLocal = useCallback((email: string) => {
     const em = normalizeEmail(email);
     const rec = db.security.otp[em];
     const pending = db.pendingSignups.find((p) => p.email === em);
@@ -456,7 +557,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     return { ok: true };
   }, [db, mutate]);
 
-  const verifyEmail = useCallback((email: string, code: string) => {
+  const verifyLocal = useCallback((email: string, code: string) => {
     const em = normalizeEmail(email);
     const rec = db.security.otp[em];
     if (!rec) return { ok: false, error: 'No verification in progress for this address.' };
@@ -518,7 +619,34 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     return { ok: true };
   }, [db, mutate, toast]);
 
+  const registerSignup = useCallback((input: { firstName: string; lastName: string; orgName: string; orgType: OrgType; country: string; email: string; password: string; invited?: boolean }) => {
+    if (!BACKEND_MODE) return registerLocal(input);
+    return (async () => {
+      const em = normalizeEmail(input.email);
+      if (!isValidEmail(em)) return { ok: false, error: 'Enter a valid email address.', field: 'email' };
+      const pw = checkPassword(input.password);
+      if (!pw.ok) return { ok: false, error: pw.reason ?? 'Choose a stronger password.', field: 'password' };
+      const r = await idn.signUp({
+        email: em, password: input.password, fullName: `${input.firstName} ${input.lastName}`.trim(),
+        draft: input.invited ? undefined : { orgName: input.orgName.trim(), orgType: input.orgType, country: input.country },
+      });
+      if (!r.ok) return { ok: false, error: r.error, field: r.code === 'exists' ? 'email' : undefined };
+      return { ok: true };
+    })();
+  }, [registerLocal]);
+
+  const resendCode = useCallback((email: string) => {
+    if (!BACKEND_MODE) return resendLocal(email);
+    return idn.resendCode(normalizeEmail(email)).then((r) => ({ ok: r.ok, error: r.error, waitS: r.error?.includes('Too many') ? 60 : undefined }));
+  }, [resendLocal]);
+
+  const verifyEmail = useCallback((email: string, code: string) => {
+    if (!BACKEND_MODE) return verifyLocal(email, code);
+    return idn.verifyCode(normalizeEmail(email), code).then((r) => ({ ok: r.ok, error: r.error, expired: false }));
+  }, [verifyLocal]);
+
   const changeSignupEmail = useCallback((oldEmail: string, newEmail: string) => {
+    if (BACKEND_MODE) return { ok: false, error: 'To use a different address, go back and start the sign-up again.' };
     const oe = normalizeEmail(oldEmail);
     const ne = normalizeEmail(newEmail);
     if (!isValidEmail(ne)) return { ok: false, error: 'Enter a valid email address.' };
@@ -543,7 +671,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     return { code, sentAt: rec.lastSentAt };
   }, [db]);
 
-  const completeSetup = useCallback((input: { address: string; phone: string; logoInitials: string; refPrefix: string; departments: { name: string; code: string }[]; inviteEmails: string[] }) => {
+  const completeSetupLocal = useCallback((input: { address: string; phone: string; logoInitials: string; refPrefix: string; departments: { name: string; code: string }[]; inviteEmails: string[] }) => {
     if (!me) return { ok: false, error: 'Not signed in.' };
     const depCodes = new Set<string>();
     for (const dep of input.departments) {
@@ -585,6 +713,40 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     setRoute({ name: 'dashboard' });
     return { ok: true };
   }, [me, mutate, toast]);
+
+  const completeSetup = useCallback((input: { address: string; phone: string; logoInitials: string; refPrefix: string; departments: { name: string; code: string }[]; inviteEmails: string[] }) => {
+    if (!BACKEND_MODE) return completeSetupLocal(input);
+    return (async () => {
+      if (!me || !canUser('manageOrg')) return { ok: false, error: 'Only an administrator can finish organisation set-up.' };
+      if (!input.departments.length) return { ok: false, error: 'Add at least one department to finish set-up.' };
+      const codes = new Set<string>();
+      for (const dep of input.departments) {
+        const c = dep.code.trim().toUpperCase();
+        if (codes.has(c)) return { ok: false, error: `Duplicate department code "${c}".` };
+        codes.add(c);
+      }
+      const dr = await idn.createDepartments(me.orgId, input.departments);
+      if (!dr.ok) return { ok: false, error: dr.error };
+      const failed: string[] = [];
+      for (const raw of input.inviteEmails.map(normalizeEmail).filter((e) => e && isValidEmail(e))) {
+        const ir = await idn.inviteStaff(me.orgId, raw, 'staff', 'Staff', dr.data?.[0]?.id);
+        if (!ir.ok) failed.push(raw);
+      }
+      /* address, phone, logo and reference prefix have no server columns yet: kept for this session only */
+      mutate((dd) => {
+        const o = dd.orgs.find((x) => x.id === me.orgId);
+        if (!o) return;
+        o.address = input.address.trim(); o.phone = input.phone.trim();
+        o.logoInitials = (input.logoInitials || o.name.slice(0, 2)).toUpperCase().slice(0, 3);
+        o.refPrefix = (input.refPrefix || 'ORG').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 5) || 'ORG';
+      });
+      await refreshWorkspace();
+      mutate((dd) => { const o = dd.orgs.find((x) => x.id === me.orgId); if (o) o.setupComplete = true; });
+      toast(failed.length ? `Set up. ${failed.length} invitation(s) could not be recorded: ${failed.join(', ')}` : 'Organisation configured. Welcome to Cortexa', failed.length ? 'error' : 'success');
+      setRoute({ name: 'dashboard' });
+      return { ok: true };
+    })();
+  }, [me, canUser, completeSetupLocal, mutate, refreshWorkspace, toast]);
 
   /* ── account security ── */
 
@@ -1433,7 +1595,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     });
   }, [db, mutate]);
 
-  const addDepartment = useCallback((input: Omit<Department, 'id' | 'orgId'>) => {
+  const addDepartmentLocal = useCallback((input: Omit<Department, 'id' | 'orgId'>) => {
     if (!canUser('manageDept')) return { ok: false, error: 'Only administrators can manage departments.' };
     if (db.departments.some((x) => x.orgId === me?.orgId && x.code.toLowerCase() === input.code.toLowerCase())) {
       return { ok: false, error: `Department code "${input.code}" already exists.` };
@@ -1445,6 +1607,17 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     return { ok: true };
   }, [canUser, db, me, mutate]);
 
+  const addDepartment = useCallback((input: Omit<Department, 'id' | 'orgId'>) => {
+    if (!BACKEND_MODE) return addDepartmentLocal(input);
+    return (async () => {
+      if (!me || !canUser('manageDept')) return { ok: false, error: 'Only administrators can manage departments.' };
+      const r = await idn.createDepartments(me.orgId, [{ name: input.name, code: input.code }]);
+      if (!r.ok) return { ok: false, error: r.code === '23505' ? 'A department with that name already exists.' : r.error };
+      await refreshWorkspace();
+      return { ok: true };
+    })();
+  }, [addDepartmentLocal, me, canUser, refreshWorkspace]);
+
   const updateDepartment = useCallback((id: string, patch: Partial<Department>) => {
     if (!own(db, db.departments, id)) { logDenied('department', id); return; }
     mutate((dd) => {
@@ -1453,7 +1626,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     });
   }, [db, mutate]);
 
-  const addUser = useCallback((input: Omit<User, 'id' | 'orgId' | 'initials' | 'color' | 'pwdHash' | 'emailVerified' | 'pwdChangedAt' | 'aiEnabled' | 'photo'>) => {
+  const addUserLocal = useCallback((input: Omit<User, 'id' | 'orgId' | 'initials' | 'color' | 'pwdHash' | 'emailVerified' | 'pwdChangedAt' | 'aiEnabled' | 'photo'>) => {
     if (!canUser('manageUsers')) return { ok: false, error: 'Only administrators can manage users.' };
     const em = normalizeEmail(input.email);
     if (!isValidEmail(em)) return { ok: false, error: 'Enter a valid email address.' };
@@ -1481,7 +1654,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     return { ok: true };
   }, [canUser, db, me, mutate, org]);
 
-  const updateUser = useCallback((id: string, patch: Partial<User>) => {
+  const updateUserLocal = useCallback((id: string, patch: Partial<User>) => {
     if (!own(db, db.users, id)) { logDenied('user', id); return; }
     mutate((dd) => {
       const u = own(dd, dd.users, id);
@@ -1509,6 +1682,36 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       if (patch.role) secAudit(dd, `Role changed to ${patch.role}`, `${u.email}`, 'success', me);
     });
   }, [db, mutate, canUser, me]);
+
+  const addUser = useCallback((input: Omit<User, 'id' | 'orgId' | 'initials' | 'color' | 'pwdHash' | 'emailVerified' | 'pwdChangedAt' | 'aiEnabled' | 'photo'>) => {
+    if (!BACKEND_MODE) return addUserLocal(input);
+    return (async () => {
+      if (!me || !canUser('manageUsers')) return { ok: false, error: 'Only administrators can manage users.' };
+      const key = idn.ROLE_KEY[input.role];
+      if (!key) return { ok: false, error: 'That role has no secure equivalent yet. Choose Staff, Secretary, Records Officer, Executive or Organisation Admin.' };
+      const em = normalizeEmail(input.email);
+      if (!isValidEmail(em)) return { ok: false, error: 'Enter a valid email address.' };
+      const r = await idn.inviteStaff(me.orgId, em, key, input.title, input.departmentId);
+      return r.ok ? { ok: true } : { ok: false, error: r.error };
+    })();
+  }, [addUserLocal, me, canUser]);
+
+  const updateUser = useCallback((id: string, patch: Partial<User>) => {
+    if (!BACKEND_MODE) return updateUserLocal(id, patch);
+    if (!me || !canUser('manageUsers')) { logDenied('user', id); return; }
+    void (async () => {
+      let r: idn.Result = { ok: true };
+      if (patch.role) {
+        const key = idn.ROLE_KEY[patch.role];
+        r = key ? await idn.changeMemberRole(me.orgId, id, key) : { ok: false, error: 'That role has no secure equivalent yet.' };
+      } else if (patch.active !== undefined) {
+        r = await idn.setMemberStatus(me.orgId, id, patch.active ? 'active' : 'suspended');
+      } else { toast('Department changes for existing staff arrive with the Administration Centre.', 'info'); return; }
+      if (!r.ok) { toast(r.error ?? 'The change was refused.', 'error'); return; }
+      await refreshWorkspace();
+      toast('Change saved');
+    })();
+  }, [updateUserLocal, me, canUser, refreshWorkspace, toast]);
 
   /* ── delegation & offboarding ── */
 
@@ -1564,7 +1767,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
      the person's desk and documents they own go to a named successor; their
      delegations end; sessions are revoked; the account is suspended. Nothing
      is deleted, so the institution keeps its memory. */
-  const offboardUser = useCallback((userId: string, successorId: string, reason: string) => {
+  const offboardLocal = useCallback((userId: string, successorId: string, reason: string) => {
     if (!me || !canUser('manageUsers')) return { ok: false, error: 'Only administrators can offboard staff.' };
     const u = dbRef.current.users.find((x) => x.id === userId && x.orgId === me.orgId);
     const succ = dbRef.current.users.find((x) => x.id === successorId && x.orgId === me.orgId && x.active);
@@ -1598,6 +1801,19 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     toast(`${u.name} offboarded. Work moved to ${succ.name}.`);
     return { ok: true };
   }, [me, canUser, mutate, offboardPreview, toast]);
+
+  const offboardUser = useCallback((userId: string, successorId: string, reason: string) => {
+    if (!BACKEND_MODE) return offboardLocal(userId, successorId, reason);
+    return (async () => {
+      if (!me || !canUser('manageUsers')) return { ok: false, error: 'Only administrators can offboard staff.' };
+      if (!reason.trim()) return { ok: false, error: 'Record the reason for offboarding.' };
+      const r = await idn.setMemberStatus(me.orgId, userId, 'removed', reason.trim().slice(0, 200));
+      if (!r.ok) return { ok: false, error: r.error };
+      const local = offboardLocal(userId, successorId, reason);
+      await refreshWorkspace();
+      return local;
+    })();
+  }, [me, canUser, offboardLocal, refreshWorkspace]);
 
   const updateOrg = useCallback((patch: Partial<Organisation>) => {
     if (!canUser('manageOrg')) { toast('Only administrators can change organisation settings.', 'error'); return; }
@@ -1994,6 +2210,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const value: StoreCtx = {
     db, me, org, departments, users, route, nav,
+    backend: BACKEND_MODE, authState, createWorkspace, recheckWorkspace,
     login, demoLogin, logout,
     registerSignup, resendCode, verifyEmail, changeSignupEmail, demoMailFor,
     completeSetup, changePassword, updateProfile,

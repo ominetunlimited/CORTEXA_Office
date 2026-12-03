@@ -286,7 +286,7 @@ function SignIn({ onRegister, onVerify, demoAccounts, demoLogin }: {
 /* ── register ────────────────────────────────────────────────────────── */
 /* ── verify ──────────────────────────────────────────────────────────── */
 function Verify({ email, onChangeEmail, onDone }: { email: string; onChangeEmail: () => void; onDone: () => void }) {
-  const { verifyEmail, resendCode, changeSignupEmail, demoMailFor, me, org } = useStore();
+  const { verifyEmail, resendCode, changeSignupEmail, demoMailFor, me, org, backend } = useStore();
   const [err, setErr] = useState('');
   const [expired, setExpired] = useState(false);
   const [verifying, setVerifying] = useState(false);
@@ -326,7 +326,7 @@ function Verify({ email, onChangeEmail, onDone }: { email: string; onChangeEmail
   const onComplete = async (code: string) => {
     setVerifying(true); setErr('');
     await new Promise((r) => setTimeout(r, 500));
-    const r = verifyEmail(email, code);
+    const r = await verifyEmail(email, code);
     setVerifying(false);
     if (!r.ok) {
       setErr(r.error ?? 'Verification failed.');
@@ -335,8 +335,8 @@ function Verify({ email, onChangeEmail, onDone }: { email: string; onChangeEmail
     }
   };
 
-  const resend = () => {
-    const r = resendCode(email);
+  const resend = async () => {
+    const r = await resendCode(email);
     if (!r.ok) {
       setErr(r.error ?? 'Unable to resend right now.');
       if (r.waitS) setCooldown(r.waitS);
@@ -389,7 +389,7 @@ function Verify({ email, onChangeEmail, onDone }: { email: string; onChangeEmail
           <>
             <OtpInput key={otpKey} onComplete={onComplete} error={!!err} disabled={verifying} />
             <div className="flex items-center justify-between text-[12px]">
-              <span className="flex items-center gap-1.5 text-ink-faint"><IcClock size={13} /> Code expires in <span className="font-mono font-semibold text-ink">{mm}:{ss}</span></span>
+              <span className="flex items-center gap-1.5 text-ink-faint"><IcClock size={13} /> {backend ? <>Check your inbox and spam folder. Each code works once.</> : <>Code expires in <span className="font-mono font-semibold text-ink">{mm}:{ss}</span></>}</span>
               {verifying && <span className="flex items-center gap-1.5 text-pine-700 font-medium"><Spinner size={12} /> Verifying…</span>}
             </div>
           </>
@@ -460,7 +460,7 @@ export function SetupWizard() {
   const finish = async () => {
     setBusy(true); setErr('');
     await new Promise((r) => setTimeout(r, 600));
-    const r = completeSetup({
+    const r = await completeSetup({
       address, phone: phone ? `${country?.dial ?? ''} ${phone}`.trim() : '',
       logoInitials: initials, refPrefix: prefix,
       departments: deps.filter((dp) => dp.name.trim() && dp.code.trim()),

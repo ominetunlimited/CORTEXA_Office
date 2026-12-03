@@ -131,5 +131,34 @@ ok((await q(`select count(*)::int n from public.audit_log where org_id=$1`, [alp
 await as(ada);
 ok((await fails(`select private.write_audit($1,'x','y','z')`, [alpha])) !== null, 'clients cannot call private.write_audit');
 
+// --- Phase 6: organisation profile and invitee view
+await as(eve);
+ok((await fails(`select public.create_organisation('Unverified Org')`)) !== null, 'unverified email cannot create an organisation');
+ok((await q(`select count(*)::int n from public.my_pending_invitations()`))[0].n === 0, 'unverified user sees no pending invitations');
+await as(cy);
+const gamma = (await q(`select public.create_organisation('Gamma Schools','education','Africa/Lagos','ng','Education','Secondary','51-200','en','ngn') id`))[0].id;
+const gp = (await q(`select country, sector, size_band, currency from public.organisations where id=$1`, [gamma]))[0];
+ok(gp.country === 'NG' && gp.sector === 'Education' && gp.size_band === '51-200' && gp.currency === 'NGN', 'organisation profile stored and normalised');
+ok((await fails(`select public.create_organisation('Bad Size','other','UTC','NG',null,null,'huge')`)) !== null, 'invalid size band rejected');
+ok((await fails(`select public.create_organisation('Bad Country','other','UTC','Nigeria')`)) !== null, 'invalid country code rejected');
+await as(cy); await q(`select public.invite_staff($1,'dee@alpha.org','staff')`, [gamma]);
+await as(dee);
+const mine = await q(`select org_name, role_name from public.my_pending_invitations()`);
+ok(mine.length === 1 && mine[0].org_name === 'Gamma Schools', 'invitee sees only their own pending invitation');
+await as(ben);
+ok((await q(`select count(*)::int n from public.my_pending_invitations()`))[0].n === 0, 'another user does not see it');
+await as(null);
+ok((await fails(`select * from public.my_pending_invitations()`)) !== null, 'anon cannot list invitations');
+ok((await fails(`select public.accept_invitations()`)) !== null, 'anon cannot accept invitations');
+ok((await fails(`select public.invite_staff($1,'x@y.org','staff')`, [alpha])) !== null, 'anon cannot invite');
+await as(dee);
+ok((await fails(`select public.invite_staff($1,'x@y.org','staff')`, [gamma])) !== null, 'pending invitee cannot invite into the organisation');
+ok((await fails(`select public.set_member_status($1,$2,'removed')`, [alpha, ada])) !== null, 'suspended member cannot change other members');
+await as(cy);
+ok((await fails(`select public.invite_staff($1,'x@y.org','staff')`, [alpha])) !== null, 'cross-tenant: beta owner cannot invite into alpha');
+ok((await fails(`select public.set_member_status($1,$2,'suspended')`, [alpha, ben])) !== null, 'cross-tenant: cannot suspend another organisation\'s member');
+ok((await fails(`select public.change_member_role($1,$2,'staff')`, [alpha, ben])) !== null, 'cross-tenant: cannot change another organisation\'s role');
+ok((await fails(`select public.issue_access_grant($1,$2,'finance.view',5,'x')`, [alpha, ben])) !== null, 'cross-tenant: cannot issue grants in another organisation');
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
