@@ -1,37 +1,26 @@
-/* CORTEXA Office launch animations (approved designs).
-   "Page riffle" on every screen size.
-   Everything is scoped under .lx so it cannot affect the app. */
-.lx{position:fixed;inset:0;z-index:100;--lx-bg:#170F42;--lx-ink:#F4F1E8;--lx-paper:#F4F0E6;background:var(--lx-bg);color:var(--lx-ink);overflow:hidden;perspective:1800px;cursor:pointer;transition:opacity .45s ease;-webkit-tap-highlight-color:transparent}
-html[data-theme="light"] .lx{--lx-bg:#F6F4FF;--lx-ink:#170F42;--lx-paper:#FFFFFF}
-.lx.out{opacity:0;pointer-events:none}
-.lx-scene{position:absolute;inset:0;display:grid;place-items:center}
-.lx svg.lg{overflow:visible;position:absolute}
-.lx .p,.lx .l{transform-box:fill-box;transform-origin:center}
-.lx-skip{position:absolute;left:50%;bottom:max(20px,env(safe-area-inset-bottom));transform:translateX(-50%);z-index:3;border:0;border-radius:99px;padding:9px 18px;font:600 12px/1 "DM Sans",system-ui,sans-serif;letter-spacing:.08em;text-transform:uppercase;color:inherit;background:rgba(128,128,170,.18);opacity:.7;cursor:pointer}
-.lx-skip:hover,.lx-skip:focus-visible{opacity:1}
-
-/* page riffle (desktop and phone) */
-.lx .sh{position:absolute;inset:0;transform-origin:left center;transform-style:preserve-3d}
-.lx .sh i,.lx .sh b{position:absolute;inset:0;backface-visibility:hidden}
-.lx .sh i{background:var(--c)}
-.lx .sh b{transform:rotateY(180deg);background:linear-gradient(90deg,#EDE8DA,var(--lx-paper))}
-.lx .sh:nth-child(1){--c:linear-gradient(135deg,#05E1F7,#0B8CD0)}.lx .sh:nth-child(2){--c:linear-gradient(135deg,#0B8CD0,#2540B8)}
-.lx .sh:nth-child(3){--c:linear-gradient(135deg,#6A2BE0,#8E0FEF)}.lx .sh:nth-child(4){--c:linear-gradient(135deg,#8E0FEF,#E23A7E)}
-.lx .sh:nth-child(5){--c:linear-gradient(135deg,#E23A7E,#EE6B5E)}.lx .sh:nth-child(6){--c:linear-gradient(135deg,#EE6B5E,#F5A04F)}
-.lx .sh:nth-child(7){--c:linear-gradient(135deg,#2B2BB0,#170F42)}
-.lx .sh{z-index:calc(20 - var(--i))}
-.lx-pages.play .sh{animation:lx-turn .8s calc(.15s + var(--i)*.12s) cubic-bezier(.55,0,.25,1) both}
-@keyframes lx-turn{from{transform:rotateY(0)}to{transform:rotateY(-180deg);filter:brightness(.8)}}
-.lx-pages .lg{width:min(64vmin,560px,86vw)}
-.lx-pages:not(.play) .p,.lx-pages:not(.play) .l,.lx-pages:not(.play) .o{opacity:0}
-.lx-pages.play .p.ring{animation:lx-ringIn .8s 1.35s cubic-bezier(.2,.9,.2,1) both}
-.lx-pages.play .band{animation:lx-bandIn .7s 1.5s cubic-bezier(.2,.9,.2,1) both}
-.lx-pages.play .w1{animation:lx-wing .6s 1.7s cubic-bezier(.2,.9,.2,1) both}
-.lx-pages.play .w2{animation:lx-wing .6s 1.78s cubic-bezier(.2,.9,.2,1) both}
-.lx-pages.play .w3{animation:lx-wing .6s 1.86s cubic-bezier(.2,.9,.2,1) both}
-.lx-pages.play .l{animation:lx-rise .55s calc(2s + var(--k)*.07s) cubic-bezier(.2,.9,.2,1) both}
-.lx-pages.play .o{animation:lx-rise .6s 2.6s ease-out both}
-@keyframes lx-rise{from{opacity:0;transform:translateY(40%) rotateX(70deg)}}
-@keyframes lx-ringIn{from{opacity:0;transform:rotate(-140deg) scale(.55)}}
-@keyframes lx-bandIn{from{opacity:0;transform:rotate(90deg) scale(.7)}}
-@keyframes lx-wing{from{opacity:0;transform:translateX(-18%) skewX(-22deg)}}
+/* Opening sequence. Colours are fixed on purpose: the intro is always the
+   deep-navy brand surface, in light and dark themes alike. */
+.lx{position:fixed;inset:0;z-index:1000;display:grid;place-items:center;color:#fff;overflow:hidden;cursor:pointer;
+  background:radial-gradient(ellipse at 50% 44%,#27206c 0,#170f42 53%,#100a31 100%);
+  transition:opacity .65s ease,visibility .65s ease}
+.lx.out{opacity:0;visibility:hidden;pointer-events:none}
+.lx-glow{position:absolute;width:min(70vw,720px);aspect-ratio:1;border-radius:50%;border:1px solid #ffffff12;
+  box-shadow:0 0 0 55px #ffffff05,0 0 0 110px #ffffff03;animation:lx-halo 3.6s ease-out both}
+.lx-inner{position:relative;z-index:1;display:flex;flex-direction:column;align-items:center;gap:18px;text-align:center;padding:0 20px}
+.lx-lockup{max-width:min(370px,78vw);height:auto!important;width:auto!important;opacity:0;transform:translateY(10px) scale(.97);
+  animation:lx-rise .9s .18s cubic-bezier(.2,.8,.2,1) forwards;filter:drop-shadow(0 12px 28px #05cde833)}
+.lx-tag{margin:0;font-size:10px;letter-spacing:3px;text-transform:uppercase;color:#b9d5ec;opacity:0;animation:lx-rise .7s .75s ease forwards}
+.lx-rule{display:block;height:2px;width:0;border-radius:4px;background:linear-gradient(90deg,#05cde8,#8e0fef,#e23a7e,#f5a04f);animation:lx-rule 1.6s .9s ease forwards}
+.lx-caption{margin:0;font-size:9px;letter-spacing:1.8px;text-transform:uppercase;color:#9c9abc;opacity:0;animation:lx-rise .65s 1.2s ease forwards}
+.lx-loader{position:absolute;bottom:30px;left:30px;margin:0;display:flex;align-items:center;gap:9px;font-size:8px;letter-spacing:1.2px;color:#9e9bbd;text-transform:uppercase}
+.lx-dots{display:flex;gap:4px}
+.lx-dots i{width:4px;height:4px;border-radius:50%;background:#05cde8;animation:lx-dot .8s infinite alternate}
+.lx-dots i:nth-child(2){animation-delay:.2s}.lx-dots i:nth-child(3){animation-delay:.4s}
+.lx-skip{position:absolute;right:30px;bottom:26px;border:1px solid #ffffff35;background:#ffffff0c;color:#d8d7eb;border-radius:30px;padding:9px 14px;font-size:10px;letter-spacing:.5px;cursor:pointer}
+.lx-skip:hover,.lx-skip:focus-visible{background:#ffffff20}
+@keyframes lx-rise{to{opacity:1;transform:translateY(0) scale(1)}}
+@keyframes lx-rule{to{width:min(370px,78vw)}}
+@keyframes lx-halo{from{transform:scale(.7);opacity:0}to{transform:scale(1.1);opacity:1}}
+@keyframes lx-dot{to{opacity:.25;transform:translateY(-3px)}}
+@media (max-width:680px){.lx-loader{left:16px;bottom:20px}.lx-skip{right:16px;bottom:15px}}
+@media (prefers-reduced-motion:reduce){.lx *{animation:none!important;opacity:1!important;transform:none!important}.lx-rule{width:min(370px,78vw)!important}}

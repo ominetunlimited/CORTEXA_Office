@@ -38,3 +38,19 @@ export function BrandStacked({ surface, height = 160, className }: { surface: Su
 export function BrandLockup({ surface, size = 40 }: { surface: Surface; size?: number }) {
   return <BrandHorizontal surface={surface} height={size} className="shrink-0 max-w-full" />;
 }
+
+/* Follows the active theme: dark logo variant on dark surfaces, light variant
+   on light ones (brand rule). For logos placed on the page background. */
+function useIsDark() {
+  const read = () => typeof document !== 'undefined' && document.documentElement.getAttribute('data-theme') === 'dark';
+  const [dark, setDark] = React.useState(read);
+  React.useEffect(() => {
+    const mo = new MutationObserver(() => setDark(read()));
+    mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+    return () => mo.disconnect();
+  }, []);
+  return dark;
+}
+export function BrandHorizontalAuto({ height = 40, className }: { height?: number; className?: string }) {
+  return <BrandHorizontal surface={useIsDark() ? 'onDark' : 'onLight'} height={height} className={className} />;
+}

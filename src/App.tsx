@@ -3,6 +3,7 @@ import { StoreProvider, useStore } from './lib/store';
 import { Shell } from './components/shell';
 import { GlobalSearch } from './components/shell';
 import { Login } from './views/Login';
+import { Welcome } from './views/Welcome';
 import { LaunchScreen } from './components/Launch';
 import { Dashboard } from './views/Dashboard';
 import { EmptyState, Chip } from './components/ui';
@@ -75,11 +76,18 @@ function SearchView() {
   );
 }
 
+/* Public entry: welcome page first, then the existing sign-in and set-up screens. */
+function PublicGate() {
+  const [mode, setMode] = React.useState<'welcome' | 'signin' | 'register'>('welcome');
+  if (mode === 'welcome') return <Welcome onSignIn={() => setMode('signin')} onGetStarted={() => setMode('register')} />;
+  return <Login key={mode} initialScreen={mode} onHome={() => setMode('welcome')} />;
+}
+
 function Router() {
   const { me, route } = useStore();
   const signedIn = !!me;
   useEffect(() => { if (signedIn) prefetchAllWhenIdle(); }, [signedIn]);
-  if (!me) return <Login />;
+  if (!me) return <PublicGate />;
 
   let view: React.ReactNode;
   switch (route.name) {
