@@ -187,5 +187,78 @@ ok((await fails(`select public.set_invitation_token($1,$2)`, [invG, hash])) !== 
 await as(null);
 ok((await q(`select status from public.invitation_preview($1)`, [tok]))[0].status === 'revoked', 'preview reports revoked status');
 
+// --- Stage 1B: plans, entitlements, billing identity, seats
+await as(ada);
+const subA = (await q(`select plan_key, status from public.subscriptions where org_id=$1`, [alpha]))[0];
+ok(subA.plan_key === 'free' && subA.status === 'free', 'new organisation starts on Free');
+ok((await q(`select billing_email from public.billing_profiles where org_id=$1`, [alpha]))[0].billing_email === 'ada@alpha.org', 'billing email seeded from the registering email');
+ok((await q(`select count(*)::int n from public.plan_prices`))[0].n === 0, 'no prices are hardcoded');
+ok((await fails(`insert into public.plan_prices (plan_key,billing_interval,currency,amount_minor) values ('free','monthly','USD',1)`)) !== null, 'monthly billing is not allowed');
+ok((await fails(`update public.subscriptions set plan_key='enterprise' where org_id=$1`, [alpha])) !== null, 'members cannot change their own subscription');
+ok((await fails(`update public.billing_profiles set billing_email='x@y.org' where org_id=$1`, [alpha])) !== null, 'billing profile is not writable directly');
+ok((await fails(`select * from public.platform_settings`)) !== null, 'platform settings are not readable from the browser');
+await as(ben);
+ok((await q(`select * from public.subscriptions where org_id=$1`, [alpha])).length === 1, 'member can read the subscription');
+ok((await q(`select * from public.billing_profiles where org_id=$1`, [alpha])).length === 0, 'member without billing.view cannot read the billing profile');
+ok((await fails(`select public.start_trial($1)`, [alpha])) !== null, 'member without billing.manage cannot start a trial');
+await as(cy);
+ok((await q(`select * from public.subscriptions where org_id=$1`, [alpha])).length === 0, 'cross-tenant: cannot read another organisation\'s subscription');
+ok((await fails(`select * from public.my_entitlements($1)`, [alpha])) !== null, 'cross-tenant: cannot read another organisation\'s entitlements');
+await as(null);
+ok((await fails(`select * from public.my_entitlements($1)`, [alpha])) !== null, 'anon cannot read entitlements');
+ok((await fails(`select public.start_trial($1)`, [alpha])) !== null, 'anon cannot start a trial');
+
+// seat limit on Free (provisional limit 10)
+await db.exec('reset role');
+const fay = await mk('fay@delta.org');
+await as(fay); const delta = (await q(`select public.create_organisation('Delta Council','government') id`))[0].id;
+const lim = (await q(`select limit_value from public.my_entitlements($1) where feature_key='users.seats'`, [delta]))[0].limit_value;
+ok(Number(lim) === 10, 'Free plan seat limit is visible to members');
+for (let i = 1; i <= 9; i++) await q(`select public.invite_staff($1,$2,'staff')`, [delta, `s${i}@delta.org`]);
+ok((await q(`select used from public.my_entitlements($1) where feature_key='users.seats'`, [delta]))[0].used == 10, 'owner plus nine pending invitations use ten seats');
+const full = await fails(`select public.invite_staff($1,'s10@delta.org','staff')`, [delta]);
+ok(full !== null && /seat limit/.test(full), 'invitation beyond the seat limit is refused');
+const pend = (await q(`select id from public.invitations where org_id=$1 and email='s9@delta.org'`, [delta]))[0].id;
+await q(`select public.revoke_invitation($1)`, [pend]);
+ok((await fails(`select public.invite_staff($1,'s10@delta.org','staff')`, [delta])) === null, 'revoking an invitation frees a seat');
+
+// trial
+await q(`select public.start_trial($1,'professional')`, [delta]);
+ok((await q(`select status, plan_key from public.subscriptions where org_id=$1`, [delta]))[0].status === 'trialing', 'owner starts a trial');
+ok((await fails(`select public.start_trial($1,'professional')`, [delta])) !== null, 'a trial can only be started once');
+ok(Number((await q(`select limit_value from public.my_entitlements($1) where feature_key='users.seats'`, [delta]))[0].limit_value) === 50, 'trial raises the seat limit');
+ok((await q(`select enabled from public.my_entitlements($1) where feature_key='workflow.advanced'`, [delta]))[0].enabled === true, 'trial unlocks professional features');
+ok((await q(`select enabled from public.my_entitlements($1) where feature_key='automation.premium'`, [delta]))[0].enabled === false, 'trial does not unlock enterprise-only features');
+await as(fay);
+// expiry falls back to Free without deleting data
+await db.exec('reset role');
+await db.exec(`update public.subscriptions set trial_ends_at = now() - interval '1 day' where org_id='${delta}'`);
+await as(fay);
+ok(Number((await q(`select limit_value from public.my_entitlements($1) where feature_key='users.seats'`, [delta]))[0].limit_value) === 10, 'expired trial is treated as Free immediately');
+ok((await q(`select count(*)::int n from public.invitations where org_id=$1 and status='pending'`, [delta]))[0].n >= 9, 'expiry deletes no data');
+await db.exec('reset role');
+ok((await q(`select private.expire_trials() n`))[0].n === 1, 'expire_trials downgrades expired trials');
+ok((await q(`select status from public.subscriptions where org_id=$1`, [delta]))[0].status === 'free', 'status is Free after expiry');
+
+// temporary grants
+await db.exec(`insert into public.entitlement_grants (org_id, feature_key, enabled, limit_value, expires_at, reason) values ('${delta}','users.seats',true,25, now() + interval '1 day','pilot extension')`);
+await as(fay);
+ok(Number((await q(`select limit_value from public.my_entitlements($1) where feature_key='users.seats'`, [delta]))[0].limit_value) === 25, 'unexpired grant raises the limit');
+await db.exec('reset role');
+await db.exec(`update public.entitlement_grants set expires_at = now() - interval '1 minute' where org_id='${delta}'`);
+await as(fay);
+ok(Number((await q(`select limit_value from public.my_entitlements($1) where feature_key='users.seats'`, [delta]))[0].limit_value) === 10, 'expired grant has no effect');
+ok((await fails(`insert into public.entitlement_grants (org_id, feature_key, expires_at, reason) values ($1,'api.token.create', now() + interval '1 day','self-grant')`, [delta])) !== null, 'owners cannot grant themselves entitlements');
+
+// billing profile independent of login
+await q(`select public.update_billing_profile($1,'Accounts@Delta.org','Accounts Office','Delta Council','TIN-1')`, [delta]);
+const bp = (await q(`select billing_email, legal_name from public.billing_profiles where org_id=$1`, [delta]))[0];
+ok(bp.billing_email === 'accounts@delta.org' && bp.legal_name === 'Delta Council', 'billing email is independent of the login email and normalised');
+ok((await fails(`select public.update_billing_profile($1,'not-an-email')`, [delta])) !== null, 'invalid billing email rejected');
+ok((await q(`select count(*)::int n from public.audit_log where org_id=$1 and action like 'billing.%'`, [delta]))[0].n >= 2, 'billing actions are audited');
+await as(null);
+ok((await fails(`select public.update_billing_profile($1,'a@b.org')`, [delta])) !== null, 'anon cannot update billing profile');
+
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
