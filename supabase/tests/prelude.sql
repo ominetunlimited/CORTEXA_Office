@@ -11,3 +11,7 @@ $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
 create role anon nologin;
 create role authenticated nologin;
 grant usage on schema public, auth to anon, authenticated;
+
+-- Supabase ships this event-trigger helper on every project; the hardening
+-- migration revokes it, so the test database needs a stand-in to replay it.
+create function public.rls_auto_enable() returns void language sql as $$ select 1 $$;

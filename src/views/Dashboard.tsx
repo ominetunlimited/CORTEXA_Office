@@ -2,6 +2,8 @@ import React, { useMemo, useState } from 'react';
 import { useStore } from '../lib/store';
 import { Chip, EmptyState, Reveal } from '../components/ui';
 import { QAHost, type QAKey } from '../components/quick';
+import { QuickAccess } from '../components/QuickAccess';
+import { OrgIdentity } from '../components/OrgIdentity';
 import {
   IcCalendar, IcEnvelope, IcCheckSquare, IcStamp, IcAlert, IcSeal, IcClock, IcChevR,
   IcFile, IcBook, IcChart, IcCheck, IcPlus, IcUsers,
@@ -122,7 +124,7 @@ export function Dashboard() {
           <h1 className="font-display font-extrabold text-[28px] tracking-[-0.04em] text-ink mt-1.5">Your work, in good order.</h1>
           <p className="text-[12.5px] text-ink-faint mt-1">A clear view of what matters today, and what comes next.</p>
         </div>
-        <p className="text-[11px] text-ink-faint">{org?.name}</p>
+        <OrgIdentity />
       </section>
 
       {/* hero */}
@@ -134,7 +136,8 @@ export function Dashboard() {
           style={{ background: 'radial-gradient(circle at 35% 30%,#8ceeff,#1787c4 48%,#39218e 75%)' }} />
         <span aria-hidden className="pointer-events-none absolute right-24 sm:right-40 top-14 size-20 rounded-full opacity-50"
           style={{ background: 'linear-gradient(140deg,#05d9ee,#8e0fef)' }} />
-        <div className="relative">
+        <div className="relative lg:flex lg:items-end lg:justify-between lg:gap-8">
+         <div>
           <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#75dff0] sm:hidden">{today}</p>
           <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#75dff0] hidden sm:block">A little more clarity, every day</p>
           <h2 className="font-display font-bold text-[22px] sm:text-[24px] tracking-[-0.03em] mt-2">{greeting}, {firstName}.</h2>
@@ -145,8 +148,12 @@ export function Dashboard() {
             {canCreate && <button className="btn bg-white text-pine-900 hover:bg-pine-100 font-semibold" onClick={() => setQa('doc')}><IcPlus size={14} /> Create a document</button>}
             <button className="btn border border-white/30 bg-white/10 text-white hover:bg-white/20" onClick={() => nav({ name: 'tasks' })}>Open my tasks</button>
           </div>
+         </div>
+         <div className="hidden lg:block shrink-0 relative z-10"><QuickAccess variant="hero" /></div>
         </div>
       </section>
+
+      <QuickAccess variant="rail" />
 
       {/* mobile quick actions */}
       {canCreate && (

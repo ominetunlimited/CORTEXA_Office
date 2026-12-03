@@ -1,13 +1,13 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { DEMO_MODE } from '../lib/config';
 import { useStore } from '../lib/store';
-import { BrandHorizontal, BrandSymbol } from '../components/brand';
+import { BrandHorizontal, BrandHorizontalAuto, BrandSymbol } from '../components/brand';
 import { IcChevL, IcShield, IcCheck, IcMail, IcClock, IcPlus, IcX, IcSeal } from '../components/icons';
 import { Field, RoleBadge, ToastHost, Tabs, Modal } from '../components/ui';
 import { OtpInput, CountrySelect, PasswordMeter, PasswordField, Spinner, Alert } from '../components/authbits';
 import { cx, pad } from '../lib/utils';
 import { maskEmail, OTP_RULES, isValidEmail, COUNTRIES, ORG_TYPE_LIST } from '../lib/security';
-import type { OrgType } from '../lib/types';
+import { Onboarding } from './Onboarding';
 
 type AuthScreen = 'signin' | 'register' | 'verify';
 
@@ -46,9 +46,9 @@ function OrgMark({ brand, size }: { brand: SigninBrand; size: number }) {
   );
 }
 
-export function Login() {
+export function Login({ initialScreen = 'signin', onHome }: { initialScreen?: 'signin' | 'register'; onHome?: () => void }) {
   const { db, demoLogin } = useStore();
-  const [screen, setScreen] = useState<AuthScreen>('signin');
+  const [screen, setScreen] = useState<AuthScreen>(initialScreen);
   const [verifyEmail, setVerifyEmail] = useState('');
   const [brand, setBrand] = useState<SigninBrand>(loadBrand);
   const [brandOpen, setBrandOpen] = useState(false);
@@ -63,28 +63,25 @@ export function Login() {
   };
   const orgName = brand.name || 'Your Organisation';
   const orgDesc = brand.desc || 'A workspace powered by CORTEXA';
-  const branded = !!(brand.name || brand.logo);
+
+  if (screen === 'register') return <><Onboarding onSignIn={() => setScreen('signin')} onHome={onHome} onVerify={(em) => { setVerifyEmail(em); setScreen('verify'); }} /><ToastHost /></>;
 
   return (
     <div className="min-h-screen bg-paper md:grid md:grid-cols-[minmax(300px,.8fr)_1.2fr] lg:grid-cols-[minmax(380px,.95fr)_1.05fr] md:gap-5 md:p-5"
       style={{ '--accent': brand.accent } as React.CSSProperties}>
-      <BrandPanel brand={brand} branded={branded} orgName={orgName} orgDesc={orgDesc} />
+      <BrandPanel brand={brand} orgName={orgName} orgDesc={orgDesc} onBranding={() => setBrandOpen(true)} />
       <main id="main-content" tabIndex={-1} className="grid grid-cols-[minmax(0,1fr)] place-items-start md:place-items-center px-5 py-6 md:px-6 md:py-8 outline-none min-w-0">
         <div className="w-full max-w-[430px] anim-rise">
-          <div className="md:hidden mb-6"><BrandHorizontal surface="onLight" height={36} /></div>
+          <div className="md:hidden mb-6"><BrandHorizontalAuto height={36} /></div>
+          {onHome && <button type="button" onClick={onHome} className="inline-flex items-center gap-1 text-[11.5px] font-semibold text-ink-soft hover:text-ink mb-4 cursor-pointer"><IcChevL size={13} /> Back to welcome</button>}
 
-          <section className="card flex items-center gap-3.5 !p-3.5 mb-6" aria-label="Your organisation">
-            <OrgMark brand={brand} size={54} />
-            <div className="min-w-0 flex-1">
-              <p className="text-[9px] font-bold tracking-[0.14em] text-ink-faint">YOUR ORGANISATION</p>
-              <p className="font-display font-bold text-[15px] text-ink truncate my-0.5">{orgName}</p>
-              <p className="text-[11px] text-ink-faint truncate">{orgDesc}</p>
-            </div>
-            <button type="button" className="btn-ghost btn-sm shrink-0" onClick={() => setBrandOpen(true)}>Brand this page</button>
+          <section className="md:hidden card flex items-center gap-3 !p-3 mb-5" aria-label="Your organisation workspace">
+            <OrgMark brand={brand} size={44} />
+            <div className="min-w-0 flex-1"><p className="font-display font-bold text-[13px] text-ink truncate">{orgName}</p><p className="text-[10.5px] text-ink-faint truncate">Sign in with your work account</p></div>
+            <button type="button" className="btn-ghost btn-sm shrink-0" onClick={() => setBrandOpen(true)}>Branding</button>
           </section>
 
           {screen === 'signin' && <SignIn onRegister={() => setScreen('register')} onVerify={(em) => { setVerifyEmail(em); setScreen('verify'); }} demoAccounts={demoAccounts} demoLogin={demoLogin} />}
-          {screen === 'register' && <Register onBack={() => setScreen('signin')} onVerify={(em) => { setVerifyEmail(em); setScreen('verify'); }} />}
           {screen === 'verify' && <Verify email={verifyEmail} onChangeEmail={() => setScreen('register')} onDone={() => setScreen('signin')} />}
 
           <p className="text-center text-[10.5px] text-ink-faint mt-6">Access is managed by your organisation administrator. · Powered by CORTEXA Office</p>
@@ -111,44 +108,32 @@ function AuthTabs({ screen, onChange }: { screen: AuthScreen; onChange: (s: Auth
   );
 }
 
-/* ── brand panel (desktop and tablet) ─────────────────────────────────── */
-function BrandPanel({ brand, branded, orgName, orgDesc }: { brand: SigninBrand; branded: boolean; orgName: string; orgDesc: string }) {
+/* ── sign-in aside (approved design): welcome, organisation identity, CORTEXA lockup ── */
+function BrandPanel({ brand, orgName, orgDesc, onBranding }: { brand: SigninBrand; orgName: string; orgDesc: string; onBranding: () => void }) {
   return (
-    <aside className="hidden md:flex flex-col relative overflow-hidden rounded-[22px] text-white px-9 py-9 min-h-[calc(100vh-40px)]"
-      style={{ background: 'linear-gradient(150deg,#170f42 10%,color-mix(in srgb,var(--accent) 38%,#170f42) 100%)' }}>
-      <span aria-hidden className="pointer-events-none absolute -right-[220px] top-[18%] size-[520px] rounded-full border border-white/10 shadow-[0_0_0_44px_rgba(255,255,255,0.03),0_0_0_92px_rgba(255,255,255,0.02)]" />
-      <span aria-hidden className="pointer-events-none absolute -right-[120px] top-[29%] size-[330px] rounded-full border border-white/10 rotate-[28deg]" />
-      <div className="relative">
-        {branded ? (
-          <div className="flex items-center gap-3">
-            <span className="size-[52px] rounded-[13px] grid place-items-center overflow-hidden bg-white/10 border border-white/20 font-display font-extrabold text-[16px]">
-              {brand.logo ? <img src={brand.logo} alt="" className="w-full h-full object-contain p-1.5" /> : initialsOf(orgName)}
-            </span>
-            <div className="min-w-0"><p className="font-display font-extrabold text-[17px] truncate">{orgName}</p><p className="text-[11px] text-white/70 truncate">{orgDesc}</p></div>
-          </div>
-        ) : (
-          <BrandHorizontal surface="onDark" height={52} />
-        )}
+    <aside className="hidden md:flex flex-col relative overflow-hidden rounded-[22px] text-white p-10 min-h-[calc(100vh-40px)]"
+      style={{ background: 'linear-gradient(145deg,#170f42,#25206b 65%,color-mix(in srgb,var(--accent) 55%,#087ca7))' }}>
+      <span aria-hidden className="pointer-events-none absolute -right-[190px] -bottom-[200px] size-[480px] rounded-full border border-white/10 shadow-[0_0_0_32px_rgba(255,255,255,0.03),0_0_0_68px_rgba(255,255,255,0.02)]" />
+      <span aria-hidden className="pointer-events-none absolute -right-[135px] -bottom-[145px] size-[370px] rounded-full border border-white/10" />
+      <div className="relative mt-3 mb-6">
+        <p className="text-[9px] font-extrabold tracking-[0.2em] text-[#8de7f3]">YOUR WORKSPACE AWAITS</p>
+        <h1 className="font-display font-extrabold text-[clamp(34px,3.4vw,44px)] leading-[1.05] tracking-[-0.04em] mt-3 mb-3">Welcome back.</h1>
+        <p className="text-[13px] leading-[1.75] text-[#d4d4e8] max-w-[20.5rem]">Pick up where your team left off. Your work, people and priorities are ready.</p>
       </div>
-      <div className="relative my-auto max-w-[470px] py-12">
-        <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#9eeaf5]">A more connected way to work</p>
-        <h1 className="font-display font-extrabold text-[clamp(32px,3.6vw,50px)] leading-[1.1] tracking-[-0.04em] my-4">Bring your people. Bring your purpose.</h1>
-        <p className="text-[#d4d3e8] leading-[1.7] mb-7 text-[14px]">
-          One considered workspace for the documents, correspondence and decisions that move {branded ? orgName : 'your organisation'} forward.
-        </p>
-        {[
-          [<IcShield size={15} key="a" />, 'Secure access for your entire organisation'],
-          [<IcCheck size={15} key="b" />, 'Documents, minutes and approvals in one record'],
-          [<IcSeal size={15} key="c" />, 'Every action leaves an accountable trail'],
-        ].map(([ic, t], i) => (
-          <div key={i} className="flex gap-3 items-center text-[13px] text-[#e6e5f2] mt-3.5">
-            <span className="size-[30px] rounded-[9px] border border-white/20 bg-white/10 grid place-items-center text-[#8ceafa]">{ic}</span>{t}
-          </div>
-        ))}
-      </div>
-      <div className="relative flex items-center justify-between gap-3 text-[11px] text-[#b6b4d2]">
-        <span className="flex items-center gap-2"><BrandSymbol surface="onDark" size={24} />Powered by CORTEXA Office</span>
-        <span>© {new Date().getFullYear()} · Secure workspace access</span>
+      <section aria-label="Your organisation workspace" className="relative flex items-center gap-3 rounded-2xl border border-white/25 bg-white/10 backdrop-blur p-3.5">
+        <span className="size-[54px] rounded-xl bg-white grid place-items-center overflow-hidden shrink-0 text-[12px] font-display font-extrabold text-[#0b80bd]">
+          {brand.logo ? <img src={brand.logo} alt="" className="w-full h-full object-contain p-1" /> : initialsOf(orgName)}
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="text-[8px] font-extrabold tracking-[0.14em] uppercase text-[#b9d7ed]">Your organisation workspace</p>
+          <p className="font-display font-bold text-[13px] truncate mt-1">{orgName}</p>
+          <p className="text-[10px] text-[#d2d2e6] truncate mt-0.5">{orgDesc}</p>
+        </div>
+        <button type="button" onClick={onBranding} className="shrink-0 rounded-lg border border-white/25 bg-white/10 hover:bg-white/20 px-2.5 py-2 text-[10px] font-bold cursor-pointer">Branding</button>
+      </section>
+      <div className="relative mt-auto pt-9 flex flex-col items-start gap-2">
+        <BrandHorizontal surface="onDark" height={62} />
+        <span className="text-[8px] tracking-[0.17em] text-[#aaa9cb]">THE CONNECTED OFFICE PLATFORM</span>
       </div>
     </aside>
   );
@@ -299,130 +284,6 @@ function SignIn({ onRegister, onVerify, demoAccounts, demoLogin }: {
 }
 
 /* ── register ────────────────────────────────────────────────────────── */
-function Register({ onBack, onVerify }: { onBack: () => void; onVerify: (email: string) => void }) {
-  const { registerSignup } = useStore();
-  const [f, setF] = useState({ firstName: '', lastName: '', orgName: '', orgType: '' as OrgType | '', country: 'NG', email: '', pwd: '', pwd2: '', terms: false });
-  const [errors, setErrors] = useState<Record<string, string>>({});
-  const [topError, setTopError] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [typeOpen, setTypeOpen] = useState(false);
-  const [typeQ, setTypeQ] = useState('');
-
-  const set = (k: string, v: string | boolean) => setF((p) => ({ ...p, [k]: v }));
-
-  const validate = (): boolean => {
-    const e: Record<string, string> = {};
-    if (!f.firstName.trim()) e.firstName = 'First name is required.';
-    if (!f.lastName.trim()) e.lastName = 'Last name is required.';
-    if (!f.orgName.trim()) e.orgName = 'Organisation name is required.';
-    if (!f.orgType) e.orgType = 'Select an organisation type.';
-    if (!f.country) e.country = 'Select a country.';
-    if (!isValidEmail(f.email)) e.email = 'Enter a valid email address.';
-    if (f.pwd.length < 8) e.pwd = 'Password must contain at least 8 characters.';
-    if (f.pwd2 !== f.pwd) e.pwd2 = 'Passwords do not match.';
-    if (!f.terms) e.terms = 'You must accept the terms to continue.';
-    setErrors(e);
-    return Object.keys(e).length === 0;
-  };
-
-  const submit = async (ev: React.FormEvent) => {
-    ev.preventDefault();
-    if (busy) return;
-    setTopError('');
-    if (!validate()) return;
-    setBusy(true);
-    await new Promise((r) => setTimeout(r, 650));
-    const r = registerSignup({ firstName: f.firstName, lastName: f.lastName, orgName: f.orgName, orgType: f.orgType as OrgType, country: f.country, email: f.email, password: f.pwd });
-    setBusy(false);
-    if (!r.ok) {
-      if (r.field) setErrors({ [r.field]: r.error ?? 'Invalid input.' });
-      else setTopError(r.error ?? 'Unable to create the organisation right now. Please try again.');
-      return;
-    }
-    onVerify(f.email);
-  };
-
-  const typeList = ORG_TYPE_LIST.filter((t) => !typeQ || t.toLowerCase().includes(typeQ.toLowerCase()));
-
-  return (
-    <div>
-      <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-[var(--accent)]">Create your organisation</p>
-      <h2 className="font-display font-extrabold text-[26px] text-ink tracking-[-0.04em] mt-2 leading-tight">Set up your access.</h2>
-      <p className="text-[13px] text-ink-faint mt-1.5 mb-5">You'll become the organisation administrator. We'll verify your email with a six-digit code.</p>
-      <AuthTabs screen="register" onChange={(t) => t === 'signin' && onBack()} />
-
-      <form className="space-y-3" onSubmit={submit} noValidate>
-        {topError && <Alert>{topError}</Alert>}
-        <div className="grid grid-cols-2 gap-3">
-          <Field label="First name" req error={errors.firstName}>
-            <input className="input" autoComplete="given-name" value={f.firstName} onChange={(e) => set('firstName', e.target.value)} />
-          </Field>
-          <Field label="Last name" req error={errors.lastName}>
-            <input className="input" autoComplete="family-name" value={f.lastName} onChange={(e) => set('lastName', e.target.value)} />
-          </Field>
-        </div>
-        <Field label="Organisation name" req error={errors.orgName}>
-          <input className="input" placeholder="e.g. Federal Ministry of Works" value={f.orgName} onChange={(e) => set('orgName', e.target.value)} />
-        </Field>
-
-        <div>
-          <label className="label">Organisation type<span className="text-clay-600 ml-0.5">*</span></label>
-          <div className="relative">
-            <button type="button" className="input text-left cursor-pointer" onClick={() => setTypeOpen((v) => !v)} aria-haspopup="listbox" aria-expanded={typeOpen}>
-              <span className={f.orgType ? '' : 'text-ink-faint'}>{f.orgType || 'Select organisation type'}</span>
-            </button>
-            {typeOpen && (
-              <div className="absolute z-40 mt-1.5 left-0 right-0 card shadow-xl anim-pop overflow-hidden">
-                <input autoFocus className="input !rounded-none !border-x-0 !border-t-0 !h-8 !text-[12.5px]" placeholder="Search types…" value={typeQ} onChange={(e) => setTypeQ(e.target.value)} />
-                <div className="max-h-44 overflow-y-auto">
-                  {typeList.map((t) => (
-                    <button type="button" key={t} onClick={() => { set('orgType', t); setTypeOpen(false); setTypeQ(''); }}
-                      className={cx('w-full text-left px-3 py-1.5 text-[13px] cursor-pointer hover:bg-pine-50', f.orgType === t ? 'text-pine-700 font-semibold' : 'text-ink')}>
-                      {t}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-          </div>
-          {errors.orgType && <p className="text-[11px] text-clay-600 font-medium mt-1">{errors.orgType}</p>}
-        </div>
-
-        <CountrySelect value={f.country} onChange={(v) => set('country', v)} />
-
-        <Field label="Official email" req error={errors.email}>
-          <input className="input" type="email" autoComplete="email" placeholder="administrator@organisation.gov" value={f.email} onChange={(e) => set('email', e.target.value)} />
-        </Field>
-        <div className="grid grid-cols-2 gap-3">
-          <Field label="Password" req error={errors.pwd}>
-            <PasswordField value={f.pwd} onChange={(v) => set('pwd', v)} autoComplete="new-password" />
-            <PasswordMeter pwd={f.pwd} showHint />
-          </Field>
-          <Field label="Confirm password" req error={errors.pwd2}>
-            <PasswordField value={f.pwd2} onChange={(v) => set('pwd2', v)} autoComplete="new-password" />
-          </Field>
-        </div>
-
-        <label className={cx('flex items-start gap-2.5 text-[12.5px] text-ink-soft cursor-pointer rounded-md border px-3 py-2.5 transition-colors',
-          errors.terms ? 'border-clay-500 bg-clay-50' : f.terms ? 'border-pine-400 bg-pine-50' : 'border-line hover:border-pine-300')}>
-          <input type="checkbox" checked={f.terms} onChange={(e) => set('terms', e.target.checked)} className="mt-0.5 accent-pine-700" />
-          <span>I accept the Cortexa terms of service and confirm I am authorised to register this organisation. Institutional records will be governed by the workspace's audit trail.</span>
-        </label>
-        {errors.terms && <p className="text-[11px] text-clay-600 font-medium -mt-1">{errors.terms}</p>}
-
-        <button type="submit" className="btn-primary w-full !h-12 !rounded-[10px]" disabled={busy}>
-          {busy ? <><Spinner /> Creating organisation…</> : 'Create my access →'}
-        </button>
-      </form>
-
-      <p className="text-[13px] text-ink-soft mt-4 text-center">
-        Already have access?{' '}
-        <button className="font-semibold text-[var(--accent)] hover:underline cursor-pointer" onClick={onBack}>Sign in</button>
-      </p>
-    </div>
-  );
-}
-
 /* ── verify ──────────────────────────────────────────────────────────── */
 function Verify({ email, onChangeEmail, onDone }: { email: string; onChangeEmail: () => void; onDone: () => void }) {
   const { verifyEmail, resendCode, changeSignupEmail, demoMailFor, me, org } = useStore();
