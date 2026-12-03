@@ -34,6 +34,7 @@ function mapDbError(message: string): { status: number; error: string } {
   if (m.includes('more authority')) return { status: 403, error: 'You cannot assign a role with more authority than your own.' };
   if (m.includes('already a member')) return { status: 409, error: 'This person is already a member of the organisation.' };
   if (m.includes('invitations_one_pending') || m.includes('duplicate key')) return { status: 409, error: 'This person already has a pending invitation. Use resend instead.' };
+  if (m.includes('seat limit')) return { status: 402, error: 'Your plan has no free staff seats left. Remove a pending invitation or upgrade the plan to add more people.' };
   if (m.includes('unknown role')) return { status: 400, error: 'Unknown role.' };
   return { status: 400, error: 'The invitation could not be recorded.' };
 }

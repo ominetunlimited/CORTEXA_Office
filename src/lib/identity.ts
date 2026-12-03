@@ -30,6 +30,9 @@ export function friendly(m?: string): string | undefined {
   if (s.includes('already a member')) return 'This person is already a member of the organisation.';
   if (s.includes('duplicate key') && s.includes('invitations')) return 'This person already has a pending invitation.';
   if (s.includes('more authority than your own')) return 'You cannot assign a role with more authority than your own.';
+  if (s.includes('seat limit')) return 'Your plan has no free staff seats left. Remove a pending invitation or upgrade the plan to add more people.';
+  if (s.includes('already used its trial')) return 'This organisation has already used its trial.';
+  if (s.includes('does not include this feature')) return 'This feature is not included in your current plan.';
   if (s.includes('failed to fetch') || s.includes('network')) return 'Cannot reach the secure service. Check your connection and try again.';
   if (s.includes('verify your email')) return 'Verify your email address first.';
   return undefined;
