@@ -1,4 +1,5 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
+import * as idn from '../lib/identity';
 import { useStore, can, type Capability as _C } from '../lib/store';
 import { PageHead, Tabs, RoleBadge, Avatar, Toggle, Field, Modal, Confirm, Chip } from '../components/ui';
 import { ROLES, type Role, ALL_FLAGS, type FlagKey } from '../lib/types';
@@ -57,19 +58,52 @@ export function Admin() {
   );
 }
 
+
+/* Pending invitations (backend mode). Read through RLS; revoked through the server. */
+function PendingInvitations({ orgId, canManage, refreshKey }: { orgId: string; canManage: boolean; refreshKey: number }) {
+  const { toast } = useStore();
+  const [rows, setRows] = useState<idn.InvitationRow[] | null>(null);
+  const [err, setErr] = useState('');
+  const [tick, setTick] = useState(0);
+  useEffect(() => {
+    let alive = true;
+    idn.listInvitations(orgId).then((r) => { if (!alive) return; if (r.ok) { setRows(r.data ?? []); setErr(''); } else setErr(r.error ?? 'Could not load invitations.'); });
+    return () => { alive = false; };
+  }, [orgId, refreshKey, tick]);
+  if (err) return <p className="text-[12px] text-clay-600 mb-4" role="alert">{err}</p>;
+  if (!rows || rows.length === 0) return null;
+  return (
+    <div className="card mb-4 overflow-hidden">
+      <p className="px-4 py-2.5 text-[12px] font-semibold text-ink border-b border-line-soft">Pending invitations ({rows.length})</p>
+      <ul className="divide-y divide-line-soft">
+        {rows.map((r) => (
+          <li key={r.id} className="px-4 py-2.5 flex items-center gap-3 text-[12.5px]">
+            <span className="flex-1 min-w-0 truncate"><span className="font-medium text-ink">{r.email}</span><span className="text-ink-faint"> · {r.roles?.name ?? 'Staff'} · expires {new Date(r.expires_at).toLocaleDateString()}</span></span>
+            {canManage && <button className="btn-ghost btn-sm !text-clay-600" onClick={async () => {
+              const x = await idn.revokeInvitation(r.id);
+              if (!x.ok) { toast(x.error ?? 'Could not revoke.', 'error'); return; }
+              toast('Invitation revoked'); setTick((t) => t + 1);
+            }}>Revoke</button>}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 /* ── users ───────────────────────────────────────────────────────────── */
 function UsersTab() {
-  const { users, departments, me, canUser, addUser, updateUser, toast } = useStore();
+  const { users, departments, me, canUser, addUser, updateUser, toast, backend } = useStore();
   const [addOpen, setAddOpen] = useState(false);
   const [f, setF] = useState({ name: '', email: '', title: '', role: 'Staff' as Role, departmentId: '' });
   const seats = users.filter((u) => u.active).length;
   const [off, setOff] = useState<string | null>(null);
 
-  const submit = () => {
+  const submit = async () => {
     if (!f.name.trim() || !/\S+@\S+\.\S+/.test(f.email)) { toast('Name and a valid email are required.', 'error'); return; }
-    const r = addUser({ name: f.name.trim(), email: f.email.trim(), title: f.title.trim() || 'Staff', role: f.role, departmentId: f.departmentId || undefined, active: true });
+    const r = await addUser({ name: f.name.trim(), email: f.email.trim(), title: f.title.trim() || 'Staff', role: f.role, departmentId: f.departmentId || undefined, active: true });
     if (!r.ok) { toast(r.error ?? 'Unable to add user.', 'error'); return; }
-    toast(`${f.name} invited — email verification pending, temporary credential "cortexa"`);
+    toast(backend ? `Invitation recorded for ${f.email.trim()}. They join after creating an account with that address and verifying it. Email delivery is not connected yet, so tell them directly.` : `${f.name} invited — email verification pending, temporary credential "cortexa"`);
     setAddOpen(false); setF({ name: '', email: '', title: '', role: 'Staff', departmentId: '' });
   };
 
@@ -89,6 +123,8 @@ function UsersTab() {
         {canUser('manageUsers') && <button className="btn-primary" onClick={() => setAddOpen(true)}><IcPlus size={14} /> Add user</button>}
       </div>
 
+      {backend && me && <PendingInvitations orgId={me.orgId} canManage={canUser('manageUsers')} refreshKey={users.length} />}
+
       <div className="card overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full min-w-[760px]">
@@ -107,7 +143,7 @@ function UsersTab() {
                   </td>
                   <td className="td"><RoleBadge role={u.role} /></td>
                   <td className="td">
-                    <select className="input !h-7.5 !text-[12px] !w-auto" value={u.departmentId ?? ''} disabled={!canUser('manageUsers')}
+                    <select className="input !h-7.5 !text-[12px] !w-auto" value={u.departmentId ?? ''} disabled={!canUser('manageUsers') || backend} title={backend ? 'Department changes arrive with the Administration Centre' : undefined}
                       onChange={(e) => updateUser(u.id, { departmentId: e.target.value || undefined })}>
                       <option value="">—</option>
                       {departments.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
@@ -134,7 +170,7 @@ function UsersTab() {
       </div>
 
       {off && <OffboardModal userId={off} onClose={() => setOff(null)} />}
-      <Modal open={addOpen} onClose={() => setAddOpen(false)} title="Add user" subtitle="An invitation is recorded; the user signs in with the demo password"
+      <Modal open={addOpen} onClose={() => setAddOpen(false)} title="Add user" subtitle={backend ? 'An invitation is recorded. The person creates an account with this email and verifies it.' : 'An invitation is recorded; the user signs in with the demo password'}
         footer={<><button className="btn-ghost" onClick={() => setAddOpen(false)}>Cancel</button><button className="btn-primary" onClick={submit}>Invite user</button></>}>
         <div className="grid sm:grid-cols-2 gap-3">
           <Field label="Full name" req><input className="input" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
@@ -550,7 +586,7 @@ function OffboardModal({ userId, onClose }: { userId: string; onClose: () => voi
   const [reason, setReason] = useState('');
   const [err, setErr] = useState('');
   if (!u) return null;
-  const go = () => { const r = offboardUser(userId, succ, reason); if (!r.ok) setErr(r.error ?? 'Could not offboard.'); else onClose(); };
+  const go = async () => { const r = await offboardUser(userId, succ, reason); if (!r.ok) setErr(r.error ?? 'Could not offboard.'); else onClose(); };
   return (
     <Modal open onClose={onClose} title={`Offboard ${u.name}`} subtitle="The account is suspended, sessions end, and the work moves to a named successor. Nothing is deleted."
       footer={<><button className="btn-ghost" onClick={onClose}>Cancel</button><button className="btn-danger" disabled={!succ || !reason.trim()} onClick={go}>Offboard and hand over</button></>}>

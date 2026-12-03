@@ -35,7 +35,7 @@ const Svg = ({ d, size = 17 }: { d: string; size?: number }) => (
 );
 
 export function Onboarding({ onSignIn, onHome, onVerify }: { onSignIn: () => void; onHome?: () => void; onVerify: (email: string) => void }) {
-  const { registerSignup } = useStore();
+  const { registerSignup, backend } = useStore();
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [path, setPath] = useState<Path>('create');
   const [f, setF] = useState({ orgName: '', orgType: '' as OrgType | '', country: 'NG', fullName: '', email: '', pwd: '', pwd2: '', terms: false });
@@ -44,9 +44,11 @@ export function Onboarding({ onSignIn, onHome, onVerify }: { onSignIn: () => voi
   const [busy, setBusy] = useState(false);
   const set = (k: string, v: string | boolean) => setF((p) => ({ ...p, [k]: v }));
   const chosen = PATHS.find((p) => p.id === path)!;
+  const isReady = (p: { id: Path; ready: boolean }) => p.ready || (p.id === 'invite' && backend);
+  const invited = path === 'invite';
 
   const next = () => {
-    if (step === 1) { if (chosen.ready) setStep(2); return; }
+    if (step === 1) { if (isReady(chosen)) setStep(invited ? 3 : 2); return; }
     if (step === 2) {
       const e: Record<string, string> = {};
       if (!f.orgName.trim()) e.orgName = 'Enter your organisation name.';
@@ -72,7 +74,7 @@ export function Onboarding({ onSignIn, onHome, onVerify }: { onSignIn: () => voi
     if (Object.keys(e).length) return;
     setBusy(true);
     await new Promise((r) => setTimeout(r, 650));
-    const r = registerSignup({ firstName: parts[0], lastName: parts.slice(1).join(' '), orgName: f.orgName, orgType: f.orgType as OrgType, country: f.country, email: f.email, password: f.pwd });
+    const r = await registerSignup({ firstName: parts[0], lastName: parts.slice(1).join(' '), orgName: f.orgName, orgType: f.orgType as OrgType, country: f.country, email: f.email, password: f.pwd, invited });
     setBusy(false);
     if (!r.ok) {
       if (r.field === 'password') setErrors({ pwd: r.error ?? 'Choose a stronger password.' });
@@ -107,14 +109,14 @@ export function Onboarding({ onSignIn, onHome, onVerify }: { onSignIn: () => voi
                     <span className="size-8 rounded-lg bg-[#eaf6fc] text-[#0a72c2] grid place-items-center mb-2.5"><Svg d={p.d} /></span>
                     <strong className="block text-[13px]">{p.title}</strong>
                     <span className="block text-[11.5px] text-ink-faint leading-snug mt-1">{p.body}</span>
-                    {!p.ready && <span className="inline-block mt-2 text-[10px] font-semibold text-ink-soft bg-paper border border-line rounded-full px-2 py-0.5">Needs the secure backend</span>}
+                    {!isReady(p) && <span className="inline-block mt-2 text-[10px] font-semibold text-ink-soft bg-paper border border-line rounded-full px-2 py-0.5">Needs the secure backend</span>}
                   </button>
                 ))}
               </div>
-              {!chosen.ready && <div className="mt-4"><Alert>{chosen.id === 'join' ? 'Requests to join need an organisation lookup and administrator review, which are not connected in this build.' : 'Invitations are validated by the secure backend, which is not connected in this build. Nothing can be accepted here yet.'} Ask your administrator to use staff invitations once it is live, or create an organisation instead.</Alert></div>}
+              {!isReady(chosen) && <div className="mt-4"><Alert>{chosen.id === 'join' ? 'Requests to join need an organisation lookup and administrator review, which are not connected in this build.' : 'Invitations are validated by the secure backend, which is not connected in this build. Nothing can be accepted here yet.'} Ask your administrator to use staff invitations once it is live, or create an organisation instead.</Alert></div>}
               <div className="flex justify-between gap-3 mt-6">
                 <button type="button" className="btn-ghost" onClick={onHome ?? onSignIn}>{onHome ? 'Back to home' : 'Back to sign in'}</button>
-                <button type="button" className="btn-primary" disabled={!chosen.ready} onClick={next}>Continue →</button>
+                <button type="button" className="btn-primary" disabled={!isReady(chosen)} onClick={next}>Continue →</button>
               </div>
             </section>
           )}
@@ -147,9 +149,9 @@ export function Onboarding({ onSignIn, onHome, onVerify }: { onSignIn: () => voi
 
           {step === 3 && (
             <form onSubmit={submit} noValidate aria-labelledby="ob3">
-              <p className="text-[10px] font-extrabold uppercase tracking-[0.16em] text-[#0c7fb8]">Administrator account</p>
-              <h1 id="ob3" className="font-display font-extrabold text-[26px] tracking-[-0.035em] mt-2 mb-1.5">Create your administrator account.</h1>
-              <p className="text-[13px] text-ink-soft mb-5">This account will manage the organisation workspace. We will verify your email with a six-digit code.</p>
+              <p className="text-[10px] font-extrabold uppercase tracking-[0.16em] text-[#0c7fb8]">{invited ? 'Your account' : 'Administrator account'}</p>
+              <h1 id="ob3" className="font-display font-extrabold text-[26px] tracking-[-0.035em] mt-2 mb-1.5">{invited ? 'Create your account.' : 'Create your administrator account.'}</h1>
+              <p className="text-[13px] text-ink-soft mb-5">{invited ? 'Use the exact email address your administrator invited. After you verify it, you join the organisation automatically.' : 'This account will manage the organisation workspace. We will verify your email with a six-digit code.'}</p>
               {topError && <div className="mb-3"><Alert>{topError}</Alert></div>}
               <div className="space-y-3.5">
                 <Field label="Full name" req error={errors.fullName}><input className="input" autoComplete="name" placeholder="Your full name" value={f.fullName} onChange={(e) => set('fullName', e.target.value)} /></Field>
@@ -168,8 +170,8 @@ export function Onboarding({ onSignIn, onHome, onVerify }: { onSignIn: () => voi
                 {errors.terms && <p className="text-[11px] text-clay-600 font-medium -mt-2">{errors.terms}</p>}
               </div>
               <div className="flex justify-between gap-3 mt-6">
-                <button type="button" className="btn-ghost" onClick={() => setStep(2)}>← Back</button>
-                <button type="submit" className="btn-primary" disabled={busy}>{busy ? <><Spinner /> Creating…</> : 'Create workspace →'}</button>
+                <button type="button" className="btn-ghost" onClick={() => setStep(invited ? 1 : 2)}>← Back</button>
+                <button type="submit" className="btn-primary" disabled={busy}>{busy ? <><Spinner /> Creating…</> : (invited ? 'Create account →' : 'Create workspace →')}</button>
               </div>
             </form>
           )}

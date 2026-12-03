@@ -125,9 +125,9 @@ export function DepartmentsView() {
     files: db.documents.filter((d) => d.orgId === me?.orgId && d.departmentId === depId && !d.archived).length,
   });
 
-  const submitAdd = () => {
+  const submitAdd = async () => {
     if (!name.trim() || !code.trim()) return;
-    const r = addDepartment({ name: name.trim(), code: code.trim().toUpperCase(), description: desc.trim() });
+    const r = await addDepartment({ name: name.trim(), code: code.trim().toUpperCase(), description: desc.trim() });
     if (!r.ok) { toast(r.error ?? 'Unable to create department.', 'error'); return; }
     toast('Department created');
     setAddOpen(false); setName(''); setCode(''); setDesc('');
