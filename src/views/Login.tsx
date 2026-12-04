@@ -436,7 +436,7 @@ function Verify({ email, onChangeEmail, onDone }: { email: string; onChangeEmail
 
 /* ── post-verification setup wizard (also used for incomplete orgs) ──── */
 export function SetupWizard() {
-  const { me, org, completeSetup, departments } = useStore();
+  const { me, org, completeSetup, departments, sector } = useStore();
   const [step, setStep] = useState(0);
   const [busy, setBusy] = useState(false);
   const [address, setAddress] = useState(org?.address ?? '');
@@ -444,12 +444,16 @@ export function SetupWizard() {
   const [initials, setInitials] = useState(org?.logoInitials ?? (org?.name.slice(0, 2) ?? 'OR').toUpperCase());
   const [prefix, setPrefix] = useState(org?.refPrefix ?? (org?.name.slice(0, 3) ?? 'ORG').toUpperCase());
   const [deps, setDeps] = useState<{ name: string; code: string }[]>(
-    departments.length ? departments.map((dp) => ({ name: dp.name, code: dp.code })) : [
-      { name: 'Administration', code: 'ADM' },
-      { name: 'Programmes', code: 'PRG' },
-      { name: 'Finance', code: 'FIN' },
-    ],
+    departments.length ? departments.map((dp) => ({ name: dp.name, code: dp.code }))
+      : sector?.departments?.some((x) => x.recommended) ? sector.departments.filter((x) => x.recommended).map((x) => ({ name: x.name, code: x.code }))
+      : [
+        { name: 'Administration', code: 'ADM' },
+        { name: 'Programmes', code: 'PRG' },
+        { name: 'Finance', code: 'FIN' },
+      ],
   );
+  // Departments the sector commonly has, offered but not forced: not every institution uses all of them.
+  const suggestions = (sector?.departments ?? []).filter((x) => !deps.some((d) => d.code === x.code || d.name === x.name));
   const [invites, setInvites] = useState<string[]>(['']);
   const [err, setErr] = useState('');
   const country = COUNTRIES.find((c) => c.iso2 === (org?.country ?? me?.country));
@@ -536,7 +540,7 @@ export function SetupWizard() {
               <div className="space-y-3 anim-fade">
                 <div>
                   <h3 className="font-display font-bold text-[18px] text-ink">Departments</h3>
-                  <p className="text-[12.5px] text-ink-soft mt-1">Each department gets a short code used in reference numbers and reporting.</p>
+                  <p className="text-[12.5px] text-ink-soft mt-1">{sector ? `Starting point for ${sector.name.toLowerCase()}. ` : ''}Each department gets a short code used in reference numbers and reporting. Rename, remove or add as your organisation needs.</p>
                 </div>
                 {deps.map((dp, i) => (
                   <div key={i} className="flex gap-2 items-center">
@@ -549,6 +553,17 @@ export function SetupWizard() {
                   </div>
                 ))}
                 <button type="button" className="btn-ghost btn-sm" onClick={() => setDeps((d) => [...d, { name: '', code: '' }])}><IcPlus size={12} /> Add department</button>
+                {suggestions.length > 0 && (
+                  <div className="pt-2">
+                    <p className="text-[11.5px] font-semibold text-ink-soft mb-1.5">Also common in {sector?.name?.toLowerCase()}</p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {suggestions.map((x) => (
+                        <button key={x.key} type="button" className="chip bg-line-soft text-ink-soft hover:bg-pine-50 hover:text-pine-700 cursor-pointer"
+                          onClick={() => setDeps((d) => [...d, { name: x.name, code: x.code }])}><IcPlus size={10} /> {x.name}</button>
+                      ))}
+                    </div>
+                  </div>
+                )}
               </div>
             )}
 

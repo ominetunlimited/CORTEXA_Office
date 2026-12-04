@@ -1,0 +1,402 @@
+{
+ "correspondence_categories": [
+  "Client correspondence",
+  "Supplier correspondence",
+  "Regulator correspondence",
+  "Internal memorandum",
+  "Partner correspondence"
+ ],
+ "dashboard": [
+  {
+   "key": "executive_priorities",
+   "title": "Executive priorities"
+  },
+  {
+   "key": "pending_approvals",
+   "title": "Pending approvals"
+  },
+  {
+   "key": "active_projects",
+   "title": "Active projects"
+  },
+  {
+   "key": "departmental_tasks",
+   "title": "Departmental tasks"
+  },
+  {
+   "key": "meetings",
+   "title": "Meetings"
+  },
+  {
+   "key": "incoming_correspondence",
+   "title": "Incoming correspondence"
+  },
+  {
+   "key": "financial_approvals",
+   "title": "Financial approvals"
+  },
+  {
+   "key": "procurement_requests",
+   "title": "Procurement requests"
+  },
+  {
+   "key": "outstanding_deadlines",
+   "title": "Outstanding deadlines"
+  },
+  {
+   "key": "performance_reports",
+   "title": "Performance reports"
+  },
+  {
+   "key": "team_activity",
+   "title": "Team activity"
+  },
+  {
+   "key": "announcements",
+   "title": "Announcements"
+  }
+ ],
+ "departments": [
+  {
+   "key": "executive_management",
+   "name": "Executive Management",
+   "code": "EXM",
+   "recommended": true
+  },
+  {
+   "key": "administration",
+   "name": "Administration",
+   "code": "ADM",
+   "recommended": true
+  },
+  {
+   "key": "human_resources",
+   "name": "Human Resources",
+   "code": "HRM",
+   "recommended": true
+  },
+  {
+   "key": "finance_and_accounts",
+   "name": "Finance and Accounts",
+   "code": "FIN",
+   "recommended": true
+  },
+  {
+   "key": "operations",
+   "name": "Operations",
+   "code": "OPR",
+   "recommended": true
+  },
+  {
+   "key": "sales_and_marketing",
+   "name": "Sales and Marketing",
+   "code": "SAM",
+   "recommended": false
+  },
+  {
+   "key": "procurement",
+   "name": "Procurement",
+   "code": "PRC",
+   "recommended": true
+  },
+  {
+   "key": "legal_and_compliance",
+   "name": "Legal and Compliance",
+   "code": "LEG",
+   "recommended": false
+  },
+  {
+   "key": "customer_relations",
+   "name": "Customer Relations",
+   "code": "CUS",
+   "recommended": false
+  },
+  {
+   "key": "ict",
+   "name": "ICT",
+   "code": "ICT",
+   "recommended": false
+  },
+  {
+   "key": "project_management",
+   "name": "Project Management",
+   "code": "PMO",
+   "recommended": false
+  },
+  {
+   "key": "research_and_development",
+   "name": "Research and Development",
+   "code": "RND",
+   "recommended": false
+  },
+  {
+   "key": "logistics",
+   "name": "Logistics",
+   "code": "LOG",
+   "recommended": false
+  },
+  {
+   "key": "facilities",
+   "name": "Facilities",
+   "code": "FAC",
+   "recommended": false
+  },
+  {
+   "key": "internal_audit",
+   "name": "Internal Audit",
+   "code": "AUD",
+   "recommended": false
+  }
+ ],
+ "description": "SMEs, medium and large companies, headquarters, multinationals, professional firms and commercial organisations.",
+ "document_categories": [
+  "Contract",
+  "Invoice",
+  "Purchase order",
+  "Policy",
+  "Board paper",
+  "Minutes",
+  "Project report",
+  "HR document",
+  "Financial statement",
+  "Legal document"
+ ],
+ "metadata": {
+  "fields": [
+   "business_unit",
+   "division",
+   "cost_centre"
+  ]
+ },
+ "modules": {
+  "recommended": [
+   "secretary",
+   "executive",
+   "meetings",
+   "reports",
+   "archive",
+   "deadlines",
+   "finance",
+   "assets",
+   "matters",
+   "procurement",
+   "contracts",
+   "hr_admin",
+   "projects"
+  ],
+  "optional": [
+   "integrations",
+   "external_collaboration"
+  ]
+ },
+ "name": "Corporate and business",
+ "notifications": {
+  "defaults": [
+   "approval_requested",
+   "document_routed",
+   "minute_received",
+   "task_assigned",
+   "deadline_approaching",
+   "announcement_posted",
+   "invoice_awaiting_approval"
+  ]
+ },
+ "onboarding": [
+  {
+   "key": "profile",
+   "title": "Confirm organisation profile"
+  },
+  {
+   "key": "departments",
+   "title": "Review recommended departments"
+  },
+  {
+   "key": "structure",
+   "title": "Set business units, divisions and reporting lines"
+  },
+  {
+   "key": "approvals",
+   "title": "Set approval limits for procurement and finance"
+  },
+  {
+   "key": "invite",
+   "title": "Invite your first staff"
+  },
+  {
+   "key": "reference",
+   "title": "Set the reference format"
+  }
+ ],
+ "privacy": {
+  "note": "Specialist accounting, HR, CRM and ERP products are integrated, not recreated."
+ },
+ "reports": [
+  {
+   "key": "departmental_task_completion",
+   "title": "Departmental task completion"
+  },
+  {
+   "key": "approval_turnaround",
+   "title": "Approval turnaround"
+  },
+  {
+   "key": "procurement_requests",
+   "title": "Procurement requests"
+  },
+  {
+   "key": "project_status",
+   "title": "Project status"
+  }
+ ],
+ "roles": {
+  "owner": "Founder or Owner",
+  "executive": "Chief Executive",
+  "secretary": "Executive Assistant",
+  "registry": "Administrative Officer",
+  "finance": "Finance Officer",
+  "hr": "HR Officer",
+  "programme": "Project Manager",
+  "auditor": "Internal Auditor"
+ },
+ "sector_key": "corporate",
+ "structure": {
+  "levels": [
+   "Organisation",
+   "Business Unit",
+   "Division",
+   "Department",
+   "Team"
+  ],
+  "alternate": [
+   "Company",
+   "Department",
+   "Team"
+  ]
+ },
+ "subsectors": [
+  "Small or medium enterprise",
+  "Medium or large company",
+  "Corporate headquarters",
+  "Multinational",
+  "Professional services firm",
+  "Financial services",
+  "Manufacturing",
+  "Construction and engineering",
+  "Energy and utilities",
+  "Logistics and transport",
+  "Technology",
+  "Retail and commerce"
+ ],
+ "term_options": {
+  "head_of_organisation": [
+   "Chief Executive Officer",
+   "Managing Director",
+   "Executive Director"
+  ],
+  "chief_administrator": [
+   "Company Secretary",
+   "Chief Operating Officer",
+   "Head of Administration"
+  ]
+ },
+ "terminology": {
+  "head_of_organisation": "Chief Executive Officer",
+  "chief_administrator": "Company Secretary",
+  "governing_body": "Board of Directors",
+  "registry": "Corporate Correspondence",
+  "staff": "Employees",
+  "unit": "Department"
+ },
+ "version": 1,
+ "workflows": [
+  {
+   "key": "purchase_requisition",
+   "name": "Purchase requisition",
+   "stages": [
+    "Employee",
+    "Department Head",
+    "Procurement",
+    "Finance",
+    "Management Approval",
+    "Order"
+   ]
+  },
+  {
+   "key": "contract_review",
+   "name": "Contract review",
+   "stages": [
+    "Requester",
+    "Department Head",
+    "Legal",
+    "Finance where required",
+    "Management",
+    "Signature",
+    "Contract Register"
+   ]
+  },
+  {
+   "key": "employee_administrative_request",
+   "name": "Employee administrative request",
+   "stages": [
+    "Employee",
+    "Department Head",
+    "HR",
+    "Decision",
+    "Notification"
+   ]
+  },
+  {
+   "key": "executive_approval",
+   "name": "Executive approval",
+   "stages": [
+    "Prepared",
+    "Department Head",
+    "Finance or Legal where required",
+    "Executive Decision",
+    "Notification"
+   ]
+  },
+  {
+   "key": "project_reporting",
+   "name": "Project reporting",
+   "stages": [
+    "Project Team",
+    "Project Manager",
+    "Department Head",
+    "Management Review",
+    "Archive"
+   ]
+  },
+  {
+   "key": "invoice_approval",
+   "name": "Invoice approval",
+   "stages": [
+    "Received",
+    "Department Verification",
+    "Finance Verification",
+    "Authorised Approval",
+    "Payment Request"
+   ]
+  },
+  {
+   "key": "departmental_budget_request",
+   "name": "Departmental budget request",
+   "stages": [
+    "Department",
+    "Finance Review",
+    "Management Approval",
+    "Budget Update"
+   ]
+  },
+  {
+   "key": "internal_memorandum",
+   "name": "Internal memorandum",
+   "stages": [
+    "Drafted",
+    "Department Head",
+    "Issued",
+    "Acknowledged"
+   ]
+  }
+ ]
+}

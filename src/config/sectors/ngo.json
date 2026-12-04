@@ -1,0 +1,413 @@
+{
+ "correspondence_categories": [
+  "Donor correspondence",
+  "Partner correspondence",
+  "Programme correspondence",
+  "Government or regulator correspondence",
+  "Community correspondence"
+ ],
+ "dashboard": [
+  {
+   "key": "active_programmes",
+   "title": "Active programmes"
+  },
+  {
+   "key": "active_projects",
+   "title": "Active projects"
+  },
+  {
+   "key": "donor_correspondence",
+   "title": "Donor correspondence"
+  },
+  {
+   "key": "grant_reporting_deadlines",
+   "title": "Grant reporting deadlines"
+  },
+  {
+   "key": "programme_submissions",
+   "title": "Programme submissions"
+  },
+  {
+   "key": "financial_approvals",
+   "title": "Financial approvals"
+  },
+  {
+   "key": "procurement_requests",
+   "title": "Procurement requests"
+  },
+  {
+   "key": "monitoring_and_evaluation_activities",
+   "title": "Monitoring and evaluation activities"
+  },
+  {
+   "key": "partner_submissions",
+   "title": "Partner submissions"
+  },
+  {
+   "key": "outstanding_donor_observations",
+   "title": "Outstanding donor observations"
+  },
+  {
+   "key": "project_deliverables",
+   "title": "Project deliverables"
+  },
+  {
+   "key": "field_office_updates",
+   "title": "Field office updates"
+  },
+  {
+   "key": "upcoming_meetings",
+   "title": "Upcoming meetings"
+  },
+  {
+   "key": "management_decisions",
+   "title": "Management decisions"
+  }
+ ],
+ "departments": [
+  {
+   "key": "executive_management",
+   "name": "Executive Management",
+   "code": "EXM",
+   "recommended": true
+  },
+  {
+   "key": "programmes",
+   "name": "Programmes",
+   "code": "PRG",
+   "recommended": true
+  },
+  {
+   "key": "projects",
+   "name": "Projects",
+   "code": "PRJ",
+   "recommended": true
+  },
+  {
+   "key": "finance",
+   "name": "Finance",
+   "code": "FIN",
+   "recommended": true
+  },
+  {
+   "key": "grants_management",
+   "name": "Grants Management",
+   "code": "GRM",
+   "recommended": true
+  },
+  {
+   "key": "monitoring_evaluation_accountability_and_learning",
+   "name": "Monitoring, Evaluation, Accountability and Learning",
+   "code": "MEL",
+   "recommended": true
+  },
+  {
+   "key": "human_resources",
+   "name": "Human Resources",
+   "code": "HRM",
+   "recommended": false
+  },
+  {
+   "key": "procurement",
+   "name": "Procurement",
+   "code": "PRC",
+   "recommended": false
+  },
+  {
+   "key": "administration",
+   "name": "Administration",
+   "code": "ADM",
+   "recommended": true
+  },
+  {
+   "key": "communications",
+   "name": "Communications",
+   "code": "COM",
+   "recommended": false
+  },
+  {
+   "key": "advocacy",
+   "name": "Advocacy",
+   "code": "ADV",
+   "recommended": false
+  },
+  {
+   "key": "research",
+   "name": "Research",
+   "code": "RES",
+   "recommended": false
+  },
+  {
+   "key": "partnerships",
+   "name": "Partnerships",
+   "code": "PAR",
+   "recommended": false
+  },
+  {
+   "key": "field_operations",
+   "name": "Field Operations",
+   "code": "FLD",
+   "recommended": false
+  },
+  {
+   "key": "compliance",
+   "name": "Compliance",
+   "code": "CMP",
+   "recommended": false
+  },
+  {
+   "key": "safeguarding",
+   "name": "Safeguarding",
+   "code": "SAF",
+   "recommended": false
+  },
+  {
+   "key": "ict",
+   "name": "ICT",
+   "code": "ICT",
+   "recommended": false
+  }
+ ],
+ "description": "NGOs, civil society and community organisations, international NGOs, foundations, charities, advocacy, research and policy bodies, and implementing partners.",
+ "document_categories": [
+  "Grant agreement",
+  "Donor report",
+  "Concept note",
+  "Proposal",
+  "Budget",
+  "Programme document",
+  "Procurement document",
+  "Minutes",
+  "Policy",
+  "Monitoring and evaluation report"
+ ],
+ "metadata": {
+  "fields": [
+   "programme",
+   "project",
+   "grant",
+   "donor",
+   "location",
+   "reporting_period"
+  ],
+  "entities": [
+   "programmes",
+   "projects",
+   "grants",
+   "donor_relationships",
+   "implementing_partners",
+   "locations",
+   "reporting_periods",
+   "deliverables",
+   "budgets",
+   "milestones",
+   "indicators",
+   "activity_plans"
+  ]
+ },
+ "modules": {
+  "recommended": [
+   "secretary",
+   "executive",
+   "meetings",
+   "reports",
+   "archive",
+   "deadlines",
+   "finance",
+   "assets",
+   "programmes",
+   "projects",
+   "grants",
+   "meal",
+   "partners",
+   "procurement",
+   "external_collaboration"
+  ],
+  "optional": [
+   "matters",
+   "field_ops",
+   "integrations"
+  ]
+ },
+ "name": "NGO, CSO and development organisations",
+ "notifications": {
+  "defaults": [
+   "approval_requested",
+   "document_routed",
+   "minute_received",
+   "task_assigned",
+   "deadline_approaching",
+   "announcement_posted",
+   "donor_observation_received",
+   "reporting_deadline"
+  ]
+ },
+ "onboarding": [
+  {
+   "key": "profile",
+   "title": "Confirm organisation profile"
+  },
+  {
+   "key": "departments",
+   "title": "Review recommended departments"
+  },
+  {
+   "key": "structure",
+   "title": "Set up programmes and projects"
+  },
+  {
+   "key": "donors",
+   "title": "Record donors and implementing partners"
+  },
+  {
+   "key": "invite",
+   "title": "Invite your first staff"
+  },
+  {
+   "key": "reference",
+   "title": "Set the reference format"
+  }
+ ],
+ "privacy": {
+  "external_visibility_default": "none",
+  "note": "Financial and donor information is not externally visible by default. Access is configured per collaboration and per role."
+ },
+ "reports": [
+  {
+   "key": "grant_reporting_deadlines",
+   "title": "Grant reporting deadlines"
+  },
+  {
+   "key": "donor_observations_status",
+   "title": "Donor observations status"
+  },
+  {
+   "key": "project_deliverables",
+   "title": "Project deliverables"
+  },
+  {
+   "key": "partner_submissions",
+   "title": "Partner submissions"
+  }
+ ],
+ "roles": {
+  "owner": "Founder or Executive Director",
+  "executive": "Executive Director",
+  "secretary": "Executive Assistant",
+  "registry": "Administrative Officer",
+  "finance": "Finance Officer",
+  "hr": "HR Officer",
+  "programme": "Programme Officer",
+  "auditor": "Internal Auditor"
+ },
+ "sector_key": "ngo",
+ "structure": {
+  "levels": [
+   "Organisation",
+   "Programme",
+   "Project",
+   "Location",
+   "Department",
+   "Team"
+  ],
+  "alternate": [
+   "Organisation",
+   "Department",
+   "Team"
+  ]
+ },
+ "subsectors": [
+  "Local NGO",
+  "Community-based organisation",
+  "International NGO",
+  "Foundation",
+  "Charity",
+  "Advocacy organisation",
+  "Research and policy organisation",
+  "Implementing partner",
+  "Development partner"
+ ],
+ "term_options": {
+  "head_of_organisation": [
+   "Executive Director",
+   "Country Director",
+   "Chief Executive",
+   "President"
+  ],
+  "governing_body": [
+   "Board of Trustees",
+   "Board of Directors",
+   "Governing Council"
+  ],
+  "funder": [
+   "Donor",
+   "Funder",
+   "Grantor"
+  ]
+ },
+ "terminology": {
+  "head_of_organisation": "Executive Director",
+  "chief_administrator": "Operations Manager",
+  "governing_body": "Board of Trustees",
+  "registry": "Donor and Partner Correspondence",
+  "staff": "Staff",
+  "unit": "Department",
+  "funder": "Donor"
+ },
+ "version": 1,
+ "workflows": [
+  {
+   "key": "donor_report_submission",
+   "name": "Donor report submission",
+   "stages": [
+    "Programme Officer",
+    "Programme Manager",
+    "MEAL Review",
+    "Finance Verification",
+    "Executive Approval",
+    "Formal Submission",
+    "Donor Review"
+   ]
+  },
+  {
+   "key": "project_procurement",
+   "name": "Project procurement",
+   "stages": [
+    "Request",
+    "Programme Approval",
+    "Procurement Review",
+    "Finance Verification",
+    "Authorised Approval",
+    "Procurement",
+    "Delivery",
+    "Verification"
+   ]
+  },
+  {
+   "key": "partner_reporting",
+   "name": "Partner reporting",
+   "stages": [
+    "Partner Preparation",
+    "Internal Approval",
+    "Formal Submission",
+    "Receiving Organisation Review",
+    "Observations",
+    "Revision",
+    "Acceptance"
+   ]
+  },
+  {
+   "key": "grant_administration",
+   "name": "Grant administration",
+   "stages": [
+    "Grant Creation",
+    "Budget Setup",
+    "Programme Assignment",
+    "Implementation",
+    "Reporting",
+    "Verification",
+    "Closeout"
+   ]
+  }
+ ]
+}

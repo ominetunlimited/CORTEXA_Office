@@ -1,0 +1,379 @@
+{
+ "correspondence_categories": [
+  "Faculty correspondence",
+  "Registrar correspondence",
+  "Committee correspondence",
+  "Regulatory body correspondence",
+  "Student petition",
+  "External partner correspondence"
+ ],
+ "dashboard": [
+  {
+   "key": "incoming_institutional_correspondence",
+   "title": "Incoming institutional correspondence"
+  },
+  {
+   "key": "documents_awaiting_review",
+   "title": "Documents awaiting review"
+  },
+  {
+   "key": "senate_and_board_matters",
+   "title": "Senate and board matters"
+  },
+  {
+   "key": "departmental_submissions",
+   "title": "Departmental submissions"
+  },
+  {
+   "key": "approval_requests",
+   "title": "Approval requests"
+  },
+  {
+   "key": "examination_administrative_deadlines",
+   "title": "Examination administrative deadlines"
+  },
+  {
+   "key": "academic_committee_meetings",
+   "title": "Academic committee meetings"
+  },
+  {
+   "key": "pending_administrative_actions",
+   "title": "Pending administrative actions"
+  },
+  {
+   "key": "institutional_announcements",
+   "title": "Institutional announcements"
+  },
+  {
+   "key": "important_reports",
+   "title": "Important reports"
+  },
+  {
+   "key": "upcoming_events",
+   "title": "Upcoming events"
+  },
+  {
+   "key": "executive_instructions",
+   "title": "Executive instructions"
+  }
+ ],
+ "departments": [
+  {
+   "key": "office_of_the_vice_chancellor_president_or_principal",
+   "name": "Office of the Vice-Chancellor, President or Principal",
+   "code": "OVC",
+   "recommended": true
+  },
+  {
+   "key": "registrar_s_office",
+   "name": "Registrar's Office",
+   "code": "REG",
+   "recommended": true
+  },
+  {
+   "key": "academic_affairs",
+   "name": "Academic Affairs",
+   "code": "ACA",
+   "recommended": true
+  },
+  {
+   "key": "student_affairs",
+   "name": "Student Affairs",
+   "code": "STU",
+   "recommended": true
+  },
+  {
+   "key": "finance_and_accounts",
+   "name": "Finance and Accounts",
+   "code": "FIN",
+   "recommended": true
+  },
+  {
+   "key": "human_resources",
+   "name": "Human Resources",
+   "code": "HRM",
+   "recommended": true
+  },
+  {
+   "key": "registry",
+   "name": "Registry",
+   "code": "RGY",
+   "recommended": true
+  },
+  {
+   "key": "examinations_and_records",
+   "name": "Examinations and Records",
+   "code": "EXR",
+   "recommended": true
+  },
+  {
+   "key": "procurement",
+   "name": "Procurement",
+   "code": "PRC",
+   "recommended": false
+  },
+  {
+   "key": "ict",
+   "name": "ICT",
+   "code": "ICT",
+   "recommended": true
+  },
+  {
+   "key": "legal_services",
+   "name": "Legal Services",
+   "code": "LEG",
+   "recommended": false
+  },
+  {
+   "key": "quality_assurance",
+   "name": "Quality Assurance",
+   "code": "QAS",
+   "recommended": false
+  },
+  {
+   "key": "research_and_development",
+   "name": "Research and Development",
+   "code": "RND",
+   "recommended": false
+  },
+  {
+   "key": "works_and_facilities",
+   "name": "Works and Facilities",
+   "code": "WKS",
+   "recommended": false
+  },
+  {
+   "key": "library_administration",
+   "name": "Library Administration",
+   "code": "LIB",
+   "recommended": false
+  },
+  {
+   "key": "public_relations",
+   "name": "Public Relations",
+   "code": "PUB",
+   "recommended": false
+  }
+ ],
+ "description": "Universities, polytechnics, colleges, schools, technical institutions, research institutions and education boards.",
+ "document_categories": [
+  "Academic regulation",
+  "Senate paper",
+  "Committee minutes",
+  "Examination record",
+  "Staff matter",
+  "Student matter",
+  "Policy",
+  "Circular",
+  "Financial document",
+  "Research document"
+ ],
+ "metadata": {
+  "fields": [
+   "campus",
+   "faculty",
+   "school",
+   "academic_session"
+  ]
+ },
+ "modules": {
+  "recommended": [
+   "secretary",
+   "executive",
+   "meetings",
+   "reports",
+   "archive",
+   "deadlines",
+   "finance",
+   "assets",
+   "registry",
+   "academic_admin",
+   "senate_committee",
+   "student_affairs",
+   "exam_admin",
+   "staff_admin"
+  ],
+  "optional": [
+   "matters",
+   "procurement",
+   "integrations",
+   "external_collaboration"
+  ]
+ },
+ "name": "Education",
+ "notifications": {
+  "defaults": [
+   "approval_requested",
+   "document_routed",
+   "minute_received",
+   "task_assigned",
+   "deadline_approaching",
+   "announcement_posted",
+   "committee_meeting_scheduled"
+  ]
+ },
+ "onboarding": [
+  {
+   "key": "profile",
+   "title": "Confirm organisation profile"
+  },
+  {
+   "key": "departments",
+   "title": "Review recommended departments"
+  },
+  {
+   "key": "structure",
+   "title": "Choose how your institution is organised (campuses, faculties, schools)"
+  },
+  {
+   "key": "terms",
+   "title": "Set your institution's titles (Vice-Chancellor, Rector or Principal; Senate or Academic Board)"
+  },
+  {
+   "key": "invite",
+   "title": "Invite your first staff"
+  },
+  {
+   "key": "reference",
+   "title": "Set the reference format"
+  }
+ ],
+ "privacy": {
+  "sensitive_record_classes": [
+   "student_records",
+   "examination_records"
+  ],
+  "note": "Student and examination records need additional permissions and are never shown in generic widgets. CORTEXA does not replace a Student Information System or LMS; connect them through integrations."
+ },
+ "reports": [
+  {
+   "key": "departmental_submissions_summary",
+   "title": "Departmental submissions summary"
+  },
+  {
+   "key": "approval_turnaround",
+   "title": "Approval turnaround"
+  },
+  {
+   "key": "overdue_administrative_actions",
+   "title": "Overdue administrative actions"
+  },
+  {
+   "key": "committee_decisions_register",
+   "title": "Committee decisions register"
+  }
+ ],
+ "roles": {
+  "owner": "Head of Institution",
+  "executive": "Vice-Chancellor or Principal",
+  "secretary": "Executive Secretary",
+  "registry": "Registry Officer",
+  "finance": "Bursary Officer",
+  "hr": "Staff Administration Officer",
+  "programme": "Academic Administration Officer",
+  "auditor": "Internal Auditor"
+ },
+ "sector_key": "education",
+ "structure": {
+  "levels": [
+   "Institution",
+   "Campus",
+   "Faculty",
+   "School",
+   "Department",
+   "Unit"
+  ],
+  "alternate": [
+   "Institution",
+   "Branch",
+   "School",
+   "Department",
+   "Administrative Unit"
+  ]
+ },
+ "subsectors": [
+  "University",
+  "Polytechnic",
+  "College of education",
+  "Secondary school",
+  "Primary school",
+  "Technical institution",
+  "Research institution",
+  "Education board or regulator"
+ ],
+ "term_options": {
+  "head_of_organisation": [
+   "Vice-Chancellor",
+   "Rector",
+   "Principal",
+   "President"
+  ],
+  "governing_body": [
+   "Council",
+   "Board of Governors"
+  ],
+  "academic_body": [
+   "Senate",
+   "Academic Board"
+  ],
+  "faculty_head": [
+   "Dean",
+   "Director of School"
+  ]
+ },
+ "terminology": {
+  "head_of_organisation": "Vice-Chancellor",
+  "chief_administrator": "Registrar",
+  "governing_body": "Council",
+  "academic_body": "Senate",
+  "faculty_head": "Dean",
+  "department_head": "Head of Department",
+  "registry": "Institutional Correspondence Registry",
+  "committee": "Academic Committee",
+  "staff": "Staff",
+  "unit": "Department"
+ },
+ "version": 1,
+ "workflows": [
+  {
+   "key": "senate_submission",
+   "name": "Senate submission",
+   "stages": [
+    "Department",
+    "Faculty",
+    "Academic Committee",
+    "Senate Secretariat",
+    "Senate Review",
+    "Decision",
+    "Communication",
+    "Archive"
+   ]
+  },
+  {
+   "key": "administrative_correspondence",
+   "name": "Administrative correspondence",
+   "stages": [
+    "Incoming Letter",
+    "Registry",
+    "Registrar's Office",
+    "Assigned Department",
+    "Review",
+    "Executive Decision",
+    "Response",
+    "Archive"
+   ]
+  },
+  {
+   "key": "departmental_approval",
+   "name": "Departmental approval",
+   "stages": [
+    "Request",
+    "Head of Department",
+    "Faculty or Director",
+    "Authorised Management",
+    "Decision",
+    "Notification"
+   ]
+  }
+ ]
+}

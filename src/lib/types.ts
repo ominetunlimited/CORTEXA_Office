@@ -142,6 +142,9 @@ export interface Organisation {
   currency: { code: string; symbol: string };
   brand: OrgBrand;
   flags: FeatureFlags;
+  sector?: string;            // sector key (education, government, healthcare, corporate, ngo)
+  sectorConfig?: import('./sectors').SectorConfig;   // the organisation's own copy of its sector configuration
+  modules?: Record<string, import('./sectors').ModuleState>;   // server-reported module states (backend mode)
   aiSeats: number;            // subscription-configurable AI capacity
   pettyCashOpening: number;
   budgetAlertPct: number[];   // e.g. [70,80,90,100]
@@ -381,6 +384,7 @@ export interface PendingSignup {
   lastName: string;
   orgName: string;
   orgType: OrgType;
+  sector?: string;
   country: string;            // ISO2
   email: string;              // normalised
   pwdHash: string;

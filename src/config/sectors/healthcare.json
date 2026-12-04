@@ -1,0 +1,368 @@
+{
+ "correspondence_categories": [
+  "Hospital administration",
+  "Regulator correspondence",
+  "Department correspondence",
+  "Supplier correspondence",
+  "Committee correspondence"
+ ],
+ "dashboard": [
+  {
+   "key": "incoming_administrative_correspondence",
+   "title": "Incoming administrative correspondence"
+  },
+  {
+   "key": "management_approvals",
+   "title": "Management approvals"
+  },
+  {
+   "key": "departmental_reports",
+   "title": "Departmental reports"
+  },
+  {
+   "key": "staff_administrative_requests",
+   "title": "Staff administrative requests"
+  },
+  {
+   "key": "equipment_and_asset_requests",
+   "title": "Equipment and asset requests"
+  },
+  {
+   "key": "procurement_approvals",
+   "title": "Procurement approvals"
+  },
+  {
+   "key": "maintenance_tasks",
+   "title": "Maintenance tasks"
+  },
+  {
+   "key": "compliance_deadlines",
+   "title": "Compliance deadlines"
+  },
+  {
+   "key": "committee_meetings",
+   "title": "Committee meetings"
+  },
+  {
+   "key": "policy_review",
+   "title": "Policy review"
+  },
+  {
+   "key": "institutional_announcements",
+   "title": "Institutional announcements"
+  },
+  {
+   "key": "outstanding_administrative_actions",
+   "title": "Outstanding administrative actions"
+  }
+ ],
+ "departments": [
+  {
+   "key": "office_of_the_chief_medical_director",
+   "name": "Office of the Chief Medical Director",
+   "code": "OCM",
+   "recommended": true
+  },
+  {
+   "key": "hospital_administration",
+   "name": "Hospital Administration",
+   "code": "ADM",
+   "recommended": true
+  },
+  {
+   "key": "medical_services",
+   "name": "Medical Services",
+   "code": "MED",
+   "recommended": true
+  },
+  {
+   "key": "nursing_administration",
+   "name": "Nursing Administration",
+   "code": "NUR",
+   "recommended": true
+  },
+  {
+   "key": "human_resources",
+   "name": "Human Resources",
+   "code": "HRM",
+   "recommended": true
+  },
+  {
+   "key": "finance",
+   "name": "Finance",
+   "code": "FIN",
+   "recommended": true
+  },
+  {
+   "key": "procurement",
+   "name": "Procurement",
+   "code": "PRC",
+   "recommended": true
+  },
+  {
+   "key": "pharmacy_administration",
+   "name": "Pharmacy Administration",
+   "code": "PHA",
+   "recommended": false
+  },
+  {
+   "key": "laboratory_administration",
+   "name": "Laboratory Administration",
+   "code": "LAB",
+   "recommended": false
+  },
+  {
+   "key": "radiology_administration",
+   "name": "Radiology Administration",
+   "code": "RAD",
+   "recommended": false
+  },
+  {
+   "key": "patient_relations",
+   "name": "Patient Relations",
+   "code": "PAT",
+   "recommended": false
+  },
+  {
+   "key": "quality_assurance",
+   "name": "Quality Assurance",
+   "code": "QAS",
+   "recommended": true
+  },
+  {
+   "key": "health_information_management",
+   "name": "Health Information Management",
+   "code": "HIM",
+   "recommended": false
+  },
+  {
+   "key": "ict",
+   "name": "ICT",
+   "code": "ICT",
+   "recommended": true
+  },
+  {
+   "key": "legal_services",
+   "name": "Legal Services",
+   "code": "LEG",
+   "recommended": false
+  },
+  {
+   "key": "facilities_and_maintenance",
+   "name": "Facilities and Maintenance",
+   "code": "FAC",
+   "recommended": true
+  },
+  {
+   "key": "research_and_development",
+   "name": "Research and Development",
+   "code": "RND",
+   "recommended": false
+  }
+ ],
+ "description": "Hospitals, clinics, diagnostic centres, medical research institutions, healthcare agencies and associations. Administration only.",
+ "document_categories": [
+  "Hospital policy",
+  "Committee minutes",
+  "Equipment document",
+  "Procurement document",
+  "Compliance document",
+  "Staff administrative matter",
+  "Financial document",
+  "Quality assurance report"
+ ],
+ "metadata": {
+  "fields": [
+   "campus",
+   "clinical_department",
+   "facility"
+  ]
+ },
+ "modules": {
+  "recommended": [
+   "secretary",
+   "executive",
+   "meetings",
+   "reports",
+   "archive",
+   "deadlines",
+   "finance",
+   "assets",
+   "registry",
+   "procurement",
+   "staff_admin",
+   "medical_committee",
+   "facilities",
+   "quality_assurance",
+   "audit_compliance"
+  ],
+  "optional": [
+   "matters",
+   "integrations",
+   "external_collaboration"
+  ]
+ },
+ "name": "Healthcare",
+ "notifications": {
+  "defaults": [
+   "approval_requested",
+   "document_routed",
+   "minute_received",
+   "task_assigned",
+   "deadline_approaching",
+   "announcement_posted",
+   "maintenance_assigned",
+   "compliance_deadline"
+  ]
+ },
+ "onboarding": [
+  {
+   "key": "profile",
+   "title": "Confirm organisation profile"
+  },
+  {
+   "key": "departments",
+   "title": "Review recommended departments"
+  },
+  {
+   "key": "structure",
+   "title": "Separate clinical and administrative departments"
+  },
+  {
+   "key": "privacy",
+   "title": "Confirm that clinical records stay in your clinical system"
+  },
+  {
+   "key": "invite",
+   "title": "Invite your first staff"
+  },
+  {
+   "key": "reference",
+   "title": "Set the reference format"
+  }
+ ],
+ "privacy": {
+  "clinical_data": "excluded",
+  "patient_data_in_widgets": false,
+  "note": "CORTEXA Healthcare is administrative. It does not store clinical records and does not replace an Electronic Health Record or Hospital Information System. Patient information never appears in generic dashboard widgets. Any clinical integration needs its own legal review and access controls."
+ },
+ "reports": [
+  {
+   "key": "equipment_requests_status",
+   "title": "Equipment requests status"
+  },
+  {
+   "key": "maintenance_turnaround",
+   "title": "Maintenance turnaround"
+  },
+  {
+   "key": "compliance_deadlines",
+   "title": "Compliance deadlines"
+  },
+  {
+   "key": "procurement_approvals",
+   "title": "Procurement approvals"
+  }
+ ],
+ "roles": {
+  "owner": "Head of Institution",
+  "executive": "Chief Medical Director",
+  "secretary": "Executive Secretary",
+  "registry": "Registry Officer",
+  "finance": "Finance Officer",
+  "hr": "Staff Administration Officer",
+  "programme": "Quality and Programme Officer",
+  "auditor": "Internal Auditor"
+ },
+ "sector_key": "healthcare",
+ "structure": {
+  "levels": [
+   "Hospital",
+   "Campus",
+   "Clinical Department",
+   "Administrative Department",
+   "Unit"
+  ],
+  "alternate": [
+   "Organisation",
+   "Facility",
+   "Department",
+   "Unit"
+  ]
+ },
+ "subsectors": [
+  "Teaching or specialist hospital",
+  "General hospital",
+  "Clinic",
+  "Diagnostic centre",
+  "Medical research institution",
+  "Healthcare agency",
+  "Health management organisation",
+  "Medical association"
+ ],
+ "term_options": {
+  "head_of_organisation": [
+   "Chief Medical Director",
+   "Medical Director",
+   "Chief Executive Officer",
+   "Managing Director"
+  ],
+  "chief_administrator": [
+   "Hospital Administrator",
+   "Director of Administration",
+   "Chief Operating Officer"
+  ]
+ },
+ "terminology": {
+  "head_of_organisation": "Chief Medical Director",
+  "chief_administrator": "Hospital Administrator",
+  "governing_body": "Board",
+  "committee": "Medical Committee",
+  "registry": "Hospital Correspondence Registry",
+  "staff": "Staff",
+  "unit": "Department"
+ },
+ "version": 1,
+ "workflows": [
+  {
+   "key": "medical_equipment_request",
+   "name": "Medical equipment request",
+   "stages": [
+    "Department",
+    "Equipment Request",
+    "Department Head",
+    "Procurement",
+    "Finance",
+    "Authorised Management",
+    "Approval",
+    "Fulfilment",
+    "Asset Register"
+   ]
+  },
+  {
+   "key": "policy_review",
+   "name": "Policy review",
+   "stages": [
+    "Policy Draft",
+    "Departmental Review",
+    "Medical or Administrative Committee",
+    "Management Approval",
+    "Publication",
+    "Review Date",
+    "Archive"
+   ]
+  },
+  {
+   "key": "maintenance_request",
+   "name": "Maintenance request",
+   "stages": [
+    "Request",
+    "Facilities Review",
+    "Assignment",
+    "Work Execution",
+    "Verification",
+    "Closure"
+   ]
+  }
+ ]
+}

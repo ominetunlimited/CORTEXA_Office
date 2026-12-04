@@ -260,5 +260,158 @@ await as(null);
 ok((await fails(`select public.update_billing_profile($1,'a@b.org')`, [delta])) !== null, 'anon cannot update billing profile');
 
 
+// --- Stage 1C: sector engine
+{
+  const { buildSeedSql, SEED_FILE } = await import('./gen-sector-seed.mjs');
+  ok(readFileSync(SEED_FILE, 'utf8') === buildSeedSql(), 'sector seed migration matches src/config/sectors/*.json');
+  await db.exec('reset role');
+  const tpl = await q(`select sector_key, version, status, config from public.sector_templates order by sector_key`);
+  ok(tpl.length === 5 && tpl.every((t) => t.version === 1 && t.status === 'published'), 'five foundational sectors are published at version 1');
+  const catalogue = new Set((await q(`select key from public.modules`)).map((r) => r.key));
+  const need = ['structure','terminology','departments','modules','dashboard','workflows','document_categories','correspondence_categories','reports','notifications','metadata','privacy','onboarding','roles'];
+  for (const t of tpl) {
+    ok(need.every((k) => t.config[k] !== undefined), `${t.sector_key}: defines every section the directive requires`);
+    const codes = t.config.departments.map((d) => d.code);
+    ok(new Set(codes).size === codes.length && codes.every((c) => /^[A-Z]{2,4}$/.test(c)), `${t.sector_key}: department codes are unique and valid`);
+    const mods = [...t.config.modules.recommended, ...t.config.modules.optional];
+    ok(mods.every((m) => catalogue.has(m)), `${t.sector_key}: every named module exists in the catalogue`);
+    ok(t.config.workflows.every((w) => w.stages.length >= 4), `${t.sector_key}: workflows have real stages`);
+  }
+  const hc = tpl.find((t) => t.sector_key === 'healthcare').config;
+  ok(hc.privacy.clinical_data === 'excluded' && hc.privacy.patient_data_in_widgets === false, 'healthcare is administrative only and keeps patient data out of widgets');
+  ok(new Set(tpl.map((t) => JSON.stringify(t.config.dashboard.map((d) => d.key)))).size === 5, 'the five sectors have different dashboards');
+  ok(new Set(tpl.map((t) => JSON.stringify(t.config.workflows.map((d) => d.key)))).size === 5, 'the five sectors have different workflows');
+
+  const uma = await mk('uma@uni-a.edu'), vic = await mk('vic@uni-b.edu'), gus = await mk('gus@ministry.gov'), hal = await mk('hal@hospital.org'), cor = await mk('cor@firm.com'), ned = await mk('ned@ngo.org'), nox = await mk('nox@nosector.org'), kim = await mk('kim@uni-a.edu');
+  const mkorg = async (uid, name, sector) => { await as(uid); return (await q(`select public.create_organisation($1,'x','Africa/Lagos','NG',$2) id`, [name, sector]))[0].id; };
+  const uniA = await mkorg(uma, 'University A', 'education'), uniB = await mkorg(vic, 'University B', 'education');
+  const gov = await mkorg(gus, 'Ministry of Works', 'government'), hos = await mkorg(hal, 'General Hospital', 'healthcare');
+  const corp = await mkorg(cor, 'Acme Ltd', 'corporate'), ngo = await mkorg(ned, 'Hope Foundation', 'ngo'), none = await mkorg(nox, 'Unsorted Org', null);
+
+  await as(uma);
+  const c1 = (await q(`select sector_key, template_version, config from public.org_config where org_id=$1`, [uniA]))[0];
+  ok(c1.sector_key === 'education' && c1.template_version === 1 && c1.config.terminology.academic_body === 'Senate', 'registering as Education copies the Education configuration');
+  ok((await q(`select count(*)::int n from public.org_modules where org_id=$1 and enabled`, [uniA]))[0].n >= 10, 'core and recommended modules are switched on');
+  ok((await q(`select enabled from public.org_modules where org_id=$1 and module_key='matters'`, [uniA]))[0].enabled === false, 'optional modules are present but off');
+  await as(gus);
+  ok((await q(`select config->'terminology'->>'registry' r from public.org_config where org_id=$1`, [gov]))[0].r === 'Central Registry', 'Government receives the Central Registry terminology');
+  await as(nox);
+  const nc = (await q(`select sector_key, config from public.org_config where org_id=$1`, [none]))[0];
+  ok(nc.sector_key === null && Object.keys(nc.config).length === 0, 'an organisation without a sector gets an empty configuration, not a guessed one');
+  ok((await q(`select count(*)::int n from public.my_modules($1) where state='active'`, [none]))[0].n === 10, 'it still has the ten core modules');
+
+  // read model and honesty about unbuilt modules
+  await as(uma);
+  const mods = await q(`select module_key, state from public.my_modules($1)`, [uniA]);
+  const st = Object.fromEntries(mods.map((m) => [m.module_key, m.state]));
+  ok(st.dashboard === 'active' && st.meetings === 'active' && st.matters === 'off', 'my_modules reports active and off modules');
+  ok(st.senate_committee === 'planned', 'modules that are not built are reported as planned, never active');
+  ok((await q(`select count(*)::int n from public.my_modules($1) where state='active' and module_key in (select key from public.modules where not available)`, [uniA]))[0].n === 0, 'no unbuilt module is ever active');
+
+  // customisation is per organisation
+  await q(`select public.update_org_config($1,'terminology',$2::jsonb)`, [uniA, JSON.stringify({ head_of_organisation: 'Rector', academic_body: 'Academic Board' })]);
+  ok((await q(`select config->'terminology'->>'head_of_organisation' h from public.org_config where org_id=$1`, [uniA]))[0].h === 'Rector', 'an organisation can change its own terminology');
+  await as(vic);
+  ok((await q(`select config->'terminology'->>'head_of_organisation' h from public.org_config where org_id=$1`, [uniB]))[0].h === 'Vice-Chancellor', 'another Education organisation is not affected');
+  await db.exec('reset role');
+  ok((await q(`select config->'terminology'->>'head_of_organisation' h from public.sector_templates where sector_key='education'`))[0].h === 'Vice-Chancellor', 'the template itself is not changed by a customisation');
+  await as(uma);
+  ok((await q(`select count(*)::int n from public.audit_log where org_id=$1 and action='config.updated'`, [uniA]))[0].n === 1, 'configuration changes are audited');
+  ok((await fails(`select public.update_org_config($1,'privacy','{}'::jsonb)`, [uniA])) !== null, 'privacy safeguards cannot be edited');
+  ok((await fails(`select public.update_org_config($1,'modules','{}'::jsonb)`, [uniA])) !== null, 'modules cannot be edited through configuration');
+  ok((await fails(`select public.update_org_config($1,'terminology','[1]'::jsonb)`, [uniA])) !== null, 'wrong value type rejected');
+  ok((await fails(`select public.update_org_config($1,'workflows',$2::jsonb)`, [uniA, JSON.stringify([{ name: 'no key' }])])) !== null, 'workflow without a key rejected');
+  ok((await fails(`select public.update_org_config($1,'dashboard',$2::jsonb)`, [uniA, JSON.stringify([{ key: 'x', title: 'y'.repeat(40000) }])])) !== null, 'oversize value rejected');
+  await as(vic);
+  ok((await fails(`select public.update_org_config($1,'terminology','{}'::jsonb)`, [uniA])) !== null, 'cross-tenant: cannot edit another organisation\'s configuration');
+  ok((await q(`select * from public.org_config where org_id=$1`, [uniA])).length === 0, 'cross-tenant: cannot read another organisation\'s configuration');
+  ok((await q(`select * from public.org_modules where org_id=$1`, [uniA])).length === 0, 'cross-tenant: cannot read another organisation\'s modules');
+  ok((await fails(`select * from public.my_modules($1)`, [uniA])) !== null, 'cross-tenant: cannot read another organisation\'s module states');
+  ok((await fails(`update public.org_config set config='{}'::jsonb where org_id=$1`, [uniB])) !== null || (await q(`select config from public.org_config where org_id=$1`, [uniB]))[0].config.terminology !== undefined, 'configuration is not writable directly');
+  await as(null);
+  ok((await fails(`select * from public.org_config`)) !== null, 'anon cannot read organisation configuration');
+  ok((await fails(`select public.set_org_module($1,'matters',true)`, [uniA])) !== null, 'anon cannot switch modules');
+
+  // a member without org.manage
+  await db.exec('reset role');
+  await as(uma);
+  await q(`select public.invite_staff($1,'kim@uni-a.edu','staff')`, [uniA]);
+  await as(kim); await q(`select public.accept_invitations()`);
+  ok((await fails(`select public.update_org_config($1,'terminology','{}'::jsonb)`, [uniA])) !== null, 'a staff member cannot edit configuration');
+  ok((await fails(`select public.set_org_module($1,'matters',true)`, [uniA])) !== null, 'a staff member cannot switch modules');
+  ok((await q(`select count(*)::int n from public.org_config where org_id=$1`, [uniA]))[0].n === 1, 'but staff can read their organisation\'s configuration');
+
+  // module activation
+  await as(uma);
+  await q(`select public.set_org_module($1,'matters',true)`, [uniA]);
+  ok((await q(`select state from public.my_modules($1) where module_key='matters'`, [uniA]))[0].state === 'active', 'a manager can switch an optional module on');
+  await q(`select public.set_org_module($1,'matters',false)`, [uniA]);
+  ok((await q(`select state from public.my_modules($1) where module_key='matters'`, [uniA]))[0].state === 'off', 'and off again');
+  ok((await fails(`select public.set_org_module($1,'documents',false)`, [uniA])) !== null, 'core modules cannot be switched off');
+  ok((await fails(`select public.set_org_module($1,'senate_committee',true)`, [uniA])) !== null, 'a module that is not built cannot be switched on');
+  ok((await fails(`select public.set_org_module($1,'nonexistent',true)`, [uniA])) !== null, 'unknown module rejected');
+  ok((await q(`select count(*)::int n from public.audit_log where org_id=$1 and action in ('config.module_enabled','config.module_disabled')`, [uniA]))[0].n === 2, 'module changes are audited');
+  // entitlement-gated module: make one built so the plan check is exercised
+  await db.exec('reset role');
+  await db.exec(`update public.modules set available = true where key = 'external_collaboration'`);
+  await as(uma);
+  const gated = await fails(`select public.set_org_module($1,'external_collaboration',true)`, [uniA]);
+  ok(gated !== null && /plan/.test(gated), 'a module outside the plan cannot be switched on (Free)');
+  await q(`select public.start_trial($1,'professional')`, [uniA]);
+  ok((await fails(`select public.set_org_module($1,'external_collaboration',true)`, [uniA])) === null, 'the same module can be switched on once the plan includes it');
+  ok((await q(`select state from public.my_modules($1) where module_key='external_collaboration'`, [uniA]))[0].state === 'active', 'and is then active');
+  await db.exec('reset role');
+  await db.exec(`update public.subscriptions set trial_ends_at = now() - interval '1 day' where org_id='${uniA}'`);
+  await as(uma);
+  ok((await q(`select state from public.my_modules($1) where module_key='external_collaboration'`, [uniA]))[0].state === 'locked', 'when the trial ends it shows as locked with an upgrade path, not deleted');
+  await db.exec('reset role');
+  await db.exec(`update public.modules set available = false where key = 'external_collaboration'`);
+
+  // choosing a sector later
+  await as(nox);
+  await q(`select public.choose_sector($1,'ngo')`, [none]);
+  ok((await q(`select sector_key from public.org_config where org_id=$1`, [none]))[0].sector_key === 'ngo', 'an organisation without a sector can choose one');
+  ok((await q(`select count(*)::int n from public.org_modules where org_id=$1 and enabled`, [none]))[0].n > 10, 'choosing a sector switches on its recommended modules');
+  ok((await fails(`select public.choose_sector($1,'education')`, [none])) !== null, 'the sector cannot be changed afterwards');
+  await as(vic);
+  ok((await fails(`select public.choose_sector($1,'education')`, [none])) !== null, 'cross-tenant: cannot choose a sector for another organisation');
+
+  // controlled template upgrade
+  await as(uma);
+  // University A removes a workflow and keeps a customised term
+  await q(`select public.update_org_config($1,'workflows',(select jsonb_agg(w) from jsonb_array_elements((select config->'workflows' from public.org_config where org_id=$1)) w where w->>'key' <> 'departmental_approval'))`, [uniA]);
+  await db.exec('reset role');
+  await db.exec(`insert into public.sector_templates (sector_key, version, name, status, config, published_at)
+    select sector_key, 2, name, 'published',
+      jsonb_set(jsonb_set(jsonb_set(config, '{departments}', config->'departments' || '[{"key":"alumni_relations","name":"Alumni Relations","code":"ALM","recommended":false}]'::jsonb),
+        '{workflows}', config->'workflows' || '[{"key":"scholarship_award","name":"Scholarship award","stages":["Application","Review","Committee","Award","Notification"]}]'::jsonb),
+        '{terminology,head_of_organisation}', '"Chancellor"'::jsonb), now()
+    from public.sector_templates where sector_key='education' and version=1`);
+  await as(vic);
+  const stB = (await q(`select * from public.template_upgrade_status($1)`, [uniB]))[0];
+  ok(stB.upgrade_available === true && stB.current_version === 1 && stB.latest_version === 2, 'an organisation is told when a newer template exists');
+  ok(stB.additions.includes('departments:alumni_relations') && stB.additions.includes('workflows:scholarship_award'), 'the preview lists exactly what would be added');
+  ok(!stB.additions.some((a) => a.startsWith('terminology')), 'the preview does not list changes to existing terms');
+  ok((await q(`select template_version v from public.org_config where org_id=$1`, [uniB]))[0].v === 1, 'nothing is upgraded automatically');
+  await as(kim);
+  ok((await fails(`select * from public.template_upgrade_status($1)`, [uniA])) !== null, 'a staff member cannot preview upgrades');
+  ok((await fails(`select public.apply_template_upgrade($1)`, [uniA])) !== null, 'a staff member cannot apply upgrades');
+  await as(uma);
+  const added = (await q(`select public.apply_template_upgrade($1) a`, [uniA]))[0].a;
+  const after = (await q(`select template_version v, config from public.org_config where org_id=$1`, [uniA]))[0];
+  ok(after.v === 2 && added.includes('workflows:scholarship_award'), 'a manager applies the upgrade');
+  ok(after.config.workflows.some((w) => w.key === 'scholarship_award') && after.config.departments.some((d) => d.key === 'alumni_relations'), 'new departments and workflows are added');
+  ok(after.config.terminology.head_of_organisation === 'Rector', 'a customised term is never overwritten');
+  ok(!after.config.workflows.some((w) => w.key === 'departmental_approval'), 'a workflow the organisation removed is not re-added');
+  ok((await q(`select count(*)::int n from public.audit_log where org_id=$1 and action='config.template_upgraded'`, [uniA]))[0].n === 1, 'the upgrade is audited with what was added');
+  ok((await fails(`select public.apply_template_upgrade($1)`, [uniA])) !== null, 'upgrading twice is refused');
+  await as(vic);
+  ok((await q(`select template_version v from public.org_config where org_id=$1`, [uniB]))[0].v === 1, 'other organisations stay on their version until they choose to upgrade');
+  await db.exec('reset role');
+  ok((await q(`select config->'terminology'->>'head_of_organisation' h from public.org_config where org_id=$1`, [uniB]))[0].h === 'Vice-Chancellor', 'and keep their terminology');
+  await db.exec(`update public.org_config set template_version = 1 where template_version = 2`);
+  await db.exec(`delete from public.sector_templates where version = 2`);
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

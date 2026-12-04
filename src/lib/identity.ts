@@ -3,13 +3,14 @@
    projects the result into the shapes the existing interface already uses.
    Authority always comes from the database (RLS and RPC checks); the role
    mapping below only decides which legacy screens to show. */
+import { sectorForOrgType, type ModuleState, type SectorConfig } from './sectors';
 import type { Session } from '@supabase/supabase-js';
 import { supabase } from './supabase';
 import type { Department, OrgType, Organisation, Role, User } from './types';
 
 export interface Result<T = undefined> { ok: boolean; error?: string; data?: T; code?: string }
 
-export interface OrgDraft { orgName: string; orgType: OrgType; country: string }
+export interface OrgDraft { orgName: string; orgType: OrgType; country: string; sector?: string }
 
 const fail = <T = undefined>(e: unknown, fallback = 'Something went wrong. Please try again.'): Result<T> => {
   const m = (e as { message?: string } | null)?.message;
@@ -101,6 +102,8 @@ export async function createOrganisation(d: OrgDraft & { timezone?: string; curr
     p_type: d.orgType,
     p_timezone: d.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone ?? 'UTC',
     p_country: d.country,
+    p_sector: d.sector ?? sectorForOrgType(d.orgType),
+    p_subsector: d.orgType,
     p_language: d.language ?? (navigator.language?.slice(0, 2).toLowerCase() || 'en'),
     p_currency: d.currency ?? 'USD',
   });
@@ -155,10 +158,12 @@ export async function loadWorkspace(userId: string, email: string, preferredOrg?
   const o = mine.organisations as Row;
   const orgId = o.id as string;
 
-  const [staffQ, depQ, profQ] = await Promise.all([
+  const [staffQ, depQ, profQ, cfgQ, modQ] = await Promise.all([
     sb.from('memberships').select('user_id,title,department_id,status,roles(key,name),profiles(full_name,email)').eq('org_id', orgId).eq('status', 'active'),
     sb.from('departments').select('id,name,code').eq('org_id', orgId).eq('active', true).order('name'),
     sb.from('profiles').select('full_name,email').eq('id', userId).maybeSingle(),
+    sb.from('org_config').select('sector_key,template_version,config').eq('org_id', orgId).maybeSingle(),
+    sb.rpc('my_modules', { p_org: orgId }),
   ]);
   if (staffQ.error) return fail(staffQ.error);
   if (depQ.error) return fail(depQ.error);
@@ -179,6 +184,15 @@ export async function loadWorkspace(userId: string, email: string, preferredOrg?
     aiSeats: 0, pettyCashOpening: 0, budgetAlertPct: [70, 80, 90, 100],
     createdAt: o.created_at,
   };
+  // Sector configuration and module states are server-authoritative. If they cannot be read the app
+  // falls back to the bundled sector (display only) and shows every built module rather than hiding work.
+  const cfg = cfgQ.data as { sector_key: string | null; config: SectorConfig } | null;
+  if (cfg?.sector_key) { org.sector = cfg.sector_key; org.sectorConfig = cfg.config; }
+  if (!modQ.error && Array.isArray(modQ.data)) {
+    org.modules = Object.fromEntries((modQ.data as { module_key: string; state: ModuleState }[]).map((m) => [m.module_key, m.state]));
+    const on = (k: string) => org.modules?.[k] === 'active';
+    org.flags = { ...org.flags, finance: on('finance'), assets: on('assets'), announcements: on('announcements'), deadlines: on('deadlines'), procurement: on('procurement'), projects: on('projects'), hr: on('hr_admin') };
+  }
 
   const mk = (r: Row, i: number): User => {
     const p = (r.profiles ?? {}) as Row;
