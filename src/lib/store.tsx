@@ -224,6 +224,8 @@ interface StoreCtx {
   flag: (k: FlagKey) => boolean;
   /** Is this module on for the organisation? Always true in demo mode; server-reported in backend mode. */
   moduleOn: (key: string) => boolean;
+  /** Reload the workspace from the server (backend mode); a no-op in demo mode. */
+  reloadWorkspace: () => Promise<void>;
   /** The organisation's sector configuration (its own server copy in backend mode, the bundled one in demo mode). */
   sector: SectorConfig | null;
   myAI: boolean;
@@ -2254,7 +2256,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     addFinanceTxn, setFinanceStatus, addBudgetLine, addVendor, updateVendor,
     addInvoice, setInvoiceStatus, addAnnouncement, addAsset, setAssetStatus,
     fmtMoney, budgetSpent, pettyCashBalance,
-    setUserAI, aiSeatsUsed, setFlags, setBrand, setProfilePhoto, flag, moduleOn, sector, myAI,
+    setUserAI, aiSeatsUsed, setFlags, setBrand, setProfilePhoto, flag, moduleOn, sector, myAI, reloadWorkspace: refreshWorkspace,
   };
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

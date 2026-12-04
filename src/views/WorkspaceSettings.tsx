@@ -1,0 +1,222 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import * as idn from '../lib/identity';
+import { useStore } from '../lib/store';
+import { SECTORS } from '../lib/sectors';
+import { Toggle, Field } from '../components/ui';
+import { cx, fmtDateTime } from '../lib/utils';
+
+/* Server-backed workspace settings. Shown in backend mode only: in demo mode
+   there is no server, so these screens would be decorative and are not offered. */
+
+const TERM_LABELS: Record<string, string> = {
+  head_of_organisation: 'Head of the organisation', chief_administrator: 'Chief administrator', governing_body: 'Governing body',
+  registry: 'Registry', staff: 'Staff', unit: 'Departments are called', funder: 'Funders are called',
+};
+
+function useLoad<T>(fn: () => Promise<idn.Result<T>>, deps: unknown[]) {
+  const [data, setData] = useState<T | null>(null);
+  const [err, setErr] = useState('');
+  const [tick, setTick] = useState(0);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const run = useCallback(fn, deps);
+  useEffect(() => {
+    let alive = true;
+    run().then((r) => { if (!alive) return; if (r.ok) { setData((r.data ?? null) as T | null); setErr(''); } else setErr(r.error ?? 'Could not load.'); });
+    return () => { alive = false; };
+  }, [run, tick]);
+  return { data, err, reload: () => setTick((t) => t + 1) };
+}
+
+export function WorkspaceTab() {
+  const { org, sector, toast, reloadWorkspace } = useStore();
+  const orgId = org?.id ?? '';
+  const upg = useLoad(() => idn.templateUpgradeStatus(orgId), [orgId]);
+  const terms = sector?.terminology ?? {};
+  const options = sector?.term_options ?? {};
+  const [draft, setDraft] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { setDraft({ ...terms }); }, [sector]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!org) return null;
+
+  const changed = Object.keys(draft).some((k) => draft[k] !== terms[k]);
+  const save = async () => {
+    setBusy(true);
+    const r = await idn.updateOrgConfig(orgId, 'terminology', draft);
+    setBusy(false);
+    if (!r.ok) return toast(r.error ?? 'Could not save.', 'error');
+    toast('Terminology saved.', 'success');
+    await reloadWorkspace();
+  };
+  const upgrade = async () => {
+    setBusy(true);
+    const r = await idn.applyTemplateUpgrade(orgId);
+    setBusy(false);
+    if (!r.ok) return toast(r.error ?? 'Could not apply the update.', 'error');
+    toast((r.data?.length ?? 0) > 0 ? `Update applied. ${r.data!.length} new item${r.data!.length === 1 ? '' : 's'} added.` : 'Update applied.', 'success');
+    upg.reload(); await reloadWorkspace();
+  };
+  const sectorName = SECTORS.find((s) => s.key === (org.sector ?? ''))?.name ?? sector?.name ?? 'Not chosen';
+
+  return (
+    <div className="max-w-3xl space-y-4">
+      <section className="card p-4">
+        <p className="text-[11px] font-bold uppercase tracking-[0.1em] text-ink-faint">Workspace type</p>
+        <p className="text-[15px] font-semibold text-ink mt-1">{sectorName}</p>
+        <p className="text-[12px] text-ink-soft mt-1 max-w-xl">{sector?.description}</p>
+        {upg.data && <p className="text-[11.5px] text-ink-faint mt-2">Template version {upg.data.current}{upg.data.available ? `, version ${upg.data.latest} is available` : ', up to date'}.</p>}
+        {upg.err && <p className="text-[11.5px] text-clay-600 mt-2" role="alert">{upg.err}</p>}
+        {upg.data?.available && (
+          <div className="mt-3 rounded-lg bg-line-soft p-3">
+            <p className="text-[12.5px] text-ink">An update to your {sectorName.toLowerCase()} template is available.</p>
+            <p className="text-[11.5px] text-ink-soft mt-1">It only adds things your workspace does not have yet. Nothing you have changed is overwritten, and new modules arrive switched off.</p>
+            {upg.data.additions.length > 0 && <p className="text-[11.5px] text-ink-faint mt-1">Adds: {upg.data.additions.join(', ')}</p>}
+            <button className="btn btn-primary btn-sm mt-2" disabled={busy} onClick={upgrade}>Apply update</button>
+          </div>
+        )}
+      </section>
+
+      <section className="card p-4">
+        <p className="text-[13px] font-semibold text-ink">Terminology</p>
+        <p className="text-[12px] text-ink-soft mt-1 mb-3">Choose the words your institution actually uses. Screens that support it will follow.</p>
+        <div className="grid sm:grid-cols-2 gap-3">
+          {Object.keys(terms).map((k) => (
+            <Field key={k} label={TERM_LABELS[k] ?? k.replace(/_/g, ' ')}>
+              {options[k] ? (
+                <select className="input" value={draft[k] ?? ''} onChange={(e) => setDraft({ ...draft, [k]: e.target.value })}>
+                  {Array.from(new Set([terms[k], ...options[k]])).map((o) => <option key={o}>{o}</option>)}
+                </select>
+              ) : (
+                <input className="input" maxLength={80} value={draft[k] ?? ''} onChange={(e) => setDraft({ ...draft, [k]: e.target.value })} />
+              )}
+            </Field>
+          ))}
+        </div>
+        <button className="btn btn-primary btn-sm mt-3" disabled={!changed || busy} onClick={save}>Save terminology</button>
+      </section>
+    </div>
+  );
+}
+
+const STATE_NOTE: Record<string, string> = { locked: 'Not in your plan', planned: 'Coming later', off: 'Off', active: 'On' };
+
+export function ServerModulesTab() {
+  const { org, toast, reloadWorkspace, canUser } = useStore();
+  const orgId = org?.id ?? '';
+  const mods = useLoad(() => idn.listModules(orgId), [orgId]);
+  const [busy, setBusy] = useState('');
+  if (!org) return null;
+  const toggle = async (key: string, on: boolean) => {
+    setBusy(key);
+    const r = await idn.setOrgModule(orgId, key, on);
+    setBusy('');
+    if (!r.ok) return toast(r.error ?? 'Could not change the module.', 'error');
+    mods.reload(); await reloadWorkspace();
+  };
+  const rows = mods.data ?? [];
+  const pillars = Array.from(new Set(rows.map((r) => r.pillar)));
+  return (
+    <div className="max-w-4xl">
+      <p className="text-[12.5px] text-ink-soft max-w-2xl mb-4">Switch modules on or off for this workspace. Core modules are always on. Switching a module off hides it but keeps its records. Changes are written to the audit trail.</p>
+      {mods.err && <p className="text-[12px] text-clay-600 mb-3" role="alert">{mods.err}</p>}
+      {pillars.map((p) => (
+        <div key={p} className="mb-5">
+          <p className="text-[11px] font-bold uppercase tracking-[0.1em] text-ink-faint mb-2">{p}</p>
+          <div className="grid sm:grid-cols-2 gap-2.5">
+            {rows.filter((r) => r.pillar === p).map((m) => {
+              const switchable = !m.isCore && (m.state === 'active' || m.state === 'off');
+              return (
+                <div key={m.key} className={cx('card p-3 flex items-center gap-3', !switchable && 'opacity-80')}>
+                  <div className="flex-1 min-w-0">
+                    <p className="text-[13px] font-semibold text-ink">{m.name}</p>
+                    <p className="text-[11px] text-ink-faint">{m.isCore ? 'Core, always on' : STATE_NOTE[m.state]}</p>
+                  </div>
+                  {m.isCore ? <span className="text-[10.5px] font-semibold uppercase tracking-wide text-ink-faint">Core</span> : <Toggle checked={m.state === 'active'} disabled={!switchable || !canUser('manageOrg') || busy === m.key} onChange={(v) => toggle(m.key, v)} />}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+const LIMIT_LABEL: Record<string, string> = { 'users.seats': 'Staff seats', 'storage.gb': 'Managed storage', 'ai.requests': 'AI requests per quarter' };
+const fmtLimit = (k: string, v: number | null) => {
+  if (v == null) return 'Unlimited';
+  if (k.includes('storage')) return `${v} GB`;
+  return v.toLocaleString();
+};
+
+export function PlanTab() {
+  const { org, toast } = useStore();
+  const orgId = org?.id ?? '';
+  const sub = useLoad(() => idn.getSubscription(orgId), [orgId]);
+  const ent = useLoad(() => idn.myEntitlements(orgId), [orgId]);
+  const prof = useLoad(() => idn.getBillingProfile(orgId), [orgId]);
+  const [f, setF] = useState<idn.BillingProfileRow>({ email: '', contact: '', legalName: '', taxId: '' });
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { if (prof.data) setF(prof.data); }, [prof.data]);
+  if (!org) return null;
+
+  const s = sub.data;
+  const limits = (ent.data ?? []).filter((e) => e.kind === 'limit');
+  const trial = async () => {
+    setBusy(true);
+    const r = await idn.startTrial(orgId);
+    setBusy(false);
+    if (!r.ok) return toast(r.error ?? 'Could not start the trial.', 'error');
+    toast('Trial started.', 'success'); sub.reload(); ent.reload();
+  };
+  const saveProfile = async () => {
+    setBusy(true);
+    const r = await idn.updateBillingProfile(orgId, f);
+    setBusy(false);
+    if (!r.ok) return toast(r.error ?? 'Could not save.', 'error');
+    toast('Billing details saved.', 'success'); prof.reload();
+  };
+
+  return (
+    <div className="max-w-3xl space-y-4">
+      <section className="card p-4">
+        <p className="text-[11px] font-bold uppercase tracking-[0.1em] text-ink-faint">Current plan</p>
+        {s ? (
+          <>
+            <p className="text-[18px] font-semibold text-ink mt-1">{s.planName}</p>
+            <p className="text-[12px] text-ink-soft mt-0.5 capitalize">{s.status.replace(/_/g, ' ')}{s.status === 'trialing' && s.trialEndsAt ? `. Trial ends ${fmtDateTime(s.trialEndsAt)}` : ''}</p>
+            {s.status === 'free' && !s.trialUsed && <button className="btn btn-primary btn-sm mt-3" disabled={busy} onClick={trial}>Start free trial</button>}
+            {s.status === 'free' && s.trialUsed && <p className="text-[11.5px] text-ink-faint mt-2">This organisation has already used its trial. Paid plans arrive with the payments stage.</p>}
+          </>
+        ) : <p className="text-[12px] text-ink-soft mt-1">{sub.err || 'Loading'}</p>}
+      </section>
+
+      <section className="card p-4">
+        <p className="text-[13px] font-semibold text-ink mb-2">Usage against your plan</p>
+        {ent.err && <p className="text-[12px] text-clay-600" role="alert">{ent.err}</p>}
+        <div className="grid sm:grid-cols-3 gap-2.5">
+          {limits.map((e) => (
+            <div key={e.key} className="rounded-lg bg-line-soft p-3">
+              <p className="text-[11px] text-ink-faint">{LIMIT_LABEL[e.key] ?? e.key}</p>
+              <p className="text-[15px] font-semibold text-ink tabular-nums">{e.used != null ? `${e.used} of ` : ''}{fmtLimit(e.key, e.limit)}</p>
+            </div>
+          ))}
+        </div>
+        <p className="text-[11px] text-ink-faint mt-3">Limits shown are provisional and may change before paid plans launch.</p>
+      </section>
+
+      {prof.data && (
+        <section className="card p-4">
+          <p className="text-[13px] font-semibold text-ink">Billing identity</p>
+          <p className="text-[12px] text-ink-soft mt-1 mb-3">The organisation owns the subscription. This email receives invoices and billing notices.</p>
+          <div className="grid sm:grid-cols-2 gap-3">
+            <Field label="Billing email" req><input className="input" type="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} /></Field>
+            <Field label="Billing contact"><input className="input" value={f.contact} onChange={(e) => setF({ ...f, contact: e.target.value })} /></Field>
+            <Field label="Legal name"><input className="input" value={f.legalName} onChange={(e) => setF({ ...f, legalName: e.target.value })} /></Field>
+            <Field label="Tax ID"><input className="input" value={f.taxId} onChange={(e) => setF({ ...f, taxId: e.target.value })} /></Field>
+          </div>
+          <button className="btn btn-primary btn-sm mt-3" disabled={busy || !f.email} onClick={saveProfile}>Save billing details</button>
+        </section>
+      )}
+    </div>
+  );
+}

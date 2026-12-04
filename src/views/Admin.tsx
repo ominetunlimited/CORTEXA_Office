@@ -4,9 +4,11 @@ import { useStore, can, type Capability as _C } from '../lib/store';
 import { PageHead, Tabs, RoleBadge, Avatar, Toggle, Field, Modal, Confirm, Chip } from '../components/ui';
 import { ROLES, type Role, ALL_FLAGS, type FlagKey } from '../lib/types';
 import { cx, fmtDateTime, pad, relTime } from '../lib/utils';
+import { WorkspaceTab, ServerModulesTab, PlanTab } from './WorkspaceSettings';
+import { BACKEND_MODE } from '../lib/supabase';
 import { IcShield, IcPlus, IcSearch, IcCheck, IcX, IcAlert, IcStamp, IcUsers, IcSpark, IcLogout, IcLock } from '../components/icons';
 
-type AdminTab = 'users' | 'access' | 'roles' | 'aiseats' | 'modules' | 'org' | 'workflow' | 'notifications' | 'audit' | 'security' | 'danger';
+type AdminTab = 'users' | 'access' | 'roles' | 'aiseats' | 'modules' | 'workspace' | 'plan' | 'org' | 'workflow' | 'notifications' | 'audit' | 'security' | 'danger';
 
 const MATRIX: { cap: _C; label: string }[] = [
   { cap: 'register', label: 'Register correspondence' },
@@ -29,7 +31,9 @@ export function Admin() {
   if (canUser('manageUsers')) available.push({ id: 'users', label: 'Users' }, { id: 'access', label: 'Delegation' });
   available.push({ id: 'roles', label: 'Roles & Permissions' });
   if (canUser('manageUsers')) available.push({ id: 'aiseats', label: 'AI Assistant' });
+  if (canUser('manageOrg') && BACKEND_MODE) available.push({ id: 'workspace', label: 'Workspace' });
   if (canUser('manageOrg')) available.push({ id: 'modules', label: 'Modules' });
+  if (canUser('manageOrg') && BACKEND_MODE) available.push({ id: 'plan', label: 'Plan' });
   if (canUser('manageOrg')) available.push({ id: 'org', label: 'Organisation' }, { id: 'workflow', label: 'Workflows' }, { id: 'notifications', label: 'Notifications' });
   if (canUser('viewAudit')) available.push({ id: 'audit', label: 'Audit Logs' });
   if (canUser('viewAudit')) available.push({ id: 'security', label: 'Security' });
@@ -46,7 +50,9 @@ export function Admin() {
         {tab === 'access' && <DelegationTab />}
         {tab === 'roles' && <RolesTab />}
         {tab === 'aiseats' && <AISeatsTab />}
-        {tab === 'modules' && <ModulesTab />}
+        {tab === 'modules' && (BACKEND_MODE ? <ServerModulesTab /> : <ModulesTab />)}
+        {tab === 'workspace' && <WorkspaceTab />}
+        {tab === 'plan' && <PlanTab />}
         {tab === 'org' && <OrgTab />}
         {tab === 'workflow' && <WorkflowTab />}
         {tab === 'notifications' && <NotifTab />}

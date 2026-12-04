@@ -96,7 +96,7 @@ function ThemeSwitch() {
 }
 
 export function Shell({ children }: { children: React.ReactNode }) {
-  const { me, org, db, route, nav, logout, canUser, markNotificationRead, markAllNotificationsRead, touchSession, flag, myAI, moduleOn } = useStore();
+  const { me, org, db, route, nav, logout, canUser, markNotificationRead, markAllNotificationsRead, touchSession, flag, myAI, moduleOn, sector } = useStore();
   const [sideOpen, setSideOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const [assistOpen, setAssistOpen] = useState(false);
@@ -167,6 +167,8 @@ export function Shell({ children }: { children: React.ReactNode }) {
   if (flag('announcements')) ops.push({ name: 'announcements', label: 'Announcements', icon: IcBell });
   if (flag('assets')) ops.push({ name: 'assets', label: 'Assets', icon: IcColumns });
 
+  const unitTerm = sector?.terminology?.unit ?? 'Department';
+  const unitPlural = /s$/i.test(unitTerm) ? unitTerm : `${unitTerm}s`;
   const NAV_ALL: { section: string; items: NavItem[] }[] = [
     {
       section: 'Workspace',
@@ -194,7 +196,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
       section: 'Institution',
       items: [
         { name: 'contacts', label: 'Contacts', icon: IcBook },
-        { name: 'departments', label: 'Departments', icon: IcColumns },
+        { name: 'departments', label: unitPlural, icon: IcColumns },
         { name: 'reports', label: 'Reports', icon: IcChart },
         { name: 'archive', label: 'Archive', icon: IcArchive },
       ],
