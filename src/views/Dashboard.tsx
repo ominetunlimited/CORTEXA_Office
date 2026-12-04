@@ -4,6 +4,7 @@ import { Chip, EmptyState, Reveal } from '../components/ui';
 import { QAHost, type QAKey } from '../components/quick';
 import { QuickAccess } from '../components/QuickAccess';
 import { OrgIdentity } from '../components/OrgIdentity';
+import { SectorPriorities } from '../components/SectorPriorities';
 import {
   IcCalendar, IcEnvelope, IcCheckSquare, IcStamp, IcAlert, IcSeal, IcClock, IcChevR,
   IcFile, IcBook, IcChart, IcCheck, IcPlus, IcUsers,
@@ -152,6 +153,8 @@ export function Dashboard() {
          <div className="hidden lg:block shrink-0 relative z-10"><QuickAccess variant="hero" /></div>
         </div>
       </section>
+
+      <SectorPriorities />
 
       <QuickAccess variant="rail" />
 

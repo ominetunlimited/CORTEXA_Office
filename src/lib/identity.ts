@@ -287,3 +287,81 @@ export const sendInvitation = (org: string, email: string, roleKey: string, titl
 
 /** Issues a fresh link (the previous one stops working) and emails it again. */
 export const resendInvitation = (invitationId: string) => callSend({ invitation_id: invitationId });
+
+/* ── workspace settings, plan and billing (Stage 1C gap fixes) ─────────────
+   Thin wrappers over the server functions. Authority is always decided by
+   the database; the interface only decides what to show. */
+
+export interface ModuleRow { key: string; name: string; pillar: string; isCore: boolean; state: ModuleState }
+export interface EntitlementRow { key: string; kind: string; enabled: boolean; limit: number | null; used: number | null }
+export interface SubscriptionRow { plan: string; planName: string; status: string; trialEndsAt?: string; trialUsed: boolean; periodEnd?: string }
+export interface BillingProfileRow { email: string; contact: string; legalName: string; taxId: string }
+export interface UpgradeStatus { sector: string; current: number; latest: number; available: boolean; additions: string[] }
+
+const str = (v: unknown) => (v == null ? '' : String(v));
+
+export async function listModules(orgId: string): Promise<Result<ModuleRow[]>> {
+  const { data, error } = await supabase().rpc('my_modules', { p_org: orgId });
+  if (error) return fail(error);
+  return { ok: true, data: ((data ?? []) as Row[]).map((r) => ({ key: str(r.module_key), name: str(r.name), pillar: str(r.pillar), isCore: !!r.is_core, state: r.state as ModuleState })) };
+}
+
+export async function setOrgModule(orgId: string, module: string, enabled: boolean): Promise<Result> {
+  const { error } = await supabase().rpc('set_org_module', { p_org: orgId, p_module: module, p_enabled: enabled });
+  return error ? fail(error) : { ok: true };
+}
+
+export async function updateOrgConfig(orgId: string, section: string, value: unknown): Promise<Result> {
+  const { error } = await supabase().rpc('update_org_config', { p_org: orgId, p_section: section, p_value: value });
+  return error ? fail(error) : { ok: true };
+}
+
+export async function chooseSector(orgId: string, sector: string): Promise<Result> {
+  const { error } = await supabase().rpc('choose_sector', { p_org: orgId, p_sector: sector });
+  return error ? fail(error) : { ok: true };
+}
+
+export async function templateUpgradeStatus(orgId: string): Promise<Result<UpgradeStatus | null>> {
+  const { data, error } = await supabase().rpc('template_upgrade_status', { p_org: orgId });
+  if (error) return fail(error);
+  const r = ((data ?? []) as Row[])[0];
+  if (!r) return { ok: true, data: null };
+  return { ok: true, data: { sector: str(r.sector_key), current: Number(r.current_version), latest: Number(r.latest_version), available: !!r.upgrade_available, additions: (r.additions as string[] | null) ?? [] } };
+}
+
+export async function applyTemplateUpgrade(orgId: string): Promise<Result<string[]>> {
+  const { data, error } = await supabase().rpc('apply_template_upgrade', { p_org: orgId });
+  return error ? fail(error) : { ok: true, data: (data as string[] | null) ?? [] };
+}
+
+export async function myEntitlements(orgId: string): Promise<Result<EntitlementRow[]>> {
+  const { data, error } = await supabase().rpc('my_entitlements', { p_org: orgId });
+  if (error) return fail(error);
+  return { ok: true, data: ((data ?? []) as Row[]).map((r) => ({ key: str(r.feature_key), kind: str(r.kind), enabled: !!r.enabled, limit: r.limit_value == null ? null : Number(r.limit_value), used: r.used == null ? null : Number(r.used) })) };
+}
+
+export async function getSubscription(orgId: string): Promise<Result<SubscriptionRow | null>> {
+  const { data, error } = await supabase().from('subscriptions').select('plan_key,status,trial_started_at,trial_ends_at,current_period_end').eq('org_id', orgId).maybeSingle();
+  if (error) return fail(error);
+  if (!data) return { ok: true, data: null };
+  const plan = await supabase().from('plans').select('name').eq('key', data.plan_key).maybeSingle();
+  return { ok: true, data: { plan: data.plan_key, planName: plan.data?.name ?? data.plan_key, status: data.status, trialEndsAt: data.trial_ends_at ?? undefined, trialUsed: !!data.trial_started_at, periodEnd: data.current_period_end ?? undefined } };
+}
+
+/** Only people with billing.view can read this; everyone else gets null, which the screen treats as "not shown". */
+export async function getBillingProfile(orgId: string): Promise<Result<BillingProfileRow | null>> {
+  const { data, error } = await supabase().from('billing_profiles').select('billing_email,billing_contact,legal_name,tax_id').eq('org_id', orgId).maybeSingle();
+  if (error) return fail(error);
+  if (!data) return { ok: true, data: null };
+  return { ok: true, data: { email: data.billing_email, contact: str(data.billing_contact), legalName: str(data.legal_name), taxId: str(data.tax_id) } };
+}
+
+export async function updateBillingProfile(orgId: string, p: BillingProfileRow): Promise<Result> {
+  const { error } = await supabase().rpc('update_billing_profile', { p_org: orgId, p_billing_email: p.email, p_billing_contact: p.contact, p_legal_name: p.legalName, p_tax_id: p.taxId });
+  return error ? fail(error) : { ok: true };
+}
+
+export async function startTrial(orgId: string, plan = 'professional'): Promise<Result<string>> {
+  const { data, error } = await supabase().rpc('start_trial', { p_org: orgId, p_plan: plan });
+  return error ? fail(error) : { ok: true, data: str(data) };
+}
