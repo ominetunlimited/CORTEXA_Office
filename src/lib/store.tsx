@@ -18,6 +18,7 @@ import { enqueueIfOffline } from './offline';
 import { DEMO_MODE } from './config';
 import { BACKEND_MODE, supabase } from './supabase';
 import * as idn from './identity';
+import { bundledSector, sectorForOrgType, type SectorConfig } from './sectors';
 
 type MaybeP<T> = T | Promise<T>;
 export type AuthState = { status: 'booting' | 'out' | 'in' | 'orphan'; email?: string };
@@ -129,7 +130,7 @@ interface StoreCtx {
   authState: AuthState;
   createWorkspace: (d: { orgName: string; orgType: OrgType; country: string }) => Promise<{ ok: boolean; error?: string }>;
   recheckWorkspace: () => Promise<void>;
-  registerSignup: (input: { firstName: string; lastName: string; orgName: string; orgType: OrgType; country: string; email: string; password: string; invited?: boolean }) => MaybeP<{ ok: boolean; error?: string; field?: string }>;
+  registerSignup: (input: { firstName: string; lastName: string; orgName: string; orgType: OrgType; sector?: string; country: string; email: string; password: string; invited?: boolean }) => MaybeP<{ ok: boolean; error?: string; field?: string }>;
   resendCode: (email: string) => MaybeP<{ ok: boolean; error?: string; waitS?: number }>;
   verifyEmail: (email: string, code: string) => MaybeP<{ ok: boolean; error?: string; expired?: boolean; attemptsLeft?: number }>;
   changeSignupEmail: (oldEmail: string, newEmail: string) => { ok: boolean; error?: string };
@@ -221,6 +222,10 @@ interface StoreCtx {
   setBrand: (patch: Partial<OrgBrand> & { website?: string; logoUrl?: string; currency?: Organisation['currency'] }) => void;
   setProfilePhoto: (dataUrl: string | undefined) => void;
   flag: (k: FlagKey) => boolean;
+  /** Is this module on for the organisation? Always true in demo mode; server-reported in backend mode. */
+  moduleOn: (key: string) => boolean;
+  /** The organisation's sector configuration (its own server copy in backend mode, the bundled one in demo mode). */
+  sector: SectorConfig | null;
   myAI: boolean;
 }
 
@@ -528,7 +533,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   /* ── signup, verification & onboarding ── */
 
-  const registerLocal = useCallback((input: { firstName: string; lastName: string; orgName: string; orgType: OrgType; country: string; email: string; password: string }) => {
+  const registerLocal = useCallback((input: { firstName: string; lastName: string; orgName: string; orgType: OrgType; sector?: string; country: string; email: string; password: string }) => {
     const em = normalizeEmail(input.email);
     if (!isValidEmail(em)) return { ok: false, error: 'Enter a valid email address.', field: 'email' };
     if (db.users.some((u) => u.email.toLowerCase() === em)) return { ok: false, error: 'An account with this email already exists. Sign in instead.', field: 'email' };
@@ -538,7 +543,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     mutate((dd) => {
       dd.pendingSignups.push({
         id: uid('su'), firstName: input.firstName.trim(), lastName: input.lastName.trim(),
-        orgName: input.orgName.trim(), orgType: input.orgType, country: input.country,
+        orgName: input.orgName.trim(), orgType: input.orgType, sector: input.sector, country: input.country,
         email: em, pwdHash: hashSecret(input.password), termsAcceptedAt: new Date().toISOString(),
         createdAt: new Date().toISOString(),
       });
@@ -590,7 +595,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       if (!su) return;
       const oid = uid('org');
       dd.orgs.push({
-        id: oid, name: su.orgName, type: su.orgType, logoInitials: su.orgName.slice(0, 2).toUpperCase(),
+        id: oid, name: su.orgName, type: su.orgType, sector: su.sector ?? sectorForOrgType(su.orgType), logoInitials: su.orgName.slice(0, 2).toUpperCase(),
         address: '', email: em, phone: '', country: su.country, refPrefix: su.orgName.slice(0, 3).toUpperCase().replace(/[^A-Z]/g, 'X'),
         approvalChain: ['Department Head', 'Executive', 'Organisation Admin'],
         notificationPrefs: [
@@ -628,7 +633,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     return { ok: true };
   }, [db, mutate, toast]);
 
-  const registerSignup = useCallback((input: { firstName: string; lastName: string; orgName: string; orgType: OrgType; country: string; email: string; password: string; invited?: boolean }) => {
+  const registerSignup = useCallback((input: { firstName: string; lastName: string; orgName: string; orgType: OrgType; sector?: string; country: string; email: string; password: string; invited?: boolean }) => {
     if (!BACKEND_MODE) return registerLocal(input);
     return (async () => {
       const em = normalizeEmail(input.email);
@@ -637,7 +642,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       if (!pw.ok) return { ok: false, error: pw.reason ?? 'Choose a stronger password.', field: 'password' };
       const r = await idn.signUp({
         email: em, password: input.password, fullName: `${input.firstName} ${input.lastName}`.trim(),
-        draft: input.invited ? undefined : { orgName: input.orgName.trim(), orgType: input.orgType, country: input.country },
+        draft: input.invited ? undefined : { orgName: input.orgName.trim(), orgType: input.orgType, sector: input.sector, country: input.country },
       });
       if (!r.ok) return { ok: false, error: r.error, field: r.code === 'exists' ? 'email' : undefined };
       return { ok: true };
@@ -2215,6 +2220,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, [me, mutate, toast]);
 
   const flag = useCallback((k: FlagKey): boolean => org?.flags?.[k] ?? false, [org]);
+  const moduleOn = useCallback((key: string): boolean => {
+    const m = org?.modules;
+    if (!BACKEND_MODE || !m) return true;          // demo mode, or states not readable: never hide work
+    return m[key] === undefined ? true : m[key] === 'active';
+  }, [org]);
+  const sector = useMemo<SectorConfig | null>(() => org?.sectorConfig ?? bundledSector(org?.sector), [org]);
   const myAI = useMemo(() => flag('ai') && (me?.aiEnabled ?? false), [flag, me]);
 
   /* ── value ── */
@@ -2243,7 +2254,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     addFinanceTxn, setFinanceStatus, addBudgetLine, addVendor, updateVendor,
     addInvoice, setInvoiceStatus, addAnnouncement, addAsset, setAssetStatus,
     fmtMoney, budgetSpent, pettyCashBalance,
-    setUserAI, aiSeatsUsed, setFlags, setBrand, setProfilePhoto, flag, myAI,
+    setUserAI, aiSeatsUsed, setFlags, setBrand, setProfilePhoto, flag, moduleOn, sector, myAI,
   };
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

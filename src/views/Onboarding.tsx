@@ -6,6 +6,7 @@ import { CountrySelect, PasswordMeter, PasswordField, Spinner, Alert } from '../
 import { cx } from '../lib/utils';
 import { isValidEmail, ORG_TYPE_LIST } from '../lib/security';
 import type { OrgType } from '../lib/types';
+import { SECTORS, sectorForOrgType, type SectorKey } from '../lib/sectors';
 
 /* Three-step organisation onboarding (approved Welcome-Onboarding-05 design).
    "Create" runs the existing registration and email verification.
@@ -38,11 +39,13 @@ export function Onboarding({ onSignIn, onHome, onVerify, invite }: { onSignIn: (
   const { registerSignup, backend } = useStore();
   const [step, setStep] = useState<1 | 2 | 3>(invite ? 3 : 1);
   const [path, setPath] = useState<Path>(invite ? 'invite' : 'create');
-  const [f, setF] = useState({ orgName: '', orgType: '' as OrgType | '', country: 'NG', fullName: '', email: invite?.email ?? '', pwd: '', pwd2: '', terms: false });
+  const [f, setF] = useState({ orgName: '', orgType: '' as OrgType | '', sector: '' as SectorKey | '', country: 'NG', fullName: '', email: invite?.email ?? '', pwd: '', pwd2: '', terms: false });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [topError, setTopError] = useState('');
   const [busy, setBusy] = useState(false);
   const set = (k: string, v: string | boolean) => setF((p) => ({ ...p, [k]: v }));
+  // Choosing an organisation type proposes the matching sector; the person can override it.
+  const setType = (v: string) => setF((p) => ({ ...p, orgType: v as OrgType | '', sector: v ? sectorForOrgType(v) : '' }));
   const chosen = PATHS.find((p) => p.id === path)!;
   const isReady = (p: { id: Path; ready: boolean }) => p.ready || (p.id === 'invite' && backend);
   const invited = path === 'invite';
@@ -53,6 +56,7 @@ export function Onboarding({ onSignIn, onHome, onVerify, invite }: { onSignIn: (
       const e: Record<string, string> = {};
       if (!f.orgName.trim()) e.orgName = 'Enter your organisation name.';
       if (!f.orgType) e.orgType = 'Choose the closest organisation type.';
+      if (!f.sector) e.sector = 'Choose the workspace that fits your organisation.';
       if (!f.country) e.country = 'Select a country.';
       setErrors(e);
       if (!Object.keys(e).length) setStep(3);
@@ -74,7 +78,7 @@ export function Onboarding({ onSignIn, onHome, onVerify, invite }: { onSignIn: (
     if (Object.keys(e).length) return;
     setBusy(true);
     await new Promise((r) => setTimeout(r, 650));
-    const r = await registerSignup({ firstName: parts[0], lastName: parts.slice(1).join(' '), orgName: f.orgName, orgType: f.orgType as OrgType, country: f.country, email: f.email, password: f.pwd, invited });
+    const r = await registerSignup({ firstName: parts[0], lastName: parts.slice(1).join(' '), orgName: f.orgName, orgType: f.orgType as OrgType, sector: f.sector || undefined, country: f.country, email: f.email, password: f.pwd, invited });
     setBusy(false);
     if (!r.ok) {
       if (r.field === 'password') setErrors({ pwd: r.error ?? 'Choose a stronger password.' });
@@ -132,13 +136,19 @@ export function Onboarding({ onSignIn, onHome, onVerify, invite }: { onSignIn: (
                 </Field>
                 <div className="grid sm:grid-cols-2 gap-3">
                   <Field label="Office / organisation type" req error={errors.orgType} hint="Choose the closest fit. You can configure your workspace further after setup.">
-                    <select className="input" value={f.orgType} onChange={(e) => set('orgType', e.target.value)}>
+                    <select className="input" value={f.orgType} onChange={(e) => setType(e.target.value)}>
                       <option value="">Select office / organisation type</option>
                       {ORG_TYPE_LIST.map((t) => <option key={t} value={t}>{t}</option>)}
                     </select>
                   </Field>
                   <CountrySelect value={f.country} onChange={(v) => set('country', v)} />
                 </div>
+                <Field label="Workspace" req error={errors.sector} hint={f.sector ? SECTORS.find((s) => s.key === f.sector)?.description : 'Sets your starting departments, modules, terminology and workflows. You can customise all of it later.'}>
+                  <select className="input" value={f.sector} onChange={(e) => set('sector', e.target.value)}>
+                    <option value="">Select the workspace for your organisation</option>
+                    {SECTORS.map((s) => <option key={s.key} value={s.key}>{s.name}</option>)}
+                  </select>
+                </Field>
               </div>
               <div className="flex justify-between gap-3 mt-6">
                 <button type="button" className="btn-ghost" onClick={() => setStep(1)}>← Back</button>

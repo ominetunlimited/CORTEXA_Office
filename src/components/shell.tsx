@@ -14,6 +14,7 @@ import {
 import { SESSION_IDLE_MS, SESSION_ABS_MS } from '../lib/security';
 import { BrandLockup, BrandSymbol } from './brand';
 import { prefetchView, viewForRoute } from '../lib/views';
+import { ROUTE_MODULE } from '../lib/sectors';
 import { getThemeChoice, setThemeChoice, type ThemeChoice } from '../lib/theme';
 
 const TITLES: Record<string, string> = {
@@ -95,7 +96,7 @@ function ThemeSwitch() {
 }
 
 export function Shell({ children }: { children: React.ReactNode }) {
-  const { me, org, db, route, nav, logout, canUser, markNotificationRead, markAllNotificationsRead, touchSession, flag, myAI } = useStore();
+  const { me, org, db, route, nav, logout, canUser, markNotificationRead, markAllNotificationsRead, touchSession, flag, myAI, moduleOn } = useStore();
   const [sideOpen, setSideOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const [assistOpen, setAssistOpen] = useState(false);
@@ -166,7 +167,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
   if (flag('announcements')) ops.push({ name: 'announcements', label: 'Announcements', icon: IcBell });
   if (flag('assets')) ops.push({ name: 'assets', label: 'Assets', icon: IcColumns });
 
-  const NAV: { section: string; items: NavItem[] }[] = [
+  const NAV_ALL: { section: string; items: NavItem[] }[] = [
     {
       section: 'Workspace',
       items: [
@@ -199,6 +200,10 @@ export function Shell({ children }: { children: React.ReactNode }) {
       ],
     },
   ];
+  // Only modules the organisation has switched on (and that its plan includes) appear in navigation.
+  const NAV = NAV_ALL
+    .map((g) => ({ ...g, items: g.items.filter((it) => { const m = ROUTE_MODULE[it.name]; return !m || moduleOn(m); }) }))
+    .filter((g) => g.items.length > 0);
   const showAdmin = canUser('manageOrg') || canUser('viewAudit') || canUser('manageUsers');
 
   const isActive = (name: Route['name']) =>
