@@ -96,7 +96,8 @@ function ThemeSwitch() {
 }
 
 export function Shell({ children }: { children: React.ReactNode }) {
-  const { me, org, db, route, nav, logout, canUser, markNotificationRead, markAllNotificationsRead, touchSession, flag, myAI, moduleOn, sector } = useStore();
+  const { me, org, db, route, nav, logout, canUser, markNotificationRead, markAllNotificationsRead, touchSession, flag, myAI, moduleOn, sector, orgChoices, switchOrganisation } = useStore();
+  const [orgMenu, setOrgMenu] = useState(false);
   const [sideOpen, setSideOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const [assistOpen, setAssistOpen] = useState(false);
@@ -245,7 +246,29 @@ export function Shell({ children }: { children: React.ReactNode }) {
         <div className={cx('px-4 pt-5 pb-4', rail && 'lg:px-0 lg:flex lg:flex-col lg:items-center')}>
           <span className={cx(rail && 'lg:hidden')}><BrandLockup surface="onDark" size={42} /></span>
           {rail && <span className="hidden lg:block"><BrandSymbol surface="onDark" size={38} /></span>}
-          <p className={cx('text-[10px] font-bold uppercase tracking-[0.16em] text-pine-300/70 mt-3.5 truncate', rail && 'lg:hidden')}>{org?.name ?? 'Workspace'}</p>
+          {orgChoices.length > 1 ? (
+            <div className={cx('relative mt-3 -mx-1', rail && 'lg:hidden')}>
+              <button type="button" aria-haspopup="menu" aria-expanded={orgMenu} onClick={() => setOrgMenu((v) => !v)} onKeyDown={(e) => { if (e.key === 'Escape') setOrgMenu(false); }}
+                className="w-full flex items-center gap-1.5 rounded-md px-1 py-1 text-left text-[10px] font-bold uppercase tracking-[0.16em] text-pine-300/80 hover:bg-white/5 cursor-pointer" title="Switch organisation">
+                <span className="truncate flex-1">{org?.name ?? 'Workspace'}</span><IcChevD size={12} />
+              </button>
+              {orgMenu && (
+                <div role="menu" aria-label="Your organisations" className="absolute left-0 right-0 z-50 mt-1 rounded-lg border border-white/10 bg-pine-800 p-1 shadow-xl"
+                  onKeyDown={(e) => { if (e.key === 'Escape') setOrgMenu(false); }}>
+                  {orgChoices.map((c) => (
+                    <button key={c.id} type="button" role="menuitemradio" aria-checked={c.id === org?.id}
+                      onClick={() => { setOrgMenu(false); void switchOrganisation(c.id); }}
+                      className={cx('w-full rounded-md px-2.5 py-2 text-left text-[12px] normal-case tracking-normal cursor-pointer hover:bg-white/10', c.id === org?.id ? 'text-white' : 'text-pine-200')}>
+                      <span className="block font-semibold truncate">{c.name}</span>
+                      <span className="block text-[10.5px] text-pine-300/80 truncate">{c.roleName}{c.id === org?.id ? ' · current' : ''}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          ) : (
+            <p className={cx('text-[10px] font-bold uppercase tracking-[0.16em] text-pine-300/70 mt-3.5 truncate', rail && 'lg:hidden')}>{org?.name ?? 'Workspace'}</p>
+          )}
         </div>
         <div className="mx-4 border-t border-white/10" />
         <nav className="flex-1 overflow-y-auto px-2.5 py-3 space-y-4">

@@ -1,0 +1,179 @@
+{
+ "sector_key": "manufacturing",
+ "name": "Manufacturing and industrial",
+ "version": 1,
+ "description": "Factories, plants, processing and assembly operations, warehouses and industrial groups with production, materials, quality, maintenance and safety to manage.",
+ "subsectors": [
+  "Food and beverage",
+  "Pharmaceutical and chemical",
+  "Building materials and cement",
+  "Metals and engineering",
+  "Textiles and packaging",
+  "Assembly and consumer goods",
+  "Industrial group with several plants"
+ ],
+ "structure": {
+  "levels": ["Company", "Factory", "Plant", "Production Unit", "Production Line", "Work Centre"],
+  "alternate": ["Headquarters", "Plant", "Department", "Production Team"]
+ },
+ "terminology": {
+  "head_of_organisation": "Managing Director",
+  "chief_administrator": "Company Secretary",
+  "governing_body": "Board of Directors",
+  "registry": "Document Control",
+  "staff": "Employees",
+  "unit": "Department"
+ },
+ "term_options": {
+  "head_of_organisation": ["Managing Director", "Chief Executive Officer", "Plant Director"],
+  "chief_administrator": ["Company Secretary", "Head of Administration", "General Manager, Administration"]
+ },
+ "roles": {
+  "owner": "Managing Director",
+  "executive": "Plant Manager",
+  "secretary": "Executive Assistant",
+  "registry": "Document Controller",
+  "finance": "Finance Manager",
+  "hr": "HR Officer",
+  "programme": "Production Manager",
+  "auditor": "Internal Auditor"
+ },
+ "departments": [
+  { "key": "executive_management", "name": "Executive Management", "code": "EXM", "recommended": true },
+  { "key": "production", "name": "Production", "code": "PRD", "recommended": true },
+  { "key": "production_planning", "name": "Production Planning", "code": "PPL", "recommended": true },
+  { "key": "quality_assurance", "name": "Quality Assurance", "code": "QAS", "recommended": true },
+  { "key": "quality_control", "name": "Quality Control", "code": "QCL", "recommended": true },
+  { "key": "maintenance", "name": "Maintenance and Engineering", "code": "MNT", "recommended": true },
+  { "key": "stores_inventory", "name": "Stores and Inventory", "code": "STR", "recommended": true },
+  { "key": "procurement", "name": "Procurement", "code": "PRC", "recommended": true },
+  { "key": "health_safety", "name": "Health, Safety and Environment", "code": "HSE", "recommended": true },
+  { "key": "dispatch_logistics", "name": "Dispatch and Logistics", "code": "DSP", "recommended": true },
+  { "key": "finance_and_accounts", "name": "Finance and Accounts", "code": "FIN", "recommended": true },
+  { "key": "human_resources", "name": "Human Resources", "code": "HRM", "recommended": true },
+  { "key": "administration", "name": "Administration", "code": "ADM", "recommended": false },
+  { "key": "sales_and_marketing", "name": "Sales and Marketing", "code": "SAM", "recommended": false },
+  { "key": "research_and_development", "name": "Research and Development", "code": "RND", "recommended": false },
+  { "key": "legal_and_compliance", "name": "Legal and Compliance", "code": "LEG", "recommended": false },
+  { "key": "ict", "name": "ICT", "code": "ICT", "recommended": false },
+  { "key": "internal_audit", "name": "Internal Audit", "code": "AUD", "recommended": false }
+ ],
+ "modules": {
+  "recommended": [
+   "secretary", "executive", "meetings", "reports", "archive", "deadlines", "finance", "assets", "matters",
+   "procurement", "facilities", "quality_assurance", "production_planning", "work_orders", "inventory",
+   "quality_control", "health_safety", "supplier_mgmt", "logistics"
+  ],
+  "optional": ["contracts", "hr_admin", "integrations", "external_collaboration"]
+ },
+ "dashboard": [
+  { "key": "production_status", "title": "Production status by line" },
+  { "key": "open_work_orders", "title": "Open work orders" },
+  { "key": "qa_holds", "title": "Batches on QA hold" },
+  { "key": "maintenance_due", "title": "Maintenance due and breakdowns" },
+  { "key": "stock_shortages", "title": "Material shortages" },
+  { "key": "procurement_requests", "title": "Procurement requests" },
+  { "key": "safety_incidents", "title": "Safety incidents and corrective actions" },
+  { "key": "pending_approvals", "title": "Pending approvals" },
+  { "key": "supplier_approvals", "title": "Supplier approvals" },
+  { "key": "dispatch_schedule", "title": "Dispatch schedule" },
+  { "key": "outstanding_deadlines", "title": "Outstanding deadlines" },
+  { "key": "announcements", "title": "Announcements" }
+ ],
+ "workflows": [
+  {
+   "key": "production_work_order",
+   "name": "Production work order",
+   "stages": ["Production Plan", "Materials Availability", "Authorisation", "Work Order", "Production Execution", "Quality Inspection", "Acceptance or Rework", "Finished Goods Registration"]
+  },
+  {
+   "key": "material_requisition",
+   "name": "Material requisition",
+   "stages": ["Production Requirement", "Stock Check", "Warehouse Reservation", "Procurement Request if Shortage", "Approval", "Receipt", "Inventory Update"]
+  },
+  {
+   "key": "qa_batch_release",
+   "name": "QA hold and batch release",
+   "stages": ["Batch Completed", "QA Hold", "Sampling and Testing", "QA Review", "Release or Reject", "Finished Goods Release", "Batch Record Archived"]
+  },
+  {
+   "key": "quality_non_conformance",
+   "name": "Quality non-conformance",
+   "stages": ["Issue Identified", "Non-Conformance Record", "Quality Review", "Root-Cause Analysis", "Corrective Action", "Verification", "Closure"]
+  },
+  {
+   "key": "equipment_maintenance",
+   "name": "Equipment maintenance",
+   "stages": ["Maintenance Trigger", "Work Order", "Technician Assignment", "Maintenance", "Inspection", "Return to Service"]
+  },
+  {
+   "key": "supplier_approval",
+   "name": "Supplier approval",
+   "stages": ["Supplier Registration", "Documentation Review", "Quality Assessment", "Procurement Review", "Authorised Approval", "Supplier Activation"]
+  },
+  {
+   "key": "safety_incident",
+   "name": "Safety incident review",
+   "stages": ["Incident Reported", "HSE Review", "Investigation", "Corrective Action", "Verification", "Closure"]
+  }
+ ],
+ "document_categories": [
+  "Work order",
+  "Batch record",
+  "Standard operating procedure",
+  "Quality certificate",
+  "Inspection report",
+  "Maintenance record",
+  "Safety report",
+  "Purchase order",
+  "Supplier document",
+  "Delivery note",
+  "Contract",
+  "Regulatory licence"
+ ],
+ "correspondence_categories": [
+  "Supplier correspondence",
+  "Customer correspondence",
+  "Regulator correspondence",
+  "Distributor correspondence",
+  "Internal memorandum",
+  "Audit and certification body"
+ ],
+ "reports": [
+  { "key": "production_output", "title": "Production output" },
+  { "key": "quality_rejections", "title": "Quality rejections and non-conformances" },
+  { "key": "maintenance_downtime", "title": "Maintenance and downtime" },
+  { "key": "procurement_requests", "title": "Procurement requests" },
+  { "key": "safety_summary", "title": "Safety summary" }
+ ],
+ "notifications": {
+  "defaults": [
+   "approval_requested",
+   "document_routed",
+   "minute_received",
+   "task_assigned",
+   "deadline_approaching",
+   "announcement_posted",
+   "qa_hold_raised",
+   "maintenance_due",
+   "safety_incident_reported"
+  ]
+ },
+ "metadata": {
+  "fields": ["plant", "production_line", "batch_number", "work_order_number", "shift"]
+ },
+ "onboarding": [
+  { "key": "profile", "title": "Confirm organisation profile" },
+  { "key": "plants", "title": "Set up plants, production units and lines" },
+  { "key": "departments", "title": "Review recommended departments" },
+  { "key": "shifts", "title": "Define shifts and shift supervisors" },
+  { "key": "approvals", "title": "Set approval limits for procurement and QA release" },
+  { "key": "invite", "title": "Invite your first staff" },
+  { "key": "reference", "title": "Set the reference format" }
+ ],
+ "privacy": {
+  "note": "Formulations, process recipes and supplier pricing are restricted by department. CORTEXA does not replace an ERP, a manufacturing execution system or industrial control; those are integrated, not recreated.",
+  "control_systems": "excluded",
+  "formulations_restricted": true
+ }
+}

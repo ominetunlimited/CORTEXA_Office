@@ -226,6 +226,10 @@ interface StoreCtx {
   moduleOn: (key: string) => boolean;
   /** Reload the workspace from the server (backend mode); a no-op in demo mode. */
   reloadWorkspace: () => Promise<void>;
+  /** Organisations the signed-in person belongs to (backend mode; empty in demo mode). */
+  orgChoices: idn.OrgChoice[];
+  /** Switch the active organisation. The server decides membership; client records are cleared first. */
+  switchOrganisation: (orgId: string) => Promise<void>;
   /** The organisation's sector configuration (its own server copy in backend mode, the bundled one in demo mode). */
   sector: SectorConfig | null;
   myAI: boolean;
@@ -476,6 +480,29 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     const r = await idn.loadWorkspace(sess.user.id, (sess.user.email ?? '').toLowerCase(), dbRef.current.orgs[0]?.id);
     if (r.ok && r.data) applyWorkspace(r.data);
   }, [applyWorkspace]);
+
+  const [orgChoices, setOrgChoices] = useState<idn.OrgChoice[]>([]);
+  const activeOrgId = db.orgs[0]?.id;
+  const activeUserId = db.session.userId;
+  useEffect(() => {
+    if (!BACKEND_MODE || authState.status !== 'in' || !activeUserId) { setOrgChoices([]); return; }
+    let alive = true;
+    void idn.listMyOrganisations(activeUserId).then((r) => { if (alive && r.ok && r.data) setOrgChoices(r.data); });
+    return () => { alive = false; };
+  }, [authState.status, activeUserId, activeOrgId]);
+
+  const switchOrganisation = useCallback(async (orgId: string) => {
+    if (!BACKEND_MODE || orgId === dbRef.current.orgs[0]?.id) return;
+    const sess = await idn.currentSession();
+    if (!sess) return;
+    const r = await idn.loadWorkspace(sess.user.id, (sess.user.email ?? '').toLowerCase(), orgId);
+    if (!r.ok || !r.data || r.data.org.id !== orgId) { toast(r.error ?? 'You no longer have access to that organisation.', 'error'); return; }
+    /* Business records are session-only in backend mode: drop them so nothing from one organisation is visible in another. */
+    mutate((dd) => { const keep = dd.session; Object.assign(dd, emptyDb(), { session: keep }); });
+    applyWorkspace(r.data);
+    setRoute({ name: 'dashboard' });
+    toast(`Switched to ${r.data.org.name}`, 'info');
+  }, [applyWorkspace, mutate, toast]);
 
   const resendInvite = useCallback(async (invitationId: string) => {
     if (!me || !canUser('manageUsers')) return { ok: false, error: 'Only administrators can resend invitations.' };
@@ -2268,7 +2295,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     addFinanceTxn, setFinanceStatus, addBudgetLine, addVendor, updateVendor,
     addInvoice, setInvoiceStatus, addAnnouncement, addAsset, setAssetStatus,
     fmtMoney, budgetSpent, pettyCashBalance,
-    setUserAI, aiSeatsUsed, setFlags, setBrand, setProfilePhoto, flag, moduleOn, sector, myAI, reloadWorkspace: refreshWorkspace,
+    setUserAI, aiSeatsUsed, setFlags, setBrand, setProfilePhoto, flag, moduleOn, sector, myAI, reloadWorkspace: refreshWorkspace, orgChoices, switchOrganisation,
   };
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

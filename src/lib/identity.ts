@@ -145,7 +145,31 @@ export interface Workspace { org: Organisation; me: User; staff: User[]; departm
 
 type Row = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 
-/** Load the caller's first active workspace. Returns null when they belong to none. */
+/* The organisation a person last worked in is a per-device convenience only. It is never trusted:
+   loadWorkspace picks from the caller's own active memberships, so a stale or forged id falls back safely. */
+const orgKey = (userId: string) => `cortexa.org.${userId}`;
+export function rememberedOrg(userId: string): string | undefined {
+  try { return localStorage.getItem(orgKey(userId)) ?? undefined; } catch { return undefined; }
+}
+export function rememberOrg(userId: string, orgId: string): void {
+  try { localStorage.setItem(orgKey(userId), orgId); } catch { /* storage unavailable */ }
+}
+
+export interface OrgChoice { id: string; name: string; roleName: string }
+
+/** Every active organisation the caller belongs to (row-level security limits this to their own memberships). */
+export async function listMyOrganisations(userId: string): Promise<Result<OrgChoice[]>> {
+  const { data, error } = await supabase().from('memberships')
+    .select('org_id,roles(name),organisations(id,name,status)')
+    .eq('user_id', userId).eq('status', 'active').order('created_at', { ascending: true });
+  if (error) return fail(error);
+  const out = ((data ?? []) as unknown as Row[])
+    .filter((r) => r.organisations?.status === 'active')
+    .map((r) => ({ id: r.org_id as string, name: r.organisations.name as string, roleName: (r.roles?.name as string) ?? 'Staff' }));
+  return { ok: true, data: out };
+}
+
+/** Load the caller's workspace: the preferred organisation if they still belong to it, otherwise the first active one. Returns null when they belong to none. */
 export async function loadWorkspace(userId: string, email: string, preferredOrg?: string): Promise<Result<Workspace | null>> {
   const sb = supabase();
   const mem = await sb.from('memberships')
@@ -153,10 +177,12 @@ export async function loadWorkspace(userId: string, email: string, preferredOrg?
     .eq('user_id', userId).eq('status', 'active').order('created_at', { ascending: true });
   if (mem.error) return fail(mem.error);
   const rows = (mem.data ?? []) as unknown as Row[];
-  const mine = rows.find((r) => r.org_id === preferredOrg) ?? rows.find((r) => r.organisations?.status === 'active') ?? null;
+  const want = preferredOrg ?? rememberedOrg(userId);
+  const mine = rows.find((r) => r.org_id === want && r.organisations?.status === 'active') ?? rows.find((r) => r.organisations?.status === 'active') ?? null;
   if (!mine) return { ok: true, data: null };
   const o = mine.organisations as Row;
   const orgId = o.id as string;
+  rememberOrg(userId, orgId);
 
   const [staffQ, depQ, profQ, cfgQ, modQ] = await Promise.all([
     sb.from('memberships').select('user_id,title,department_id,status,roles(key,name),profiles(full_name,email)').eq('org_id', orgId).eq('status', 'active'),
