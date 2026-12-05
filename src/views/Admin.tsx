@@ -253,7 +253,7 @@ function OrgTab() {
         <div className="grid sm:grid-cols-2 gap-3 mt-1">
           <Field label="Name" req><input className="input" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
           <Field label="Type">
-            <select className="input" value={f.type} onChange={(e) => setF({ ...f, type: e.target.value as typeof f.type })}>
+            <select className="input" disabled={BACKEND_MODE} title={BACKEND_MODE ? 'The organisation type sets the workspace template and is fixed after registration' : undefined} value={f.type} onChange={(e) => setF({ ...f, type: e.target.value as typeof f.type })}>
               {['Government', 'University', 'Polytechnic', 'College', 'School', 'NGO', 'Private Company', 'Association', 'Hospital', 'Religious Organisation', 'Other'].map((t) => <option key={t}>{t}</option>)}
             </select>
           </Field>

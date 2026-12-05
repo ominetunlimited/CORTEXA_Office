@@ -96,6 +96,7 @@ export const IcSpark = (p: P) => (
 export const IcLogout = (p: P) => (
   <Svg {...p}><path d="M9 4.5H5.5v15H9" /><path d="M15 8.5 19 12l-4 3.5M19 12H9.5" /></Svg>
 );
+export const IcSidebar = (p: P) => (<Svg {...p}><rect x="3.5" y="4.5" width="17" height="15" rx="2" /><path d="M9.5 4.5v15" /></Svg>);
 export const IcMenu = (p: P) => (<Svg {...p}><path d="M4 6.5h16M4 12h16M4 17.5h16" /></Svg>);
 export const IcEdit = (p: P) => (
   <Svg {...p}><path d="m14.5 5.5 4 4L8 20H4v-4z" /><path d="m12.5 7.5 4 4" /></Svg>

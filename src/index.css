@@ -1,9 +1,21 @@
 @import "tailwindcss";
 
+/* Self-hosted fonts (SIL Open Font Licence, see public/fonts). No third-party font requests,
+   so the interface looks the same offline. Inter Variable covers weights 100 to 900. */
+@font-face { font-family: "Inter Variable"; font-style: normal; font-weight: 100 900; font-display: swap;
+  src: url("/fonts/inter-latin-wght-normal.woff2") format("woff2-variations"), url("/fonts/inter-latin-wght-normal.woff2") format("woff2");
+  unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
+@font-face { font-family: "Inter Variable"; font-style: normal; font-weight: 100 900; font-display: swap;
+  src: url("/fonts/inter-latin-ext-wght-normal.woff2") format("woff2-variations"), url("/fonts/inter-latin-ext-wght-normal.woff2") format("woff2");
+  unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF; }
+@font-face { font-family: "IBM Plex Mono"; font-style: normal; font-weight: 400; font-display: swap; src: url("/fonts/ibm-plex-mono-latin-400-normal.woff2") format("woff2"); }
+@font-face { font-family: "IBM Plex Mono"; font-style: normal; font-weight: 500; font-display: swap; src: url("/fonts/ibm-plex-mono-latin-500-normal.woff2") format("woff2"); }
+@font-face { font-family: "IBM Plex Mono"; font-style: normal; font-weight: 600; font-display: swap; src: url("/fonts/ibm-plex-mono-latin-600-normal.woff2") format("woff2"); }
+
 @theme {
-  --font-display: "Manrope", "DM Sans", sans-serif;
-  --font-sans: "DM Sans", "Segoe UI", sans-serif;
-  --font-mono: "IBM Plex Mono", "SFMono-Regular", Menlo, monospace;
+  --font-display: "Inter Variable", Inter, system-ui, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-sans: "Inter Variable", Inter, system-ui, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
 
   /* CORTEXA brand: Deep Navy #170F42, Cream #F4F1E8, Cyan #05E1F7, Blue #0B8CD0,
      Purple #8E0FEF, Magenta #E23A7E, Coral #EE6B5E, Orange #F5A04F.
@@ -216,6 +228,7 @@ body {
   .nav-item {
     @apply flex items-center gap-2.5 w-full rounded-md px-2.5 py-[7px] text-[13px] font-medium text-pine-200 hover:text-white hover:bg-white/[0.07] transition-colors duration-150 cursor-pointer;
   }
+  .nav-item.rail { @apply lg:justify-center lg:px-0 lg:gap-0; }
   .nav-item.active {
     @apply bg-white/[0.12] text-white;
     box-shadow: inset 3px 0 0 #05e1f7;

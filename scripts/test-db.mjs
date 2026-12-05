@@ -409,6 +409,21 @@ ok((await fails(`select public.update_billing_profile($1,'a@b.org')`, [delta])) 
   ok((await q(`select template_version v from public.org_config where org_id=$1`, [uniB]))[0].v === 1, 'other organisations stay on their version until they choose to upgrade');
   await db.exec('reset role');
   ok((await q(`select config->'terminology'->>'head_of_organisation' h from public.org_config where org_id=$1`, [uniB]))[0].h === 'Vice-Chancellor', 'and keep their terminology');
+  // --- Stage 1 gap fixes: organisation profile
+  await as(uma);
+  await db.query(`select public.update_org_profile($1, 'University A', '12 Aso Drive, Abuja', 'Registry@Uni-A.edu', '+234 800 000 0000', 'ua', 'unia')`, [uniA]);
+  await db.exec('reset role');
+  const prof = (await q(`select address, official_email, logo_initials, ref_prefix from public.organisations where id=$1`, [uniA]))[0];
+  ok(prof.address === '12 Aso Drive, Abuja' && prof.official_email === 'registry@uni-a.edu' && prof.logo_initials === 'UA' && prof.ref_prefix === 'UNIA', 'a manager saves the organisation profile (normalised)');
+  ok((await q(`select count(*)::int n from public.audit_log where org_id=$1 and action='org.profile_updated'`, [uniA]))[0].n === 1, 'the profile change is audited');
+  await as(uma);
+  ok((await fails(`select public.update_org_profile($1, 'University A', null, 'not-an-email', null, null, null)`, [uniA])) !== null, 'an invalid email is refused');
+  ok((await fails(`select public.update_org_profile($1, 'University A', null, null, null, null, 'A1')`, [uniA])) !== null, 'an invalid reference prefix is refused');
+  await as(vic);
+  ok((await fails(`select public.update_org_profile($1, 'Hijacked', null, null, null, null, null)`, [uniA])) !== null, 'another organisation cannot edit this profile');
+  await as(kim);
+  ok((await fails(`select public.update_org_profile($1, 'Renamed', null, null, null, null, null)`, [uniA])) !== null, 'a staff member cannot edit the profile');
+  await db.exec('reset role');
   await db.exec(`update public.org_config set template_version = 1 where template_version = 2`);
   await db.exec(`delete from public.sector_templates where version = 2`);
 }

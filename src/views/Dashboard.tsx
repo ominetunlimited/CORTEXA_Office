@@ -55,7 +55,7 @@ export function Dashboard() {
 
   const hour = new Date().getHours();
   const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
-  const firstName = me?.name.split(' ')[0] ?? '';
+  const firstName = (me?.name.split(' ').find((w) => !/^(dr|prof|mr|mrs|ms|mx|engr|barr|rev|hon|chief)\.?$/i.test(w)) ?? me?.name ?? '').trim();
 
   type Tone = 'clay' | 'brass' | 'pine' | 'steel';
   const attentionAll: { icon: React.ReactNode; label: string; count: number; tone: Tone; route: () => void }[] = [
