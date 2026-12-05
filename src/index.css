@@ -22,13 +22,13 @@
      Semantic scales keep their original names (pine, brass, clay, steel, moss)
      so existing views re-skin without edits: pine = navy/blue (primary),
      brass = orange (accent), clay = coral (alert), steel = purple, moss = green. */
-  --color-paper: #f6f6fb;
+  --color-paper: #f5f6fa;
   --color-card: #ffffff;
-  --color-line: #e4e3ee;
-  --color-line-soft: #efeef5;
+  --color-line: #e2e5ed;
+  --color-line-soft: #eef0f5;
 
   --color-ink: #19183b;
-  --color-ink-soft: #52516e;
+  --color-ink-soft: #66677a;
   --color-ink-faint: #6b6a85;
 
   --color-pine-950: #0d0829;
@@ -73,13 +73,14 @@
    Applied via data-theme on <html>; see src/lib/theme.ts. */
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --color-paper: #16171d;
-  --color-card: #20222a;
-  --color-line: #33353f;
-  --color-line-soft: #2a2c35;
-  --color-ink: #ececf4;
-  --color-ink-soft: #b4b4c8;
-  --color-ink-faint: #9494ab;
+  /* Master palette: workspace #252526, cards #303133, panels #383A3D, borders #484A4E. */
+  --color-paper: #252526;
+  --color-card: #303133;
+  --color-line: #484a4e;
+  --color-line-soft: #383a3d;
+  --color-ink: #f1f2f5;
+  --color-ink-soft: #b7b8c0;
+  --color-ink-faint: #a8aab4;
   --color-pine-700: #4fb5e8;
   --color-pine-600: #3aa5df;
   --color-pine-500: #1d9fe0;
@@ -184,8 +185,9 @@ body {
   .btn-primary {
     @apply btn bg-pine-900 text-white hover:bg-pine-800 shadow-[0_1px_2px_rgba(23,15,66,0.3)];
   }
+  /* White on the master dark accent (#20B9EA) is only 2.3:1; navy text is 7.8:1. */
   :root[data-theme="dark"] .btn-primary {
-    @apply bg-pine-600 text-white hover:bg-pine-500;
+    @apply bg-[#20b9ea] text-pine-900 hover:bg-[#4cc8f0];
   }
   .btn-brass {
     @apply btn bg-brass-400 text-[#2b1700] hover:bg-brass-500 shadow-[0_1px_2px_rgba(154,79,8,0.25)];

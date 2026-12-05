@@ -262,11 +262,12 @@ ok((await fails(`select public.update_billing_profile($1,'a@b.org')`, [delta])) 
 
 // --- Stage 1C: sector engine
 {
-  const { buildSeedSql, SEED_FILE } = await import('./gen-sector-seed.mjs');
+  const { buildSeedSql, SEED_FILE, buildMfgSeedSql, MFG_SEED_FILE } = await import('./gen-sector-seed.mjs');
   ok(readFileSync(SEED_FILE, 'utf8') === buildSeedSql(), 'sector seed migration matches src/config/sectors/*.json');
+  ok(readFileSync(MFG_SEED_FILE, 'utf8') === buildMfgSeedSql(), 'manufacturing seed migration matches manufacturing.json');
   await db.exec('reset role');
   const tpl = await q(`select sector_key, version, status, config from public.sector_templates order by sector_key`);
-  ok(tpl.length === 5 && tpl.every((t) => t.version === 1 && t.status === 'published'), 'five foundational sectors are published at version 1');
+  ok(tpl.length === 6 && tpl.every((t) => t.version === 1 && t.status === 'published'), 'six sectors are published at version 1');
   const catalogue = new Set((await q(`select key from public.modules`)).map((r) => r.key));
   const need = ['structure','terminology','departments','modules','dashboard','workflows','document_categories','correspondence_categories','reports','notifications','metadata','privacy','onboarding','roles'];
   for (const t of tpl) {
@@ -279,8 +280,8 @@ ok((await fails(`select public.update_billing_profile($1,'a@b.org')`, [delta])) 
   }
   const hc = tpl.find((t) => t.sector_key === 'healthcare').config;
   ok(hc.privacy.clinical_data === 'excluded' && hc.privacy.patient_data_in_widgets === false, 'healthcare is administrative only and keeps patient data out of widgets');
-  ok(new Set(tpl.map((t) => JSON.stringify(t.config.dashboard.map((d) => d.key)))).size === 5, 'the five sectors have different dashboards');
-  ok(new Set(tpl.map((t) => JSON.stringify(t.config.workflows.map((d) => d.key)))).size === 5, 'the five sectors have different workflows');
+  ok(new Set(tpl.map((t) => JSON.stringify(t.config.dashboard.map((d) => d.key)))).size === 6, 'the six sectors have different dashboards');
+  ok(new Set(tpl.map((t) => JSON.stringify(t.config.workflows.map((d) => d.key)))).size === 6, 'the six sectors have different workflows');
 
   const uma = await mk('uma@uni-a.edu'), vic = await mk('vic@uni-b.edu'), gus = await mk('gus@ministry.gov'), hal = await mk('hal@hospital.org'), cor = await mk('cor@firm.com'), ned = await mk('ned@ngo.org'), nox = await mk('nox@nosector.org'), kim = await mk('kim@uni-a.edu');
   const mkorg = async (uid, name, sector) => { await as(uid); return (await q(`select public.create_organisation($1,'x','Africa/Lagos','NG',$2) id`, [name, sector]))[0].id; };
@@ -426,6 +427,83 @@ ok((await fails(`select public.update_billing_profile($1,'a@b.org')`, [delta])) 
   await db.exec('reset role');
   await db.exec(`update public.org_config set template_version = 1 where template_version = 2`);
   await db.exec(`delete from public.sector_templates where version = 2`);
+}
+
+// --- Stage 2: six independent sector workspaces and the organisation switcher
+{
+  await db.exec('reset role');
+  const sectors = ['education', 'government', 'healthcare', 'corporate', 'ngo', 'manufacturing'];
+  const owners = {};
+  const orgs = {};
+  for (const sct of sectors) {
+    await db.exec('reset role');
+    owners[sct] = await mk(`owner@${sct}.s2.test`);
+    await as(owners[sct]);
+    orgs[sct] = (await q(`select public.create_organisation($1,'x','Africa/Lagos','NG',$2) id`, [`S2 ${sct}`, sct]))[0].id;
+  }
+  // each sector workspace differs in terminology, departments, workflows, modules and document categories
+  const cfg = {};
+  for (const sct of sectors) {
+    await as(owners[sct]);
+    const r = (await q(`select sector_key, config from public.org_config where org_id=$1`, [orgs[sct]]))[0];
+    cfg[sct] = r.config;
+    ok(r.sector_key === sct, `${sct}: provisioned with its own sector configuration`);
+  }
+  const distinct = (f) => new Set(sectors.map((x) => JSON.stringify(f(cfg[x])))).size === 6;
+  ok(distinct((c) => c.terminology), 'six sectors: terminology differs');
+  ok(distinct((c) => c.departments.map((d) => d.key)), 'six sectors: departments differ');
+  ok(distinct((c) => c.roles), 'six sectors: role names differ');
+  ok(distinct((c) => c.document_categories), 'six sectors: document categories differ');
+  ok(distinct((c) => c.dashboard.map((d) => d.key)), 'six sectors: dashboard priorities differ');
+  ok(distinct((c) => c.modules.recommended), 'six sectors: recommended modules differ');
+
+  const mf = cfg.manufacturing;
+  ok(mf.terminology.registry === 'Document Control', 'manufacturing: Document Control terminology');
+  ok(['qa_batch_release', 'equipment_maintenance', 'material_requisition'].every((k) => mf.workflows.some((w) => w.key === k)), 'manufacturing: QA batch release, maintenance and material requisition workflows exist');
+  ok(mf.workflows.find((w) => w.key === 'qa_batch_release').stages.includes('QA Hold'), 'manufacturing: QA hold stage is present');
+  await as(owners.manufacturing);
+  const mst = Object.fromEntries((await q(`select module_key, state from public.my_modules($1)`, [orgs.manufacturing])).map((m) => [m.module_key, m.state]));
+  ok(mst.production_planning === 'planned' && mst.quality_control === 'planned' && mst.logistics === 'planned', 'manufacturing: unbuilt production modules are reported as planned, not active');
+  ok(mst.finance === 'active' && mst.reports === 'active', 'manufacturing: built recommended modules are active');
+  ok((await q(`select count(*)::int n from public.my_modules($1) where state='active' and module_key in (select key from public.modules where not available)`, [orgs.manufacturing]))[0].n === 0, 'manufacturing: no unbuilt module is active');
+
+  // isolation between every pair of sector workspaces
+  let leaks = 0;
+  for (const a of sectors) for (const b of sectors) {
+    if (a === b) continue;
+    await as(owners[a]);
+    leaks += (await q(`select 1 from public.org_config where org_id=$1`, [orgs[b]])).length;
+    leaks += (await q(`select 1 from public.org_modules where org_id=$1`, [orgs[b]])).length;
+    leaks += (await q(`select 1 from public.memberships where org_id=$1`, [orgs[b]])).length;
+    if ((await fails(`select public.update_org_config($1,'terminology','{}'::jsonb)`, [orgs[b]])) === null) leaks++;
+  }
+  ok(leaks === 0, 'no sector workspace can read or change another one');
+
+  // organisation switcher: a person in two organisations sees exactly those, and no others
+  await as(owners.education);
+  const invId = (await q(`select public.invite_staff($1,'multi@s2.test','staff') id`, [orgs.education]))[0].id;
+  await as(owners.manufacturing);
+  await q(`select public.invite_staff($1,'multi@s2.test','staff') id`, [orgs.manufacturing]);
+  await db.exec('reset role');
+  const multi = await mk('multi@s2.test');
+  await as(multi);
+  ok((await q(`select public.accept_invitations() n`))[0].n === 2, 'one verified email joins both organisations');
+  const mine = await q(`select m.org_id from public.memberships m where m.user_id=$1 and m.status='active' order by m.created_at`, [multi]);
+  ok(mine.length === 2 && mine.some((r) => r.org_id === orgs.education) && mine.some((r) => r.org_id === orgs.manufacturing), 'the switcher list holds exactly the two organisations');
+  ok((await q(`select id from public.organisations`)).length === 2, 'only those two organisations are visible');
+  ok((await q(`select 1 from public.org_config where org_id=$1`, [orgs.ngo])).length === 0, 'a third organisation is invisible to a multi-member');
+  ok((await fails(`select * from public.my_modules($1)`, [orgs.ngo])) !== null, 'module states of a non-member organisation are refused');
+  const scoped = async (org) => (await q(`select public.my_modules($1) m`, [org])).length;
+  ok((await scoped(orgs.education)) > 0 && (await scoped(orgs.manufacturing)) > 0, 'each organisation is served on its own scope');
+  ok((await q(`select config->'terminology'->>'registry' r from public.org_config where org_id=$1`, [orgs.education]))[0].r !== (await q(`select config->'terminology'->>'registry' r from public.org_config where org_id=$1`, [orgs.manufacturing]))[0].r, 'the same person sees different terminology per organisation');
+  // removal from one organisation removes it from the list, the other stays
+  await as(owners.education);
+  await q(`select public.set_member_status($1,$2,'removed','test')`, [orgs.education, multi]);
+  await as(multi);
+  const after = await q(`select org_id from public.memberships where user_id=$1 and status='active'`, [multi]);
+  ok(after.length === 1 && after[0].org_id === orgs.manufacturing, 'removal from one organisation leaves the other and drops the first from the list');
+  ok((await q(`select 1 from public.org_config where org_id=$1`, [orgs.education])).length === 0, 'a removed member can no longer read that organisation');
+  void invId;
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

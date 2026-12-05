@@ -3,12 +3,13 @@ import government from '../config/sectors/government.json';
 import healthcare from '../config/sectors/healthcare.json';
 import corporate from '../config/sectors/corporate.json';
 import ngo from '../config/sectors/ngo.json';
+import manufacturing from '../config/sectors/manufacturing.json';
 
 /* Sector configurations. The JSON files are the single source of truth: the database seed migration is
    generated from them, and this bundle is used before an organisation exists (registration) and in demo
    mode. Once an organisation exists in backend mode its own copy, stored in org_config, is what the app uses. */
 
-export type SectorKey = 'education' | 'government' | 'healthcare' | 'corporate' | 'ngo';
+export type SectorKey = 'education' | 'government' | 'healthcare' | 'corporate' | 'ngo' | 'manufacturing';
 
 export interface SectorDepartment { key: string; name: string; code: string; recommended: boolean }
 export interface SectorConfig {
@@ -31,7 +32,7 @@ export interface SectorConfig {
 
 const ALL: Record<SectorKey, SectorConfig> = {
   education: education as SectorConfig, government: government as SectorConfig, healthcare: healthcare as SectorConfig,
-  corporate: corporate as SectorConfig, ngo: ngo as SectorConfig,
+  corporate: corporate as SectorConfig, ngo: ngo as SectorConfig, manufacturing: manufacturing as SectorConfig,
 };
 
 export const SECTORS: { key: SectorKey; name: string; description: string }[] =
@@ -41,6 +42,7 @@ export const isSectorKey = (k: unknown): k is SectorKey => typeof k === 'string'
 export const bundledSector = (k?: string | null): SectorConfig | null => (isSectorKey(k) ? ALL[k] : null);
 
 const MAP: Record<string, SectorKey> = {
+  'Manufacturing': 'manufacturing', 'Manufacturing / Industrial': 'manufacturing', 'Industrial': 'manufacturing', 'Factory': 'manufacturing', 'Processing': 'manufacturing',
   'University': 'education', 'Polytechnic': 'education', 'College': 'education', 'Primary School': 'education', 'Secondary School': 'education',
   'Education / School / University': 'education',
   'Government Ministry': 'government', 'Government Department': 'government', 'Government Agency': 'government', 'Local Government': 'government',
