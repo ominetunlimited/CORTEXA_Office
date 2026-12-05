@@ -149,7 +149,7 @@ type Row = Record<string, any>; // eslint-disable-line @typescript-eslint/no-exp
 export async function loadWorkspace(userId: string, email: string, preferredOrg?: string): Promise<Result<Workspace | null>> {
   const sb = supabase();
   const mem = await sb.from('memberships')
-    .select('org_id,title,department_id,status,roles(key,name),organisations(id,name,org_type,country,currency,timezone,created_at,status)')
+    .select('org_id,title,department_id,status,roles(key,name),organisations(id,name,org_type,country,currency,timezone,created_at,status,address,official_email,phone,logo_initials,ref_prefix)')
     .eq('user_id', userId).eq('status', 'active').order('created_at', { ascending: true });
   if (mem.error) return fail(mem.error);
   const rows = (mem.data ?? []) as unknown as Row[];
@@ -171,9 +171,9 @@ export async function loadWorkspace(userId: string, email: string, preferredOrg?
   const ccy = (o.currency as string) || 'USD';
   const org: Organisation = {
     id: orgId, name: o.name, type: (o.org_type as OrgType) ?? 'Other / Not listed',
-    logoInitials: String(o.name).slice(0, 2).toUpperCase(), address: '', email, phone: '',
+    logoInitials: (o.logo_initials as string) || String(o.name).slice(0, 2).toUpperCase(), address: (o.address as string) ?? '', email: (o.official_email as string) || email, phone: (o.phone as string) ?? '',
     country: o.country ?? undefined,
-    refPrefix: String(o.name).slice(0, 3).toUpperCase().replace(/[^A-Z]/g, 'X'),
+    refPrefix: (o.ref_prefix as string) || String(o.name).slice(0, 3).toUpperCase().replace(/[^A-Z]/g, 'X'),
     approvalChain: ['Department Head', 'Executive', 'Organisation Admin'],
     notificationPrefs: ['Meetings', 'Tasks', 'Approvals', 'Correspondence', 'Deadlines', 'System']
       .map((category) => ({ category, inApp: true, email: category !== 'Correspondence' && category !== 'System', browser: false })),
@@ -364,4 +364,10 @@ export async function updateBillingProfile(orgId: string, p: BillingProfileRow):
 export async function startTrial(orgId: string, plan = 'professional'): Promise<Result<string>> {
   const { data, error } = await supabase().rpc('start_trial', { p_org: orgId, p_plan: plan });
   return error ? fail(error) : { ok: true, data: str(data) };
+}
+
+export interface OrgProfilePatch { name: string; address: string; email: string; phone: string; logoInitials: string; refPrefix: string }
+export async function updateOrgProfile(orgId: string, p: OrgProfilePatch): Promise<Result> {
+  const { error } = await supabase().rpc('update_org_profile', { p_org: orgId, p_name: p.name, p_address: p.address, p_email: p.email, p_phone: p.phone, p_logo_initials: p.logoInitials, p_ref_prefix: p.refPrefix });
+  return error ? fail(error) : { ok: true };
 }

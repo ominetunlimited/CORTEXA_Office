@@ -1835,12 +1835,24 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const updateOrg = useCallback((patch: Partial<Organisation>) => {
     if (!canUser('manageOrg')) { toast('Only administrators can change organisation settings.', 'error'); return; }
+    if (BACKEND_MODE) {
+      // Saved on the server; the screen then reloads what the server accepted.
+      const cur = dbRef.current.orgs.find((x) => x.id === me!.orgId);
+      if (!cur) return;
+      const m = { ...cur, ...patch };
+      void idn.updateOrgProfile(cur.id, { name: m.name, address: m.address ?? '', email: m.email ?? '', phone: m.phone ?? '', logoInitials: m.logoInitials ?? '', refPrefix: m.refPrefix ?? '' })
+        .then(async (r) => {
+          if (!r.ok) return toast(r.error ?? 'Could not save organisation settings.', 'error');
+          await refreshWorkspace(); toast('Organisation settings saved');
+        });
+      return;
+    }
     mutate((dd) => {
       const o = dd.orgs.find((x) => x.id === me!.orgId);
       if (o) { Object.assign(o, patch); audit(dd, 'Updated organisation settings', 'organisation', o.name, o.id); }
     });
     toast('Organisation settings saved');
-  }, [canUser, mutate, me, toast]);
+  }, [canUser, mutate, me, toast, refreshWorkspace]);
 
   const setNotificationPrefs = useCallback((prefs: Organisation['notificationPrefs']) => {
     mutate((dd) => {
@@ -2227,7 +2239,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     if (!BACKEND_MODE || !m) return true;          // demo mode, or states not readable: never hide work
     return m[key] === undefined ? true : m[key] === 'active';
   }, [org]);
-  const sector = useMemo<SectorConfig | null>(() => org?.sectorConfig ?? bundledSector(org?.sector), [org]);
+  const sector = useMemo<SectorConfig | null>(() => org?.sectorConfig ?? bundledSector(org?.sector ?? (org ? sectorForOrgType(org.type) : undefined)), [org]);
   const myAI = useMemo(() => flag('ai') && (me?.aiEnabled ?? false), [flag, me]);
 
   /* ── value ── */

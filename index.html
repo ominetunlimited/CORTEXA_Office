@@ -22,12 +22,7 @@
     <link rel="icon" href="brand/png/cortexa-office-favicon-32.png" type="image/png" sizes="32x32" />
     <link rel="icon" href="brand/png/cortexa-office-favicon-16.png" type="image/png" sizes="16x16" />
     <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&family=IBM+Plex+Mono:wght@400;500;600&display=swap"
-      rel="stylesheet"
-    />
+    <link rel="preload" href="fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
     <style>
       /* Inline boot styles — independent of the app bundle so a startup
          failure always produces visible feedback, never a blank page. */
@@ -36,7 +31,7 @@
         position: fixed; inset: 0; display: flex; flex-direction: column;
         align-items: center; justify-content: center; gap: 18px;
         background: #170F42; color: #F4F1E8;
-        font-family: "DM Sans", system-ui, sans-serif;
+        font-family: "Inter Variable", Inter, system-ui, "Segoe UI", Roboto, sans-serif;
       }
       #boot-splash img { width: 72px; height: 72px; animation: bootpulse 1.4s ease-in-out infinite; }
       #boot-splash .on-light { display: none; }
@@ -52,9 +47,9 @@
         position: fixed; inset: 0; display: none; flex-direction: column;
         align-items: center; justify-content: center; gap: 12px; padding: 24px; text-align: center;
         background: #170F42; color: #F4F1E8; box-sizing: border-box;
-        font-family: "DM Sans", system-ui, sans-serif;
+        font-family: "Inter Variable", Inter, system-ui, "Segoe UI", Roboto, sans-serif;
       }
-      #boot-error h1 { font-family: "Manrope", sans-serif; font-size: 19px; margin: 0; }
+      #boot-error h1 { font-family: "Inter Variable", Inter, system-ui, "Segoe UI", sans-serif; font-weight: 700; font-size: 19px; margin: 0; }
       #boot-error p { font-size: 13px; opacity: 0.8; margin: 0; max-width: 520px; line-height: 1.6; }
       #boot-error code {
         display: inline-block; background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.15);

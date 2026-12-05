@@ -8,10 +8,12 @@
    Everything resolves relative to the worker's own scope, so the worker is
    safe whether CORTEXA is hosted at a domain root or a sub-path.           */
 
-const CACHE = 'cortexa-shell-v5';
+const CACHE = 'cortexa-shell-v6';
 
 self.addEventListener('install', (event) => {
-  const shell = ['./', './index.html', './manifest.webmanifest', './favicon.svg', './favicon.ico'];
+  const shell = ['./', './index.html', './manifest.webmanifest', './favicon.svg', './favicon.ico',
+    './fonts/inter-latin-wght-normal.woff2', './fonts/inter-latin-ext-wght-normal.woff2',
+    './fonts/ibm-plex-mono-latin-400-normal.woff2', './fonts/ibm-plex-mono-latin-500-normal.woff2', './fonts/ibm-plex-mono-latin-600-normal.woff2'];
   event.waitUntil(
     caches
       .open(CACHE)

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useStore, approvalRolesFor } from '../lib/store';
 import type { Route, NotificationItem } from '../lib/types';
 import { relTime, cx, fmtTime12, daysUntil } from '../lib/utils';
@@ -8,7 +8,7 @@ import { QAHost, type QAKey } from './quick';
 import {
   IcGrid, IcInbox, IcStamp, IcEnvelope, IcSeal, IcFile, IcUsers, IcCheckSquare,
   IcCalendar, IcBook, IcColumns, IcChart, IcArchive, IcShield, IcBell, IcSearch,
-  IcSpark, IcPlus, IcLogout, IcMenu, IcX, IcSend, CortexaSeal, IcChevD, IcMail,
+  IcSpark, IcPlus, IcLogout, IcMenu, IcSidebar, IcX, IcSend, CortexaSeal, IcChevD, IcMail,
   IcPaperclip, IcEdit, IcRegistry, IcClock, IcCheck,
 } from './icons';
 import { SESSION_IDLE_MS, SESSION_ABS_MS } from '../lib/security';
@@ -103,6 +103,11 @@ export function Shell({ children }: { children: React.ReactNode }) {
   const [qa, setQa] = useState<QAKey>(null);
   const [quickOpen, setQuickOpen] = useState(false);
   const [userOpen, setUserOpen] = useState(false);
+  /* Desktop sidebar: 248px expanded, 72px icon rail. The choice is a per-device convenience. */
+  const [rail, setRail] = useState(() => { try { return localStorage.getItem('cortexa.sidebar') === 'rail'; } catch { return false; } });
+  const [tip, setTip] = useState<{ label: string; top: number } | null>(null);
+  const toggleRail = useCallback(() => setRail((r) => { const n = !r; try { localStorage.setItem('cortexa.sidebar', n ? 'rail' : 'full'); } catch { /* storage unavailable */ } return n; }), []);
+  const showTip = (label: string) => (e: React.SyntheticEvent<HTMLElement>) => { if (rail) setTip({ label, top: e.currentTarget.getBoundingClientRect().top + e.currentTarget.offsetHeight / 2 }); };
   const now = useClock();
 
   /* session lifecycle — activity keep-alive, idle + absolute expiry */
@@ -130,6 +135,9 @@ export function Shell({ children }: { children: React.ReactNode }) {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         window.dispatchEvent(new CustomEvent('cortexa:focus-search'));
+      } else if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === 'b') {
+        e.preventDefault();
+        toggleRail();
       }
     };
     window.addEventListener('keydown', h);
@@ -230,26 +238,28 @@ export function Shell({ children }: { children: React.ReactNode }) {
       {/* ── sidebar ── */}
       {sideOpen && <div className="fixed inset-0 z-40 bg-pine-950/50 lg:hidden anim-fade" onClick={() => setSideOpen(false)} />}
       <aside className={cx(
-        'fixed lg:sticky top-0 z-40 h-screen w-[248px] shrink-0 bg-pine-900 sidebar-texture text-pine-200 flex flex-col transition-transform duration-300 lg:translate-x-0',
-        sideOpen ? 'translate-x-0' : '-translate-x-full',
+        'fixed lg:sticky top-0 z-40 h-screen w-[248px] shrink-0 transition-[width,transform] bg-pine-900 sidebar-texture text-pine-200 flex flex-col transition-transform duration-300 lg:translate-x-0',
+        sideOpen ? 'translate-x-0' : '-translate-x-full', rail && 'lg:w-[72px]',
       )}>
         <button className="lg:hidden absolute right-3 top-4 text-pine-200 hover:text-white cursor-pointer" onClick={() => setSideOpen(false)} aria-label="Close menu"><IcX size={18} /></button>
-        <div className="px-4 pt-5 pb-4">
-          <BrandLockup surface="onDark" size={42} />
-          <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-pine-300/70 mt-3.5 truncate">{org?.name ?? 'Workspace'}</p>
+        <div className={cx('px-4 pt-5 pb-4', rail && 'lg:px-0 lg:flex lg:flex-col lg:items-center')}>
+          <span className={cx(rail && 'lg:hidden')}><BrandLockup surface="onDark" size={42} /></span>
+          {rail && <span className="hidden lg:block"><BrandSymbol surface="onDark" size={38} /></span>}
+          <p className={cx('text-[10px] font-bold uppercase tracking-[0.16em] text-pine-300/70 mt-3.5 truncate', rail && 'lg:hidden')}>{org?.name ?? 'Workspace'}</p>
         </div>
         <div className="mx-4 border-t border-white/10" />
         <nav className="flex-1 overflow-y-auto px-2.5 py-3 space-y-4">
           {NAV.map((g) => (
             <div key={g.section}>
-              <p className="px-2.5 mb-1 text-[9.5px] font-bold uppercase tracking-[0.18em] text-pine-300/70">{g.section}</p>
+              <p className={cx('px-2.5 mb-1 text-[9.5px] font-bold uppercase tracking-[0.18em] text-pine-300/70', rail && 'lg:hidden')}>{g.section}</p>
+              {rail && <div className="hidden lg:block mx-3 mb-2 border-t border-white/10" />}
               <div className="space-y-0.5">
                 {g.items.map((it) => (
-                  <button key={it.name} className={cx('nav-item', isActive(it.name) && 'active')} onClick={() => navTo({ name: it.name })}
-                    onPointerEnter={() => { const v = viewForRoute(it.name); if (v) prefetchView(v); }} onFocus={() => { const v = viewForRoute(it.name); if (v) prefetchView(v); }}>
+                  <button key={it.name} aria-label={rail ? it.label : undefined} aria-current={isActive(it.name) ? 'page' : undefined} className={cx('nav-item relative', rail && 'rail', isActive(it.name) && 'active')} onClick={() => navTo({ name: it.name })}
+                    onPointerEnter={(e) => { showTip(it.label)(e); const v = viewForRoute(it.name); if (v) prefetchView(v); }} onPointerLeave={() => setTip(null)} onBlur={() => setTip(null)} onFocus={(e) => { showTip(it.label)(e); const v = viewForRoute(it.name); if (v) prefetchView(v); }}>
                     <it.icon size={16} />
-                    <span className="flex-1 text-left">{it.label}</span>
-                    {!!it.badge && <span className={cx('text-[10px] font-mono font-semibold text-white rounded px-1.5 py-px', it.badgeTone)}>{it.badge}</span>}
+                    <span className={cx('flex-1 text-left', rail && 'lg:hidden')}>{it.label}</span>
+                    {!!it.badge && <span className={cx('text-[10px] font-mono font-semibold text-white rounded px-1.5 py-px', it.badgeTone, rail && 'lg:absolute lg:top-0.5 lg:right-2 lg:px-1 lg:text-[9px]')}>{it.badge}</span>}
                   </button>
                 ))}
               </div>
@@ -257,17 +267,23 @@ export function Shell({ children }: { children: React.ReactNode }) {
           ))}
           {showAdmin && (
             <div>
-              <p className="px-2.5 mb-1 text-[9.5px] font-bold uppercase tracking-[0.18em] text-pine-300/70">Administration</p>
-              <button className={cx('nav-item', isActive('admin') && 'active')} onClick={() => navTo({ name: 'admin' })}>
-                <IcShield size={16} /><span className="flex-1 text-left">Admin Console</span>
+              <p className={cx('px-2.5 mb-1 text-[9.5px] font-bold uppercase tracking-[0.18em] text-pine-300/70', rail && 'lg:hidden')}>Administration</p>
+              {rail && <div className="hidden lg:block mx-3 mb-2 border-t border-white/10" />}
+              <button aria-label={rail ? 'Admin Console' : undefined} className={cx('nav-item', rail && 'rail', isActive('admin') && 'active')} onClick={() => navTo({ name: 'admin' })}
+                onPointerEnter={showTip('Admin Console')} onPointerLeave={() => setTip(null)} onFocus={showTip('Admin Console')} onBlur={() => setTip(null)}>
+                <IcShield size={16} /><span className={cx('flex-1 text-left', rail && 'lg:hidden')}>Admin Console</span>
               </button>
             </div>
           )}
         </nav>
-        <div className="px-4 py-3 border-t border-white/10">
-          <div className="flex items-center gap-2.5">
+        <div className={cx('px-4 py-3 border-t border-white/10', rail && 'lg:px-2')}>
+          <button type="button" onClick={toggleRail} aria-expanded={!rail} aria-label={rail ? 'Expand sidebar' : 'Collapse sidebar'} title={`${rail ? 'Expand' : 'Collapse'} sidebar (Ctrl+B)`}
+            className={cx('hidden lg:flex items-center gap-2.5 w-full rounded-md px-2.5 py-[7px] mb-2 text-[12px] text-pine-300 hover:text-white hover:bg-white/[0.07] cursor-pointer', rail && 'justify-center px-0')}>
+            <IcSidebar size={16} />{!rail && <span>Collapse</span>}
+          </button>
+          <div className={cx('flex items-center gap-2.5', rail && 'lg:flex-col lg:gap-2')}>
             {me && <Avatar name={me.name} color={me.color} size={34} />}
-            <div className="min-w-0 flex-1">
+            <div className={cx('min-w-0 flex-1', rail && 'lg:hidden')}>
               <p className="text-[12.5px] font-semibold text-white truncate">{me?.name}</p>
               <p className="text-[10.5px] text-pine-200 truncate">{me?.title}</p>
             </div>
@@ -275,9 +291,10 @@ export function Shell({ children }: { children: React.ReactNode }) {
               <IcLogout size={16} />
             </button>
           </div>
-          <p className="text-[9.5px] text-pine-300/70 mt-2.5 leading-relaxed">Your office never closes.<br />Work never stops.</p>
+          <p className={cx('text-[9.5px] text-pine-300/70 mt-2.5 leading-relaxed', rail && 'lg:hidden')}>Your office never closes.<br />Work never stops.</p>
         </div>
       </aside>
+      {rail && tip && <div role="tooltip" className="hidden lg:block fixed z-50 -translate-y-1/2 rounded-md bg-pine-950 text-white text-[12px] font-medium px-2.5 py-1.5 shadow-lg pointer-events-none" style={{ left: 80, top: tip.top }}>{tip.label}</div>}
 
       {/* ── main column ── */}
       <div className="flex-1 min-w-0 flex flex-col ledger-bg">
