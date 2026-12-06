@@ -32,7 +32,7 @@ const KIND_TONE: Record<MinuteKind, string> = {
 /** The defining workflow: minute a document, forward it with an instruction,
  *  receive the response, and keep the whole trail in one place. */
 export function MinutingPanel({ d }: { d: DocumentRecord }) {
-  const { me, users, canUser, minuteDocument, db } = useStore();
+  const { me, users, canUser, minuteDocument, db, backend } = useStore();
   const entries = d.minutes ?? [];
   const holder = users.find((u) => u.id === d.routeToUserId);
   const mine = !!me && d.routeToUserId === me.id;
@@ -70,12 +70,15 @@ export function MinutingPanel({ d }: { d: DocumentRecord }) {
     else if (m === 'Minute' || m === 'Closed') setTo('');
   };
 
-  const submit = () => {
-    setErr('');
-    const r = minuteDocument(d.id, {
+  const [saving, setSaving] = useState(false);
+  const submit = async () => {
+    if (saving) return;
+    setErr(''); setSaving(true);
+    const r = await minuteDocument(d.id, {
       kind: mode, text, toUserId: allowsTo && to ? to : undefined,
       dueDate: mode === 'Instruction' ? due : undefined, urgent: urgent && needsTo, attachments: mode === 'Response' || mode === 'Instruction' ? files : undefined,
     });
+    setSaving(false);
     if (!r.ok) { setErr(r.error ?? 'Could not save the minute.'); return; }
     setText(''); setTo(''); setDue(''); setUrgent(false); setFiles([]);
     setMode('Minute');
@@ -173,7 +176,7 @@ export function MinutingPanel({ d }: { d: DocumentRecord }) {
               placeholder={mode === 'Instruction' ? 'e.g. Please review the budget annex and advise by Friday.' : mode === 'Response' ? 'e.g. Reviewed. Figures reconcile; revised annex attached.' : 'Write the official minute…'} />
           </Field>
 
-          {(mode === 'Response' || mode === 'Instruction') && (
+          {!backend && (mode === 'Response' || mode === 'Instruction') && (
             <div>
               <label className="label" htmlFor="mn-files">Attach files (optional)</label>
               <input id="mn-files" type="file" multiple className="input !py-1.5"

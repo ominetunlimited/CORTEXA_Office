@@ -104,7 +104,7 @@ export function Documents() {
 /* ── detail ──────────────────────────────────────────────────────────── */
 function DocDetail({ d, onClose }: { d: DocumentRecord; onClose: () => void }) {
   const {
-    db, me, users, departments, nav, canUser,
+    db, me, users, departments, nav, canUser, backend, docDownload,
     addDocumentVersion, updateDocument, restoreVersion, addComment, linkToMatter,
     archiveRecord, restoreRecord, decideApproval,
     addDocTag, removeDocTag, lockDocument, unlockDocument, shareDocument, unshareDocument,
@@ -150,6 +150,12 @@ function DocDetail({ d, onClose }: { d: DocumentRecord; onClose: () => void }) {
     ? approval.chain[approval.currentStep] : undefined;
 
   const doDownload = () => {
+    if (backend) {
+      if (d.storageKey) { void docDownload(d.id); return; }
+      download(d.fileName.replace(/\.[^.]+$/, '') + '.txt', d.body ?? d.title);
+      toast('Text of the record saved', 'info');
+      return;
+    }
     const content = d.body ?? `${d.title}\n${d.fileNumber}\n\nDocument content is stored in the object store in production deployments. This demo exports the record metadata and extracted text.`;
     download(d.fileName.replace(/\.[^.]+$/, '') + '.txt', content);
     toast('Secure download prepared', 'info');
@@ -351,7 +357,7 @@ function DocDetail({ d, onClose }: { d: DocumentRecord; onClose: () => void }) {
             {!d.lock && canUser('create') && !lockedByOther && (
               <button className="btn-ghost btn-sm" onClick={() => lockDocument(d.id)}><IcLock size={12} /> Lock for editing</button>
             )}
-            {canUser('create') && !d.originalKb && (
+            {!backend && canUser('create') && !d.originalKb && (
               <button className="btn-ghost btn-sm" onClick={() => compressDocument(d.id)} title="Reduce stored size of a heavy file"><IcDownload size={12} /> Compress file</button>
             )}
             {isSensitive && canUser('archive') && (
@@ -392,7 +398,7 @@ function DocDetail({ d, onClose }: { d: DocumentRecord; onClose: () => void }) {
       </div>
 
       {/* new version modal */}
-      <VersionModal open={verOpen} onClose={() => setVerOpen(false)} onSave={(note) => { addDocumentVersion(d.id, { note }); setVerOpen(false); }} />
+      <VersionModal open={verOpen} onClose={() => setVerOpen(false)} onSave={(note, file) => { addDocumentVersion(d.id, { note, file, fileName: file?.name, sizeKb: file ? Math.max(1, Math.round(file.size / 1024)) : undefined }); setVerOpen(false); }} />
 
       {/* decide modal */}
       <Modal open={!!decideOpen} onClose={() => setDecideOpen(null)} title={`Decision: ${decideOpen}`}
@@ -476,9 +482,10 @@ function ShareModal({ open, onClose, docTitle, people, depts, onShare }: {
 /* ── password-gated secure delete ───────────────────────────────────── */
 function SecureDeleteModal({ open, onClose, doc, onDelete, onDone }: {
   open: boolean; onClose: () => void; doc: DocumentRecord;
-  onDelete: (password: string) => { ok: boolean; error?: string };
+  onDelete: (password: string) => { ok: boolean; error?: string } | Promise<{ ok: boolean; error?: string }>;
   onDone: () => void;
 }) {
+  const { backend } = useStore();
   const [pwd, setPwd] = useState('');
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
@@ -488,11 +495,12 @@ function SecureDeleteModal({ open, onClose, doc, onDelete, onDone }: {
     setBusy(true);
     /* small delay so the re-authentication feels deliberate, not instant */
     window.setTimeout(() => {
-      const r = onDelete(pwd);
-      setBusy(false);
-      if (!r.ok) { setErr(r.error ?? 'Unable to delete.'); setPwd(''); return; }
-      setPwd('');
-      onDone();
+      void Promise.resolve(onDelete(pwd)).then((r) => {
+        setBusy(false);
+        if (!r.ok) { setErr(r.error ?? 'Unable to delete.'); setPwd(''); return; }
+        setPwd('');
+        onDone();
+      });
     }, 450);
   };
   return (
@@ -503,8 +511,9 @@ function SecureDeleteModal({ open, onClose, doc, onDelete, onDone }: {
           {busy ? <><span className="animate-pulse">Verifying…</span></> : 'Verify & delete permanently'}
         </button></>}>
       <div className="rounded-md border border-clay-100 bg-clay-50 px-3 py-2.5 text-[12px] text-clay-700 leading-relaxed">
-        This permanently removes the file and all its versions from the register. It cannot be restored from the archive.
-        Your password is required and the deletion is written to the immutable audit trail.
+        {backend
+          ? 'This removes the document from the register for everyone. The record, its versions and its minutes are kept for accountability and cannot be changed. Your password is required and the removal is written to the audit trail. A document under legal hold cannot be removed.'
+          : 'This permanently removes the file and all its versions from the register. It cannot be restored from the archive. Your password is required and the deletion is written to the immutable audit trail.'}
       </div>
       <div className="mt-3">
         <Field label="Confirm with your password" req error={err || undefined}>
@@ -516,19 +525,20 @@ function SecureDeleteModal({ open, onClose, doc, onDelete, onDone }: {
   );
 }
 
-function VersionModal({ open, onClose, onSave }: { open: boolean; onClose: () => void; onSave: (note: string) => void }) {
+function VersionModal({ open, onClose, onSave }: { open: boolean; onClose: () => void; onSave: (note: string, file?: File) => void }) {
   const [note, setNote] = useState('');
   const [fname, setFname] = useState('');
+  const [file, setFile] = useState<File | undefined>();
   return (
     <Modal open={open} onClose={onClose} title="Record a new version" subtitle="Previous versions are preserved and restorable"
       footer={<><button className="btn-ghost" onClick={onClose}>Cancel</button>
-        <button className="btn-primary" disabled={!note.trim()} onClick={() => { onSave(note.trim()); setNote(''); setFname(''); }}>Save version</button></>}>
+        <button className="btn-primary" disabled={!note.trim()} onClick={() => { onSave(note.trim(), file); setNote(''); setFname(''); setFile(undefined); }}>Save version</button></>}>
       <div className="space-y-3">
         <Field label="Change description" req>
           <input className="input" value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Incorporated legal comments" />
         </Field>
         <Field label="Replacement file (optional)">
-          <input type="file" className="input !py-1.5" onChange={(e) => setFname(e.target.files?.[0]?.name ?? '')} />
+          <input type="file" className="input !py-1.5" onChange={(e) => { setFile(e.target.files?.[0]); setFname(e.target.files?.[0]?.name ?? ''); }} />
           {fname && <p className="text-[11px] text-ink-faint mt-1 font-mono">{fname}</p>}
         </Field>
       </div>

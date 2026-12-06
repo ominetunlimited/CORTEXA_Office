@@ -3,7 +3,7 @@ import { useStore } from '../lib/store';
 import { Modal, Field, Seg, Toggle } from './ui';
 import {
   CORR_TYPES, PRIORITIES, SECURITY_LEVELS, DOC_CATEGORIES, DISPATCH_METHODS,
-  RESPONSE_OPTIONS, type CorrType, type Priority, type SecurityLevel, type DocCategory,
+  RESPONSE_OPTIONS, type CorrType, type Priority, type SecurityLevel, type DocCategory, type DocumentRecord,
   type DispatchMethod, type ResponseOption,
 } from '../lib/types';
 import { dateOnly, fmtDate } from '../lib/utils';
@@ -184,7 +184,8 @@ function CorrForm({ open, onClose, presetDir }: { open: boolean; onClose: () => 
 
 /* ── Upload document ─────────────────────────────────────────────────── */
 function DocForm({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const { departments, db, me, addDocument, nav, toast } = useStore();
+  const { departments, db, me, addDocument, nav, toast, backend } = useStore();
+  const [file, setFile] = useState<File | null>(null);
   const [title, setTitle] = useState('');
   const [category, setCategory] = useState<DocCategory>('Report');
   const [departmentId, setDepartmentId] = useState('');
@@ -205,7 +206,8 @@ function DocForm({ open, onClose }: { open: boolean; onClose: () => void }) {
     setFileError('');
     const head = await readHead(f, 8);
     const check = validateUpload(f, head);
-    if (!check.ok) { setFileError(check.error ?? 'This file cannot be accepted.'); setFileName(''); setSizeKb(0); return; }
+    if (!check.ok) { setFileError(check.error ?? 'This file cannot be accepted.'); setFileName(''); setSizeKb(0); setFile(null); return; }
+    setFile(f);
     setFileName(check.safeName ?? sanitizeFilename(f.name));
     setSizeKb(Math.max(8, Math.round(f.size / 1024)));
     if (!title) setTitle(check.safeName!.replace(/\.[^.]+$/, '').replace(/[-_]/g, ' '));
@@ -223,6 +225,18 @@ function DocForm({ open, onClose }: { open: boolean; onClose: () => void }) {
     if (!title.trim() || !fileName.trim() || uploading) return;
     setUploading(true);
     setProgress(0);
+    if (backend) {
+      /* real upload: the bytes go to private storage, then the server confirms size and checksum */
+      void (async () => {
+        const doc = await addDocument({
+          title: title.trim(), category, departmentId: departmentId || undefined, security,
+          fileName: sanitizeFilename(fileName.trim()), sizeKb, body: body.trim() || undefined, ocr: isScan, file: file ?? undefined,
+        });
+        setUploading(false);
+        if (doc) { onClose(); setTitle(''); setFileName(''); setFile(null); setBody(''); setMatterId(''); setTried(false); setFileError(''); nav({ name: 'documents', id: doc.id }); }
+      })();
+      return;
+    }
     /* simulate a streamed, integrity-checked upload so the UI never freezes or double-submits */
     const iv = window.setInterval(() => {
       setProgress((p) => Math.min(100, p + 14 + Math.random() * 10));
@@ -240,7 +254,7 @@ function DocForm({ open, onClose }: { open: boolean; onClose: () => void }) {
         originalKb: stored < original ? original : undefined,
         body: body.trim() || undefined, ocr: isScan, matterId: matterId || undefined,
         status: 'Approved',
-      });
+      }) as DocumentRecord | null;
       if (stored < original) toast(`Heavy file compressed on upload — saved ${original - stored} KB`, 'info');
       setUploading(false);
       setProgress(0);
