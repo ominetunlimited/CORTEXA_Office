@@ -499,6 +499,7 @@ export interface Correspondence {
   relatedCorrId?: string;
   ocrText?: string;
   archived: boolean;
+  rowVersion?: number;       // server copies only: used to detect edits made by someone else
 }
 
 export interface DocVersion {

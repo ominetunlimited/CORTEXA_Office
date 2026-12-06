@@ -19,6 +19,7 @@ import { DEMO_MODE } from './config';
 import { BACKEND_MODE, supabase } from './supabase';
 import * as docsvc from './docs-service';
 import * as tsk from './tasks-service';
+import * as corrsvc from './corr-service';
 import * as idn from './identity';
 import { bundledSector, sectorForOrgType, type SectorConfig } from './sectors';
 
@@ -154,9 +155,9 @@ interface StoreCtx {
   searchAll: (q: string) => SearchResults;
   askAssistant: (q: string) => { answer: string; links: { label: string; route: Route }[] };
   /* mutations */
-  registerCorrespondence: (input: Partial<Correspondence> & Pick<Correspondence, 'direction' | 'subject' | 'type'>) => Correspondence | null;
+  registerCorrespondence: (input: Partial<Correspondence> & Pick<Correspondence, 'direction' | 'subject' | 'type'>) => MaybeP<Correspondence | null>;
   updateCorrespondence: (id: string, patch: Partial<Correspondence>, label?: string, notifyUserId?: string, notifyMsg?: string) => void;
-  respondCorrespondence: (id: string, fields: { subject: string; recipient: string; recipientOrg?: string; method: Correspondence['dispatchMethod']; notes?: string }) => Correspondence | null;
+  respondCorrespondence: (id: string, fields: { subject: string; recipient: string; recipientOrg?: string; method: Correspondence['dispatchMethod']; notes?: string }) => MaybeP<Correspondence | null>;
   addDocument: (input: Partial<DocumentRecord> & Pick<DocumentRecord, 'title' | 'category' | 'fileName'> & { file?: File }) => MaybeP<DocumentRecord | null>;
   docDownload: (docId: string, version?: string) => Promise<void>;
   addDocumentVersion: (docId: string, input: { fileName?: string; sizeKb?: number; note: string; body?: string; file?: File }) => void;
@@ -532,13 +533,16 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     const orgId = dbRef.current.orgs[0]?.id;
     const uid_ = dbRef.current.session.userId;
     if (!orgId || !uid_) return;
-    const [t, tc, n, nt] = await Promise.all([tsk.listTasks(orgId), tsk.listTaskComments(orgId), tsk.listNotes(orgId), tsk.listNotifications(orgId, uid_)]);
+    const [t, tc, n, nt, co, cc] = await Promise.all([tsk.listTasks(orgId), tsk.listTaskComments(orgId), tsk.listNotes(orgId), tsk.listNotifications(orgId, uid_),
+      corrsvc.listCorrespondence(orgId), corrsvc.listCorrComments(orgId)]);
     if (dbRef.current.orgs[0]?.id !== orgId) return;
     mutate((dd) => {
       if (t.ok && t.data) dd.tasks = t.data;
       if (tc.ok && tc.data) dd.comments = [...dd.comments.filter((x) => x.targetType !== 'task'), ...tc.data];
       if (n.ok && n.data) dd.notes = n.data;
       if (nt.ok && nt.data) dd.notifications = nt.data;
+      if (co.ok && co.data) dd.correspondence = co.data;
+      if (cc.ok && cc.data) dd.comments = [...dd.comments.filter((x) => x.targetType !== 'correspondence'), ...cc.data];
     });
   }, [mutate]);
   useEffect(() => {
@@ -957,6 +961,15 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const registerCorrespondence = useCallback((input: Partial<Correspondence> & Pick<Correspondence, 'direction' | 'subject' | 'type'>) => {
     if (!canUser('register')) { toast('Your role cannot register correspondence.', 'error'); return null; }
+    if (BACKEND_MODE) {
+      return (async () => {
+        const r = await corrsvc.register(me!.orgId, input);
+        await reloadWork();
+        if (!r.ok || !r.data) { toast(r.error ?? 'The item could not be registered.', 'error'); return null; }
+        toast(`${r.data.ref} registered`);
+        return dbRef.current.correspondence.find((x) => x.id === r.data!.id) ?? null;
+      })();
+    }
     let created: Correspondence | null = null;
     mutate((dd) => {
       const dept = dd.departments.find((x) => x.id === input.departmentId);
@@ -992,9 +1005,15 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       else toast(`${(created as Correspondence).ref} registered`);
     }
     return created;
-  }, [canUser, mutate, me, toast]);
+  }, [canUser, mutate, me, toast, reloadWork]);
 
   const updateCorrespondence = useCallback((id: string, patch: Partial<Correspondence>, label = 'Updated correspondence', notifyUserId?: string, notifyMsg?: string) => {
+    if (BACKEND_MODE) {
+      const cur = dbRef.current.correspondence.find((x) => x.id === id);
+      if (!cur) { toast('That item is not available to you.', 'error'); return; }
+      void workAction(() => corrsvc.update(cur, patch));      // the server notifies the officer; no local notification is made
+      return;
+    }
     if (!own(db, db.correspondence, id)) { logDenied('correspondence', id); return; }
     mutate((dd) => {
       const c = own(dd, dd.correspondence, id);
@@ -1003,10 +1022,19 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       audit(dd, label, 'correspondence', c.subject, c.id);
       if (notifyUserId && notifyMsg) notify(dd, notifyUserId, 'Correspondence', label, notifyMsg, { name: 'correspondence', id });
     });
-  }, [mutate]);
+  }, [mutate, toast, workAction]);
 
   const respondCorrespondence = useCallback((id: string, fields: { subject: string; recipient: string; recipientOrg?: string; method: Correspondence['dispatchMethod']; notes?: string }) => {
     if (!canUser('respond')) { toast('Your role cannot dispatch responses.', 'error'); return null; }
+    if (BACKEND_MODE) {
+      return (async () => {
+        const r = await corrsvc.respond(id, fields);
+        await reloadWork();
+        if (!r.ok || !r.data) { toast(r.error ?? 'The response could not be dispatched.', 'error'); return null; }
+        toast(`Response ${r.data.ref} dispatched`);
+        return dbRef.current.correspondence.find((x) => x.id === r.data!.id) ?? null;
+      })();
+    }
     let out: Correspondence | null = null;
     if (!own(db, db.correspondence, id)) { logDenied('correspondence', id); return null; }
     mutate((dd) => {
@@ -1030,7 +1058,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     });
     if (out) toast(`Response ${ (out as Correspondence).ref } dispatched`);
     return out;
-  }, [canUser, mutate, me, toast]);
+  }, [canUser, mutate, me, toast, reloadWork]);
 
   /* ── documents ── */
 
@@ -1453,6 +1481,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const addComment = useCallback((targetType: CommentItem['targetType'], targetId: string, text: string) => {
     if (BACKEND_MODE && targetType === 'document') { docAction(() => docsvc.comment(targetId, text)); return; }
+    if (BACKEND_MODE && targetType === 'correspondence') { void workAction(() => corrsvc.comment(targetId, text)); return; }
     if (BACKEND_MODE && targetType === 'task') { void workAction(() => tsk.commentTask(targetId, text)); return; }
     mutate((dd) => {
       dd.comments.unshift({ id: uid('cm'), orgId: me!.orgId, targetType, targetId, userId: me!.id, text, at: new Date().toISOString() });
@@ -1494,6 +1523,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, [mutate]);
 
   const linkToMatter = useCallback((recordType: 'correspondence' | 'document' | 'meeting' | 'task', recordId: string, matterId: string) => {
+    if (BACKEND_MODE && recordType === 'correspondence') { toast('Matters are not stored on the server yet, so correspondence cannot be linked to one.', 'info'); return; }
     if (!own(db, db.matters, matterId)) { logDenied('matter', matterId); return; }
     mutate((dd) => {
       let title = '';
@@ -1757,6 +1787,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const archiveRecord = useCallback((kind: 'correspondence' | 'document' | 'matter' | 'meeting' | 'task', id: string) => {
     if (!canUser('archive')) { toast('Your role cannot archive records.', 'error'); return; }
     if (BACKEND_MODE && kind === 'document') { docAction(() => docsvc.archive(id, true), 'Record moved to institutional archive'); return; }
+    if (BACKEND_MODE && kind === 'correspondence') { void workAction(() => corrsvc.archive(id, true), 'Record moved to institutional archive'); return; }
     if (!(own(db, (db as unknown as Record<string, { id: string; orgId: string }[]>)[kind === 'correspondence' ? 'correspondence' : kind === 'document' ? 'documents' : kind === 'matter' ? 'matters' : kind === 'meeting' ? 'meetings' : 'tasks'] as { id: string; orgId: string }[], id))) { logDenied(kind, id); return; }
     mutate((dd) => {
       const map: Record<string, { id: string; orgId: string; archived?: boolean; title?: string; subject?: string }[]> = {
@@ -1771,10 +1802,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       audit(dd, `Archived ${kind}`, kind, (r as { title?: string; subject?: string }).title ?? (r as { subject?: string }).subject ?? id, id);
     });
     toast('Record moved to institutional archive', 'info');
-  }, [canUser, mutate, toast]);
+  }, [canUser, mutate, toast, workAction]);
 
   const restoreRecord = useCallback((kind: 'correspondence' | 'document' | 'matter' | 'meeting' | 'task', id: string) => {
     if (BACKEND_MODE && kind === 'document') { docAction(() => docsvc.archive(id, false), 'Restored from the archive'); return; }
+    if (BACKEND_MODE && kind === 'correspondence') { void workAction(() => corrsvc.archive(id, false), 'Restored from the archive'); return; }
     mutate((dd) => {
       const map: Record<string, { id: string; orgId: string; archived?: boolean; title?: string; subject?: string }[]> = {
         correspondence: dd.correspondence, document: dd.documents, matter: dd.matters, meeting: dd.meetings, task: dd.tasks,
@@ -1788,7 +1820,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       audit(dd, `Restored ${kind} from archive`, kind, (r as { title?: string; subject?: string }).title ?? id, id);
     });
     toast('Record restored to the active register');
-  }, [mutate, toast]);
+  }, [mutate, toast, workAction]);
 
   /* ── directory & admin ── */
 
