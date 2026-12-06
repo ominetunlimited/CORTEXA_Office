@@ -103,13 +103,17 @@ function NoteEditor({ note, onClose }: { note?: NoteItem; onClose: () => void })
   const [dept, setDept] = useState(note?.departmentId ?? me?.departmentId ?? '');
   const [remind, setRemind] = useState(toLocalInput(note?.remindAt));
   const [err, setErr] = useState('');
-  const save = () => {
-    const r = saveNote({ id: note?.id, title, body, visibility: vis, departmentId: dept || undefined, remindAt: remind || undefined });
+  const [busy, setBusy] = useState(false);
+  const save = async () => {
+    if (busy) return;
+    setBusy(true);
+    const r = await saveNote({ id: note?.id, title, body, visibility: vis, departmentId: dept || undefined, remindAt: remind || undefined });
+    setBusy(false);
     if (!r.ok) setErr(r.error ?? 'Could not save.'); else onClose();
   };
   return (
     <Modal open onClose={onClose} title={note ? 'Edit note' : 'New note'}
-      footer={<><button className="btn-ghost" onClick={onClose}>Cancel</button><button className="btn-primary" onClick={save}>Save note</button></>}>
+      footer={<><button className="btn-ghost" onClick={onClose}>Cancel</button><button className="btn-primary" disabled={busy} onClick={save}>{busy ? 'Saving…' : 'Save note'}</button></>}>
       <div className="space-y-3">
         <Field label="Title"><input className="input" value={title} maxLength={160} onChange={(e) => setTitle(e.target.value)} autoFocus /></Field>
         <Field label="Note"><textarea className="textarea" rows={6} maxLength={8000} value={body} onChange={(e) => setBody(e.target.value)} /></Field>

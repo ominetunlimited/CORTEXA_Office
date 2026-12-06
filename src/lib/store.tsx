@@ -18,6 +18,7 @@ import { enqueueIfOffline } from './offline';
 import { DEMO_MODE } from './config';
 import { BACKEND_MODE, supabase } from './supabase';
 import * as docsvc from './docs-service';
+import * as tsk from './tasks-service';
 import * as idn from './identity';
 import { bundledSector, sectorForOrgType, type SectorConfig } from './sectors';
 
@@ -174,7 +175,7 @@ interface StoreCtx {
   revokeDelegation: (id: string) => void;
   offboardPreview: (userId: string) => { tasks: number; documents: number; owned: number; delegations: number; sessions: number };
   offboardUser: (userId: string, successorId: string, reason: string) => MaybeP<{ ok: boolean; error?: string }>;
-  saveNote: (input: { id?: string; title: string; body: string; visibility: NoteVisibility; departmentId?: string; remindAt?: string; pinned?: boolean }) => { ok: boolean; error?: string };
+  saveNote: (input: { id?: string; title: string; body: string; visibility: NoteVisibility; departmentId?: string; remindAt?: string; pinned?: boolean }) => MaybeP<{ ok: boolean; error?: string }>;
   setNoteFlag: (id: string, patch: { pinned?: boolean; done?: boolean }) => void;
   deleteNote: (id: string) => void;
   minuteDocument: (docId: string, input: { kind: MinuteKind; text: string; toUserId?: string; dueDate?: string; urgent?: boolean; attachments?: MinuteAttachment[] }) => MaybeP<{ ok: boolean; error?: string }>;
@@ -185,7 +186,7 @@ interface StoreCtx {
   updateMeeting: (id: string, patch: Partial<Meeting>, label?: string) => void;
   setMeetingResponse: (id: string, response: ResponseOption) => void;
   completeMeeting: (id: string, minutes: { title: string; body: string }) => void;
-  createTask: (input: Partial<TaskItem> & Pick<TaskItem, 'title'>) => TaskItem | null;
+  createTask: (input: Partial<TaskItem> & Pick<TaskItem, 'title'>) => MaybeP<TaskItem | null>;
   updateTask: (id: string, patch: Partial<TaskItem>, label?: string) => void;
   decideApproval: (approvalId: string, decision: Exclude<ApprovalState, 'Pending'>, comment?: string) => void;
   createMemo: (input: { to: string; subject: string; body: string; departmentId?: string; security: SecurityLevel }) => DocumentRecord | null;
@@ -524,6 +525,37 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     if (!BACKEND_MODE || authState.status !== 'in' || !activeOrgId) return;
     void reloadDocuments();
   }, [authState.status, activeOrgId, reloadDocuments]);
+
+  /* Server-backed tasks, notes and notifications (Stage 4A). Refreshed every 30 seconds and whenever the tab regains focus. */
+  const reloadWork = useCallback(async () => {
+    if (!BACKEND_MODE) return;
+    const orgId = dbRef.current.orgs[0]?.id;
+    const uid_ = dbRef.current.session.userId;
+    if (!orgId || !uid_) return;
+    const [t, tc, n, nt] = await Promise.all([tsk.listTasks(orgId), tsk.listTaskComments(orgId), tsk.listNotes(orgId), tsk.listNotifications(orgId, uid_)]);
+    if (dbRef.current.orgs[0]?.id !== orgId) return;
+    mutate((dd) => {
+      if (t.ok && t.data) dd.tasks = t.data;
+      if (tc.ok && tc.data) dd.comments = [...dd.comments.filter((x) => x.targetType !== 'task'), ...tc.data];
+      if (n.ok && n.data) dd.notes = n.data;
+      if (nt.ok && nt.data) dd.notifications = nt.data;
+    });
+  }, [mutate]);
+  useEffect(() => {
+    if (!BACKEND_MODE || authState.status !== 'in' || !activeOrgId) return;
+    void reloadWork();
+    const iv = window.setInterval(() => { if (!document.hidden) void reloadWork(); }, 30000);
+    const onFocus = () => { void reloadWork(); };
+    window.addEventListener('focus', onFocus);
+    return () => { window.clearInterval(iv); window.removeEventListener('focus', onFocus); };
+  }, [authState.status, activeOrgId, reloadWork]);
+  const workAction = useCallback(async (run: () => Promise<{ ok: boolean; error?: string }>, okMsg?: string) => {
+    const r = await run();
+    await reloadWork();
+    if (!r.ok) toast(r.error ?? 'That could not be done.', 'error');
+    else if (okMsg) toast(okMsg);
+    return r;
+  }, [reloadWork, toast]);
 
   const resendInvite = useCallback(async (invitationId: string) => {
     if (!me || !canUser('manageUsers')) return { ok: false, error: 'Only administrators can resend invitations.' };
@@ -1353,6 +1385,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     if (input.remindAt && Number.isNaN(Date.parse(input.remindAt))) return { ok: false, error: 'That reminder time is not valid.' };
     const existing = input.id ? (dbRef.current.notes ?? []).find((n) => n.id === input.id) : undefined;
     if (input.id && (!existing || existing.orgId !== me.orgId || existing.authorId !== me.id)) return { ok: false, error: 'Only the author can change a note.' };
+    if (BACKEND_MODE) {
+      const remind = input.remindAt ? new Date(input.remindAt).toISOString() : undefined;
+      return workAction(() => tsk.saveNote(me.orgId, { ...input, title, body, remindAt: remind }), existing ? 'Note updated' : 'Note saved')
+        .then((r) => ({ ok: r.ok, error: r.error }));
+    }
     mutate((dd) => {
       dd.notes = dd.notes ?? [];
       const now = new Date().toISOString();
@@ -1371,16 +1408,18 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     });
     toast(existing ? 'Note updated' : 'Note saved');
     return { ok: true };
-  }, [mutate, me, toast]);
+  }, [mutate, me, toast, workAction]);
 
   const setNoteFlag = useCallback((id: string, patch: { pinned?: boolean; done?: boolean }) => {
+    if (BACKEND_MODE) { void workAction(() => tsk.setNoteFlags(id, patch)); return; }
     mutate((dd) => {
       const n = (dd.notes ?? []).find((x) => x.id === id && x.orgId === me?.orgId && x.authorId === me?.id);
       if (n) Object.assign(n, patch);
     });
-  }, [mutate, me]);
+  }, [mutate, me, workAction]);
 
   const deleteNote = useCallback((id: string) => {
+    if (BACKEND_MODE) { void workAction(() => tsk.deleteNote(id), 'Note deleted'); return; }
     mutate((dd) => {
       const n = (dd.notes ?? []).find((x) => x.id === id && x.orgId === me?.orgId && x.authorId === me?.id);
       if (!n) return;
@@ -1388,7 +1427,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       audit(dd, 'Deleted note', 'note', n.title || 'Untitled note');
     });
     toast('Note deleted', 'info');
-  }, [mutate, me, toast]);
+  }, [mutate, me, toast, workAction]);
 
   /* due reminders become a notification once, for the author only */
   useEffect(() => {
@@ -1397,6 +1436,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       const now = Date.now();
       const due = (dbRef.current.notes ?? []).filter((n) => n.orgId === me.orgId && n.authorId === me.id && n.remindAt && !n.reminded && Date.parse(n.remindAt) <= now);
       if (!due.length) return;
+      if (BACKEND_MODE) { void tsk.fireNoteReminders(me.orgId).then(() => reloadWork()); return; }
       mutate((dd) => {
         for (const n of dd.notes ?? []) {
           if (due.some((x) => x.id === n.id)) {
@@ -1409,15 +1449,16 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     tick();
     const iv = window.setInterval(tick, 30000);
     return () => window.clearInterval(iv);
-  }, [me, mutate]);
+  }, [me, mutate, reloadWork]);
 
   const addComment = useCallback((targetType: CommentItem['targetType'], targetId: string, text: string) => {
     if (BACKEND_MODE && targetType === 'document') { docAction(() => docsvc.comment(targetId, text)); return; }
+    if (BACKEND_MODE && targetType === 'task') { void workAction(() => tsk.commentTask(targetId, text)); return; }
     mutate((dd) => {
       dd.comments.unshift({ id: uid('cm'), orgId: me!.orgId, targetType, targetId, userId: me!.id, text, at: new Date().toISOString() });
       audit(dd, 'Added comment', targetType, text.slice(0, 60), targetId);
     });
-  }, [mutate, me, docAction]);
+  }, [mutate, me, docAction, workAction]);
 
   /* ── matters ── */
 
@@ -1555,6 +1596,15 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const createTask = useCallback((input: Partial<TaskItem> & Pick<TaskItem, 'title'>) => {
     if (!canUser('create')) { toast('Your role is read-only.', 'error'); return null; }
+    if (BACKEND_MODE) {
+      return (async () => {
+        const r = await tsk.createTask(me!.orgId, input);
+        await reloadWork();
+        if (!r.ok || !r.data) { toast(r.error ?? 'The task could not be created.', 'error'); return null; }
+        toast('Task created');
+        return dbRef.current.tasks.find((x) => x.id === r.data!.id) ?? null;
+      })();
+    }
     let created: TaskItem | null = null;
     mutate((dd) => {
       const t: TaskItem = {
@@ -1577,9 +1627,15 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       else toast('Task created');
     }
     return created;
-  }, [canUser, mutate, me, toast]);
+  }, [canUser, mutate, me, toast, reloadWork]);
 
   const updateTask = useCallback((id: string, patch: Partial<TaskItem>, label = 'Updated task') => {
+    if (BACKEND_MODE) {
+      const cur = dbRef.current.tasks.find((x) => x.id === id);
+      if (!cur) { toast('That task is not available to you.', 'error'); return; }
+      void workAction(() => tsk.updateTask(cur, patch));
+      return;
+    }
     if (!own(db, db.tasks, id)) { logDenied('task', id); return; }
     mutate((dd) => {
       const t = own(dd, dd.tasks, id);
@@ -1594,7 +1650,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       }
       if (patch.status === 'Completed' && t.relatedType === 'matter') matterEvent(dd, t.relatedId, `Task completed — ${t.title}`, 'task');
     });
-  }, [mutate, me]);
+  }, [mutate, me, toast, workAction, db]);
 
   /* ── approvals ── */
 
@@ -2005,6 +2061,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, [mutate, me, toast]);
 
   const markNotificationRead = useCallback((id: string) => {
+    if (BACKEND_MODE) {
+      mutate((dd) => { const n = dd.notifications.find((x) => x.id === id); if (n) n.read = true; });
+      if (me) void tsk.markNotificationsRead(me.orgId, id);
+      return;
+    }
     mutate((dd) => {
       const n = dd.notifications.find((x) => x.id === id && x.userId === me?.id);
       if (n) n.read = true;
@@ -2012,6 +2073,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, [mutate, me]);
 
   const markAllNotificationsRead = useCallback(() => {
+    if (BACKEND_MODE) {
+      mutate((dd) => { dd.notifications.forEach((n) => { n.read = true; }); });
+      if (me) void tsk.markNotificationsRead(me.orgId);
+      return;
+    }
     mutate((dd) => {
       dd.notifications.forEach((n) => { if (n.userId === me?.id) n.read = true; });
     });
