@@ -642,6 +642,7 @@ export interface TaskItem {
   completedAt?: string;
   archived: boolean;
   createdAt: string;
+  rowVersion?: number;        // server copies only: used to detect edits made by someone else
 }
 
 export interface ApprovalStep {

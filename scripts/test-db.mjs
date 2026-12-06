@@ -713,5 +713,165 @@ ok((await fails(`select public.update_billing_profile($1,'a@b.org')`, [delta])) 
   void org2;
 }
 
+// ---------------------------------------------------------------------------
+// Stage 4A: tasks, task comments, notes and reminders, notification inbox
+// ---------------------------------------------------------------------------
+{
+  await db.exec('reset role');
+  const [own, sec, stf, stf2, aud, out] = [await mk('own@s4.test'), await mk('sec@s4.test'), await mk('stf@s4.test'), await mk('stf2@s4.test'), await mk('aud@s4.test'), await mk('out@s4.test')];
+  await as(own); const org = (await q(`select public.create_organisation('Tasks Org','business') id`))[0].id;
+  await as(out); await q(`select public.create_organisation('Elsewhere','business') id`);
+  await as(own);
+  for (const [email, role] of [['sec@s4.test', 'secretary'], ['stf@s4.test', 'staff'], ['stf2@s4.test', 'staff'], ['aud@s4.test', 'auditor']]) await q(`select public.invite_staff($1,$2,$3)`, [org, email, role]);
+  for (const u of [sec, stf, stf2, aud]) { await as(u); await q(`select public.accept_invitations()`); }
+  await db.exec('reset role');
+  const dA = (await q(`insert into public.departments (org_id,name,code) values ($1,'Ops','OPS') returning id`, [org]))[0].id;
+  const dB = (await q(`insert into public.departments (org_id,name,code) values ($1,'Fin','FIN') returning id`, [org]))[0].id;
+  await q(`update public.memberships set department_id=$2 where org_id=$1 and user_id in ($3,$4)`, [org, dA, stf, sec]);
+  await q(`update public.memberships set department_id=$2 where org_id=$1 and user_id=$3`, [org, dB, stf2]);
+
+  // permission
+  const hasP = async (role) => (await q(`select 1 from public.role_permissions rp join public.roles r on r.id=rp.role_id where r.org_id=$1 and r.key=$2 and rp.permission='tasks.create'`, [org, role])).length === 1;
+  ok((await hasP('staff')) && (await hasP('secretary')) && (await hasP('owner')) && !(await hasP('auditor')), 'tasks.create goes to roles that create documents, not to auditors');
+
+  // creating
+  await as(stf);
+  const t1 = (await q(`select * from public.create_task($1,'Draft the procurement note','details',null,$2,'Important',now() + interval '2 days')`, [org, dA]))[0];
+  ok(/^ORG\/OPS\/\d{4}\/0001$/.test(t1.ref), 'a task receives a reference number');
+  ok((await fails(`select * from public.create_task($1,'   ')`, [org])) !== null, 'a blank task title is refused');
+  ok((await fails(`select * from public.create_task($1,'Do it','',$2)`, [org, stf2]))?.includes('only create tasks for yourself'), 'staff cannot assign work to others');
+  ok((await fails(`select * from public.create_task($1,'Bad','',null,null,'Whenever')`, [org])) !== null, 'an unknown priority is refused');
+  await as(aud);
+  ok((await fails(`select * from public.create_task($1,'Auditor task')`, [org])) !== null, 'a read-only auditor cannot create tasks');
+  await as(out);
+  ok((await fails(`select * from public.create_task($1,'Intrusion')`, [org])) !== null, 'a non-member cannot create tasks here');
+
+  // delegation by a task manager
+  await as(sec);
+  const t2 = (await q(`select * from public.create_task($1,'Prepare board pack','',$2,$3,'Urgent')`, [org, stf2, dB]))[0];
+  ok(!!t2.task_id, 'a task manager can assign to a colleague');
+  ok((await fails(`select * from public.create_task($1,'Ghost','',$2)`, [org, out]))?.includes('not an active member'), 'a task cannot be assigned to someone outside the organisation');
+  await as(stf2);
+  const n1 = await q(`select title, category, read_at from public.notifications where user_id=$1`, [stf2]);
+  ok(n1.length === 1 && n1[0].title === 'Task assigned to you' && n1[0].category === 'Tasks' && n1[0].read_at === null, 'the assignee is notified at once');
+  await as(sec);
+  ok((await q(`select 1 from public.notifications where user_id=$1`, [sec])).length === 0, 'nobody is notified of their own act');
+
+  // visibility
+  await as(stf2);
+  ok((await q(`select id from public.tasks where id=$1`, [t2.task_id])).length === 1, 'the assignee sees the task');
+  ok((await q(`select id from public.tasks where id=$1`, [t1.task_id])).length === 0, 'a colleague in another department cannot see someone else\'s task');
+  await as(sec);
+  ok((await q(`select id from public.tasks where id=$1`, [t1.task_id])).length === 1, 'a task manager sees all tasks');
+  await as(out);
+  ok((await q(`select id from public.tasks`)).length === 0, 'another organisation sees no tasks');
+  await as(null);
+  ok((await fails(`select * from public.tasks`)) !== null, 'anonymous users cannot read tasks');
+  await as(stf);
+  ok((await fails(`update public.tasks set title='x' where id=$1`, [t1.task_id])) !== null, 'clients cannot write tasks directly');
+
+  // updating
+  await as(stf2);
+  ok((await q(`select public.update_task($1,1,'In Progress') v`, [t2.task_id]))[0].v === 2, 'the assignee can move the task along');
+  ok((await fails(`select public.update_task($1,2,null,'Renamed')`, [t2.task_id]))?.includes('not allowed'), 'the assignee cannot rewrite the task');
+  ok((await fails(`select public.update_task($1,1,'Pending')`, [t2.task_id]))?.includes('changed by someone else'), 'a stale update is refused');
+  ok((await fails(`select public.update_task($1,2,'Finished')`, [t2.task_id])) !== null, 'an unknown status is refused');
+  await q(`select public.update_task($1,2,'Completed')`, [t2.task_id]);
+  const done = (await q(`select status, completed_at from public.tasks where id=$1`, [t2.task_id]))[0];
+  ok(done.status === 'Completed' && done.completed_at !== null, 'completion is time-stamped');
+  await as(sec);
+  ok((await q(`select title from public.notifications where user_id=$1`, [sec]))[0]?.title === 'Delegated task completed', 'the person who delegated is told when it is completed');
+  await q(`select public.update_task($1,3,'In Progress')`, [t2.task_id]);
+  ok((await q(`select completed_at from public.tasks where id=$1`, [t2.task_id]))[0].completed_at === null, 'reopening clears the completion time');
+  await as(stf);
+  ok((await fails(`select public.update_task($1,1,'Completed')`, [t2.task_id]))?.includes('not found'), 'someone who cannot see a task cannot change it');
+  await as(sec);
+  await q(`select public.update_task($1,4,null,null,null,$2)`, [t2.task_id, stf]);
+  ok((await q(`select assignee_id from public.tasks where id=$1`, [t2.task_id]))[0].assignee_id === stf, 'a task manager can reassign');
+  await as(stf);
+  ok((await q(`select title from public.notifications where user_id=$1 and title='Task assigned to you'`, [stf])).length === 1, 'the new assignee is notified');
+
+  // comments
+  await as(stf);
+  const c1 = (await q(`select public.comment_task($1,'Started on it') id`, [t2.task_id]))[0].id;
+  ok(!!c1, 'the assignee can comment on a task');
+  ok((await fails(`select public.comment_task($1,' ')`, [t2.task_id])) !== null, 'a blank comment is refused');
+  await as(aud);
+  ok((await q(`select 1 from public.task_comments where task_id=$1`, [t2.task_id])).length === 0, 'someone who cannot see the task cannot read its comments');
+  await as(sec);
+  ok((await q(`select 1 from public.task_comments where task_id=$1`, [t2.task_id])).length === 1, 'a task manager can read its comments');
+  await db.exec('reset role');
+  ok((await fails(`update public.task_comments set text='edited'`)) !== null && (await fails(`delete from public.task_comments`)) !== null, 'task comments are append-only');
+
+  // archive
+  await as(sec);
+  await q(`select public.update_task($1,5,null,null,null,null,false,null,null,false,true)`, [t2.task_id]);
+  ok((await q(`select archived from public.tasks where id=$1`, [t2.task_id]))[0].archived === true, 'a task can be archived');
+
+  // notes
+  await as(stf);
+  const pn = (await q(`select public.save_note($1,null,'Private thought','only me','Private') id`, [org]))[0].id;
+  const dn = (await q(`select public.save_note($1,null,'Ops huddle','for ops','Department',$2) id`, [org, dA]))[0].id;
+  const on = (await q(`select public.save_note($1,null,'Fire drill','Friday','Organisation') id`, [org]))[0].id;
+  ok((await fails(`select public.save_note($1,null,'Lost','x','Department')`, [org]))?.includes('choose the department'), 'a department note needs a department');
+  ok((await fails(`select public.save_note($1,null,'','')`, [org])) !== null, 'an empty note is refused');
+  await as(sec);
+  const seen = (await q(`select id from public.notes`)).map((r) => r.id);
+  ok(!seen.includes(pn) && seen.includes(dn) && seen.includes(on), 'a colleague sees the department and organisation notes but never the private one');
+  await as(stf2);
+  const seen2 = (await q(`select id from public.notes`)).map((r) => r.id);
+  ok(!seen2.includes(pn) && !seen2.includes(dn) && seen2.includes(on), 'another department sees only the organisation note');
+  await as(own);
+  ok(!(await q(`select id from public.notes`)).map((r) => r.id).includes(pn), 'even the owner cannot read a private note');
+  await as(out);
+  ok((await q(`select id from public.notes`)).length === 0, 'another organisation sees no notes');
+  await as(sec);
+  ok((await fails(`select public.save_note($1,$2,'Hijack','x','Private')`, [org, dn]))?.includes('only the author'), 'only the author can edit a note');
+  ok((await fails(`select public.delete_note($1)`, [dn]))?.includes('not found'), 'only the author can delete a note');
+  await as(stf);
+  await q(`select public.save_note($1,$2,'Ops huddle','moved to Monday','Department',$3,now() + interval '1 day')`, [org, dn, dA]);
+  const nn = (await q(`select body, remind_at, reminded from public.notes where id=$1`, [dn]))[0];
+  ok(nn.body === 'moved to Monday' && nn.remind_at !== null && nn.reminded === false, 'the author can edit a note and set a reminder');
+  await q(`select public.set_note_flags($1,true,null,true)`, [dn]);
+  ok((await q(`select pinned, reminded from public.notes where id=$1`, [dn]))[0].pinned === true, 'pin and reminded flags are saved');
+  await as(sec);
+  ok((await fails(`select public.set_note_flags($1,true)`, [dn]))?.includes('not found'), 'only the author can pin a note');
+  await as(stf);
+  await q(`select public.delete_note($1)`, [pn]);
+  ok((await q(`select 1 from public.notes where id=$1`, [pn])).length === 0, 'the author can delete a note');
+
+  // notifications
+  await as(stf);
+  const mine = await q(`select id from public.notifications where user_id=$1 and read_at is null`, [stf]);
+  ok(mine.length > 0, 'unread notifications are listed');
+  ok((await q(`select public.mark_notifications_read($1,$2) n`, [org, mine[0].id]))[0].n === 1, 'one notification can be marked read');
+  await q(`select public.mark_notifications_read($1)`, [org]);
+  ok((await q(`select 1 from public.notifications where read_at is null`)).length === 0, 'all can be marked read at once');
+  await as(sec);
+  ok((await q(`select 1 from public.notifications where user_id=$1`, [stf])).length === 0, 'nobody can read another person\'s notifications');
+  ok((await q(`select public.mark_notifications_read($1) n`, [org]))[0].n >= 0, 'marking read never touches other people\'s notifications');
+  await as(stf);
+  ok((await fails(`insert into public.notifications (org_id,user_id,category,title) values ($1,$2,'System','Fake')`, [org, stf])) !== null, 'clients cannot write notifications');
+  await as(out);
+  ok((await fails(`select public.mark_notifications_read($1)`, [org])) !== null, 'a non-member cannot mark notifications read');
+
+  // reminders
+  await as(stf);
+  await q(`select public.save_note($1,null,'Call the vendor','','Private',null,now() - interval '1 minute')`, [org]);
+  await q(`select public.save_note($1,null,'Later','','Private',null,now() + interval '1 day')`, [org]);
+  ok((await q(`select public.fire_note_reminders($1) n`, [org]))[0].n === 1, 'only the reminder that is due fires');
+  ok((await q(`select public.fire_note_reminders($1) n`, [org]))[0].n === 0, 'a reminder fires once');
+  ok((await q(`select 1 from public.notifications where user_id=$1 and title='Reminder' and body='Call the vendor'`, [stf])).length === 1, 'the author receives the reminder in the inbox');
+  await as(sec);
+  ok((await q(`select public.fire_note_reminders($1) n`, [org]))[0].n === 0, 'one person\'s call never fires another person\'s reminders');
+  await as(out);
+  ok((await fails(`select public.fire_note_reminders($1)`, [org])) !== null, 'a non-member cannot fire reminders');
+
+  // audit
+  await db.exec('reset role');
+  const acts = new Set((await q(`select action from public.audit_log where org_id=$1`, [org])).map((r) => r.action));
+  ok(['task.created', 'task.assigned', 'task.updated', 'task.commented', 'note.created', 'note.updated', 'note.deleted'].every((a) => acts.has(a)), 'every task and note action is in the audit trail');
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

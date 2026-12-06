@@ -467,10 +467,10 @@ function TaskForm({ open, onClose }: { open: boolean; onClose: () => void }) {
   const matters = db.matters.filter((m) => m.orgId === me?.orgId && !m.archived);
   const corrs = db.correspondence.filter((c) => c.orgId === me?.orgId && !c.archived);
 
-  const submit = () => {
+  const submit = async () => {
     setTried(true);
     if (!title.trim()) return;
-    const t = createTask({
+    const t = await createTask({
       title: title.trim(), description: description.trim(),
       assigneeId: assigneeId || undefined, departmentId: departmentId || undefined, priority,
       dueDate: due ? new Date(`${due}T17:00:00`).toISOString() : undefined,
