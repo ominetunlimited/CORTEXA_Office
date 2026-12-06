@@ -506,5 +506,212 @@ ok((await fails(`select public.update_billing_profile($1,'a@b.org')`, [delta])) 
   void invId;
 }
 
+// ---------------------------------------------------------------------------
+// Stage 3A: documents, versions, storage, registry numbers, minutes, search
+// ---------------------------------------------------------------------------
+{
+  await db.exec('reset role');
+  const [own, exe, sec, stf, stf2, aud, out] = [await mk('own@s3.test'), await mk('exe@s3.test'), await mk('sec@s3.test'), await mk('stf@s3.test'),
+    await mk('stf2@s3.test'), await mk('aud@s3.test'), await mk('out@s3.test')];
+  await as(own); const org = (await q(`select public.create_organisation('Docs Org','business') id`))[0].id;
+  await as(out); const org2 = (await q(`select public.create_organisation('Other Org','business') id`))[0].id;
+  await as(own);
+  for (const [email, role] of [['exe@s3.test', 'executive'], ['sec@s3.test', 'secretary'], ['stf@s3.test', 'staff'], ['stf2@s3.test', 'staff'], ['aud@s3.test', 'auditor']])
+    await q(`select public.invite_staff($1,$2,$3)`, [org, email, role]);
+  for (const u of [exe, sec, stf, stf2, aud]) { await as(u); await q(`select public.accept_invitations()`); }
+  await db.exec('reset role');
+  const dA = (await q(`insert into public.departments (org_id,name,code) values ($1,'Alpha Dept','ALP') returning id`, [org]))[0].id;
+  const dB = (await q(`insert into public.departments (org_id,name,code) values ($1,'Beta Dept','BET') returning id`, [org]))[0].id;
+  await q(`update public.memberships set department_id=$2 where org_id=$1 and user_id in ($3,$4)`, [org, dA, sec, stf]);
+  await q(`update public.memberships set department_id=$2 where org_id=$1 and user_id=$3`, [org, dB, stf2]);
+
+  // clearance mapping
+  const clr = Object.fromEntries((await q(`select key, clearance from public.roles where org_id=$1`, [org])).map((r) => [r.key, r.clearance]));
+  ok(clr.owner === 3 && clr.executive === 3 && clr.secretary === 2 && clr.staff === 1, 'system roles receive their clearance on creation');
+  await as(stf);
+  ok((await fails(`update public.roles set clearance=3 where org_id=$1`, [org])) !== null, 'a member cannot raise a role clearance');
+
+  // registry numbers
+  const mkDoc = async (u, title, sec_ = 'Internal', dept = null, body = '') => { await as(u); return (await q(`select * from public.create_document($1,$2,'Memo',$3,$4,null,null,0,false,$5)`, [org, title, dept, sec_, body]))[0]; };
+  const d1 = await mkDoc(sec, 'Budget circular', 'Internal', dA, 'Quarterly budget review and procurement thresholds');
+  const d2 = await mkDoc(sec, 'Second circular', 'Internal', dA);
+  const d3 = await mkDoc(sec, 'Beta memo', 'Internal', dB);
+  const yr = new Date().getUTCFullYear();
+  ok(/^ORG\/ALP\/\d{4}\/0001$/.test(d1.file_number) && d1.file_number.includes(String(yr)), 'first file number follows PREFIX/DEPT/YEAR/0001');
+  ok(d2.file_number.endsWith('/0002') && d3.file_number.endsWith('/0001') && d3.file_number.includes('/BET/'), 'numbers increase per department and never repeat');
+  ok(new Set([d1, d2, d3].map((d) => d.file_number)).size === 3, 'file numbers are unique');
+  ok((await fails(`select * from public.create_document($1,'  ')`, [org])) !== null, 'a blank title is refused');
+
+  // clearance on filing and visibility
+  await as(stf);
+  ok((await fails(`select * from public.create_document($1,'Secret plan','Memo',null,'Confidential')`, [org])) !== null, 'staff cannot file a Confidential document');
+  const conf = await mkDoc(sec, 'Disciplinary note', 'Confidential', dA, 'sensitive staffing matter');
+  await as(stf);
+  ok((await q(`select id from public.documents where id=$1`, [conf.document_id])).length === 0, 'staff without clearance cannot see a Confidential document, even in their department');
+  await as(stf2);
+  ok((await q(`select id from public.documents where id=$1`, [d1.document_id])).length === 1, 'an Internal document is visible to cleared members of the organisation');
+  await as(stf2);
+  ok((await q(`select id from public.documents where id=$1`, [conf.document_id])).length === 0, 'a Confidential document is hidden from other departments');
+  await as(exe);
+  ok((await q(`select id from public.documents where id=$1`, [conf.document_id])).length === 1, 'the executive desk can read Confidential documents');
+  await as(own);
+  ok((await q(`select id from public.documents where id=$1`, [conf.document_id])).length === 1, 'the owner holds the executive desk and so can read Confidential documents');
+  await as(sec);
+  ok((await q(`select id from public.documents where id=$1`, [conf.document_id])).length === 1, 'the creator keeps access to their own document');
+  await as(out);
+  ok((await q(`select id from public.documents`)).length === 0, 'another organisation sees no documents');
+  ok((await fails(`select * from public.create_document($1,'Intrusion')`, [org])) !== null, 'a non-member cannot create a document in this organisation');
+  await as(aud);
+  ok((await fails(`select * from public.create_document($1,'Auditor memo')`, [org])) !== null, 'a read-only auditor cannot create documents');
+  await as(null);
+  ok((await fails(`select * from public.documents`)) !== null, 'anonymous users cannot read documents');
+
+  // versions and concurrency
+  await as(sec);
+  const v2 = (await q(`select * from public.add_document_version($1,$2,'Added figures','working',null,null,0,false,'Quarterly budget review v2')`, [d1.document_id, 1]))[0];
+  ok(v2.label === '1.1' && v2.row_version === 2, 'a working revision becomes 1.1 and advances row_version');
+  ok((await fails(`select * from public.add_document_version($1,$2,'stale','working',null,null,0,false,'x')`, [d1.document_id, 1]))?.includes('changed by someone else'), 'a stale edit is refused (optimistic concurrency)');
+  const v3 = (await q(`select * from public.add_document_version($1,$2,'For review','submitted',null,null,0,false,'Final text')`, [d1.document_id, 2]))[0];
+  ok(v3.label === '2.0', 'a submitted version starts a new major number');
+  ok((await q(`select status from public.documents where id=$1`, [d1.document_id]))[0].status === 'In Review', 'submitting a draft moves it to In Review');
+  const rest = (await q(`select * from public.restore_document_version($1,1,$2)`, [d1.document_id, v3.row_version]))[0];
+  ok(rest.label === '2.1', 'restoring adds a new version, it does not rewind history');
+  ok((await q(`select count(*)::int n from public.document_versions where document_id=$1`, [d1.document_id]))[0].n === 4, 'all four versions are kept');
+  await as(stf2);
+  ok((await fails(`select * from public.add_document_version($1,$2,'x','working',null,null,0,false,'y')`, [d1.document_id, 4])) !== null, 'staff without documents.edit cannot add a version');
+
+  // immutability
+  await db.exec('reset role');
+  ok((await fails(`update public.document_versions set note='tamper' where document_id=$1`, [d1.document_id])) !== null, 'a stored version cannot be edited, even by the database owner');
+  ok((await fails(`delete from public.document_versions where document_id=$1`, [d1.document_id])) !== null, 'a stored version cannot be deleted');
+  await as(sec);
+  ok((await fails(`insert into public.document_versions (org_id,document_id,version_no,label,file_name,mime,author_id) values ($1,$2,9,'9.0','x','text/plain',$3)`, [org, d1.document_id, sec])) !== null, 'clients cannot insert versions directly');
+  ok((await fails(`update public.documents set title='x' where id=$1`, [d1.document_id])) !== null, 'clients cannot update documents directly');
+
+  // locks
+  await as(sec); await q(`select public.lock_document($1)`, [d2.document_id]);
+  await as(exe);
+  ok((await fails(`select * from public.add_document_version($1,1,'x','working',null,null,0,false,'y')`, [d2.document_id]))?.includes('locked'), 'a locked document refuses another officer');
+  ok((await fails(`select public.unlock_document($1)`, [d2.document_id])) !== null, 'another officer cannot release the lock');
+  await as(sec); await q(`select public.unlock_document($1)`, [d2.document_id]);
+  await as(exe);
+  ok((await q(`select * from public.add_document_version($1,1,'ok','working',null,null,0,false,'y')`, [d2.document_id])).length === 1, 'after unlock, another officer can revise');
+
+  // metadata
+  await as(sec);
+  ok((await fails(`select public.update_document_meta($1,$2,null,null,null,'Highly Confidential')`, [d1.document_id, 4])) !== null, 'a member cannot classify above their clearance');
+  const rv = (await q(`select public.update_document_meta($1,$2,'Budget circular FY','Report') rv`, [d1.document_id, 4]))[0].rv;
+  ok(rv === 5, 'metadata update advances row_version');
+
+  // minutes
+  await as(exe);
+  const m1 = (await q(`select public.minute_document($1,'Instruction','Please prepare the revised schedule by Friday.',$2,'2027-01-15',true) id`, [d1.document_id, stf]))[0].id;
+  ok(!!m1, 'an executive minutes a document to a subordinate');
+  await as(stf);
+  const seen = await q(`select id from public.documents where id=$1`, [d1.document_id]);
+  ok(seen.length === 1 && (await q(`select route_to from public.documents where id=$1`, [d1.document_id]))[0].route_to === stf, 'the subordinate now holds the document');
+  ok((await q(`select count(*)::int n from public.document_minutes where document_id=$1`, [d1.document_id]))[0].n === 1, 'the subordinate can read the minute');
+  ok((await q(`select public.minute_document($1,'Response','Schedule attached.',null,null,false) id`, [d1.document_id]))[0].id !== undefined, 'the holder can respond');
+  ok((await fails(`select public.minute_document($1,'Instruction','I direct you.',$2)`, [d1.document_id, stf2])) !== null, 'staff cannot issue an official instruction');
+  await as(stf2);
+  ok((await fails(`select public.minute_document($1,'Response','intruding',null)`, [d1.document_id])) !== null, 'someone not holding the document cannot respond');
+  await as(exe);
+  ok((await fails(`select public.minute_document($1,'Instruction','Confidential matter',$2)`, [conf.document_id, stf])) !== null, 'a document cannot be forwarded to an officer without clearance');
+  await db.exec('reset role');
+  ok((await fails(`update public.document_minutes set text='altered'`)) !== null, 'minutes cannot be altered');
+  ok((await fails(`delete from public.document_minutes`)) !== null, 'minutes cannot be deleted');
+  await as(exe);
+  await q(`select public.minute_document($1,'Closed','Matter closed.',null)`, [d1.document_id]);
+  ok((await q(`select route_to from public.documents where id=$1`, [d1.document_id]))[0].route_to === null, 'closing a minute releases the document from the desk');
+
+  // comments
+  await as(stf);
+  const cid = (await q(`select public.comment_document($1,'Looks fine to me') id`, [d1.document_id]))[0].id;
+  ok(!!cid, 'a member can comment on a document they can read');
+  await db.exec('reset role');
+  ok((await fails(`update public.document_comments set text='x'`)) !== null, 'comments cannot be altered');
+  await as(stf2);
+  ok((await fails(`select public.comment_document($1,'hello')`, [conf.document_id])) !== null, 'nobody can comment on a document they cannot see');
+
+  // shares
+  await as(sec);
+  ok((await fails(`select public.share_document($1,$2)`, [conf.document_id, stf])) !== null, 'sharing with an uncleared person is refused');
+  const sh = (await q(`select public.share_document($1,$2) id`, [conf.document_id, exe]))[0].id;
+  ok(!!sh, 'a document can be shared with a cleared person');
+  ok((await fails(`select public.share_document($1,$2)`, [conf.document_id, exe]))?.includes('already'), 'a duplicate share is refused');
+  await q(`select public.revoke_document_share($1)`, [sh]);
+  ok((await q(`select count(*)::int n from public.document_shares where document_id=$1 and revoked_at is null`, [conf.document_id]))[0].n === 0, 'a share can be revoked');
+
+  // search honours visibility
+  await as(sec);
+  ok((await q(`select * from public.search_documents($1,'procurement')`, [org])).length >= 1, 'search finds a document by its body text');
+  ok((await q(`select * from public.search_documents($1,'staffing')`, [org])).length === 1, 'the creator finds their own Confidential document');
+  await as(stf2);
+  ok((await q(`select * from public.search_documents($1,'staffing')`, [org])).length === 0, 'search never reveals a document the caller cannot read');
+  await as(out);
+  ok((await q(`select * from public.search_documents($1,'budget')`, [org])).length === 0, 'search is scoped to the caller organisation');
+  await as(sec);
+  ok((await q(`select * from public.search_documents($1,'a')`, [org])).length === 0, 'a one-letter query returns nothing');
+
+  // files, storage and confirmation
+  await as(sec);
+  const f = (await q(`select * from public.create_document($1,'Signed contract','Contract',$2,'Internal','contract.pdf','application/pdf',1000,true)`, [org, dA]))[0];
+  ok(f.storage_path === `${org}/${f.document_id}/${f.version_id}`, 'the storage path is minted by the server');
+  ok((await q(`select current_version from public.documents where id=$1`, [f.document_id]))[0].current_version === 0, 'a pending upload does not become current');
+  ok((await fails(`select * from public.create_document($1,'Bad','Memo',null,'Internal','x.exe','application/x-msdownload',10,true)`, [org])) !== null, 'executable file types are refused');
+  ok((await fails(`select * from public.create_document($1,'Huge','Memo',null,'Internal','x.pdf','application/pdf',99999999,true)`, [org])) !== null, 'files over 50 MB are refused');
+  ok((await fails(`select * from public.create_document($1,'Path','Memo',null,'Internal','../x.pdf','application/pdf',10,true)`, [org])) !== null, 'file names with path separators are refused');
+  const sha = 'a'.repeat(64);
+  ok((await fails(`select * from public.confirm_document_version($1,1000,$2)`, [f.version_id, sha]))?.includes('not been uploaded'), 'confirming before the file exists is refused');
+  await as(stf);
+  ok((await fails(`insert into storage.objects (bucket_id,name,metadata) values ('org-documents',$1,'{"size":1000}')`, [f.storage_path])) !== null, 'another member cannot write to a pending path');
+  await as(sec);
+  ok((await fails(`insert into storage.objects (bucket_id,name,metadata) values ('org-documents',$1,'{"size":1000}')`, [`${org}/${f.document_id}/${crypto.randomUUID()}`])) !== null, 'the author cannot write to a path the server did not mint');
+  await q(`insert into storage.objects (bucket_id,name,metadata) values ('org-documents',$1,'{"size":999}')`, [f.storage_path]);
+  ok((await fails(`select * from public.confirm_document_version($1,1000,$2)`, [f.version_id, sha])) !== null, 'a size mismatch with the stored object is refused');
+  await db.exec('reset role'); await q(`update storage.objects set metadata='{"size":1000}' where name=$1`, [f.storage_path]); await as(sec);
+  ok((await fails(`select * from public.confirm_document_version($1,1000,'nothex')`, [f.version_id])) !== null, 'a malformed checksum is refused');
+  await as(stf);
+  ok((await fails(`select * from public.confirm_document_version($1,1000,$2)`, [f.version_id, sha])) !== null, 'only the author can confirm a version');
+  await as(sec);
+  await db.exec('reset role'); await q(`update public.plan_entitlements set limit_value=0 where feature_key='storage.gb' and plan_key='free'`); await as(sec);
+  ok((await fails(`select * from public.confirm_document_version($1,1000,$2)`, [f.version_id, sha]))?.includes('storage limit'), 'the plan storage limit is enforced in the database');
+  await db.exec('reset role'); await q(`update public.plan_entitlements set limit_value=1 where feature_key='storage.gb' and plan_key='free'`); await as(sec);
+  const conf2 = (await q(`select * from public.confirm_document_version($1,1000,$2)`, [f.version_id, sha]))[0];
+  ok(conf2.version_no === 1, 'a confirmed upload becomes version 1');
+  ok((await q(`select current_version from public.documents where id=$1`, [f.document_id]))[0].current_version === 1, 'the document now points at the confirmed version');
+  ok((await fails(`select * from public.confirm_document_version($1,1000,$2)`, [f.version_id, sha])) !== null, 'a version cannot be confirmed twice');
+  ok((await q(`select name from storage.objects where name=$1`, [f.storage_path])).length === 1, 'the author can read the stored object');
+  await as(stf2);
+  ok((await q(`select name from storage.objects where name=$1`, [f.storage_path])).length === 1, 'a member who may view the document can read its object');
+  await as(out);
+  ok((await q(`select name from storage.objects where name=$1`, [f.storage_path])).length === 0, 'another organisation cannot read the object');
+  await as(sec);
+  ok((await fails(`update storage.objects set name='x' where name=$1`, [f.storage_path]), true) !== undefined && (await q(`select name from storage.objects where name=$1`, [f.storage_path])).length === 1, 'stored objects cannot be renamed by clients');
+  await q(`delete from storage.objects where name=$1`, [f.storage_path]);
+  ok((await q(`select name from storage.objects where name=$1`, [f.storage_path])).length === 1, 'stored objects cannot be deleted by clients');
+  const dl = (await q(`select * from public.document_download_path($1)`, [f.version_id]))[0];
+  ok(dl.storage_path === f.storage_path && dl.sha256 === sha, 'a download returns the stored path and checksum');
+  await db.exec('reset role');
+  ok((await q(`select 1 from public.audit_log where org_id=$1 and action='document.download'`, [org])).length === 1, 'the download was audited');
+  await as(aud);
+  ok((await fails(`select * from public.document_download_path($1)`, [f.version_id])) !== null, 'an auditor without download permission is refused');
+
+  // archive, hold, delete
+  await as(sec);
+  ok((await fails(`select public.archive_document($1)`, [d2.document_id])) !== null, 'a secretary without archive permission cannot archive');
+  await as(own);
+  await q(`select public.set_legal_hold($1,true)`, [d3.document_id]);
+  ok((await fails(`select public.delete_document($1)`, [d3.document_id]))?.includes('legal hold'), 'a document under legal hold cannot be removed');
+  await q(`select public.set_legal_hold($1,false)`, [d3.document_id]);
+  await q(`select public.delete_document($1)`, [d3.document_id]);
+  ok((await q(`select id from public.documents where id=$1`, [d3.document_id])).length === 0, 'a removed document disappears from lists');
+  await db.exec('reset role');
+  ok((await q(`select 1 from public.documents where id=$1 and deleted_at is not null`, [d3.document_id])).length === 1, 'the removed record and its history are kept');
+  ok((await q(`select 1 from public.audit_log where org_id=$1 and action in ('document.created','document.minuted','document.version_added','document.deleted') group by org_id having count(distinct action)=4`, [org])).length === 1, 'every kind of document action is in the audit trail');
+
+  void org2;
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
