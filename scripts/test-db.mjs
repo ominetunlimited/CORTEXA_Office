@@ -873,5 +873,135 @@ ok((await fails(`select public.update_billing_profile($1,'a@b.org')`, [delta])) 
   ok(['task.created', 'task.assigned', 'task.updated', 'task.commented', 'note.created', 'note.updated', 'note.deleted'].every((a) => acts.has(a)), 'every task and note action is in the audit trail');
 }
 
+// ---------------------------------------------------------------------------
+// Stage 4B: correspondence register
+// ---------------------------------------------------------------------------
+{
+  await db.exec('reset role');
+  const [own, sec, reg, stf, stf2, aud, out] = [await mk('own@s4b.test'), await mk('sec@s4b.test'), await mk('reg@s4b.test'), await mk('stf@s4b.test'), await mk('stf2@s4b.test'), await mk('aud@s4b.test'), await mk('out@s4b.test')];
+  await as(own); const org = (await q(`select public.create_organisation('Mail Org','business') id`))[0].id;
+  await as(out); await q(`select public.create_organisation('Elsewhere Mail','business') id`);
+  await as(own);
+  for (const [email, role] of [['sec@s4b.test', 'secretary'], ['reg@s4b.test', 'registry'], ['stf@s4b.test', 'staff'], ['stf2@s4b.test', 'staff'], ['aud@s4b.test', 'auditor']]) await q(`select public.invite_staff($1,$2,$3)`, [org, email, role]);
+  for (const u of [sec, reg, stf, stf2, aud]) { await as(u); await q(`select public.accept_invitations()`); }
+  await db.exec('reset role');
+  const dA = (await q(`insert into public.departments (org_id,name,code) values ($1,'Ops','OPS') returning id`, [org]))[0].id;
+  const dB = (await q(`insert into public.departments (org_id,name,code) values ($1,'Fin','FIN') returning id`, [org]))[0].id;
+  await q(`update public.memberships set department_id=$2 where org_id=$1 and user_id in ($3,$4)`, [org, dA, stf, reg]);
+  await q(`update public.memberships set department_id=$2 where org_id=$1 and user_id=$3`, [org, dB, stf2]);
+  const hasReg = async (role) => (await q(`select 1 from public.role_permissions rp join public.roles r on r.id=rp.role_id where r.org_id=$1 and r.key=$2 and rp.permission='registry.manage'`, [org, role])).length === 1;
+  ok((await hasReg('secretary')) && (await hasReg('registry')) && !(await hasReg('staff')) && !(await hasReg('auditor')), 'secretaries and registry officers run the register, staff and auditors do not');
+
+  const register = async (u, subject, extra = {}) => { await as(u); const e = { dir: 'incoming', type: 'Letter', dept: null, assignee: null, route: null, sec: 'Internal', ...extra };
+    return (await q(`select * from public.register_correspondence($1,$2,$3,$4,null,null,'Ministry of Works','Ministry',null,null,$5,$6,$7,'Routine',$8)`, [org, e.dir, subject, e.type, e.dept, e.assignee, e.route, e.sec]))[0]; };
+
+  // registering
+  const c1 = await register(reg, 'Request for site access', { dept: dA });
+  ok(/^ORG\/OPS\/\d{4}\/0001$/.test(c1.ref), 'an incoming item receives a registry number');
+  const c2 = await register(reg, 'Second letter', { dept: dA });
+  ok(c2.ref.endsWith('/0002'), 'registry numbers increase and never repeat');
+  const o1 = await register(sec, 'Reply to the Ministry', { dir: 'outgoing', dept: dA });
+  ok(o1.ref !== c1.ref && o1.ref !== c2.ref, 'outgoing items share the sequence, so a reference is never ambiguous');
+  ok((await q(`select status, delivery_status from public.correspondence where id=$1`, [o1.correspondence_id]))[0].status === 'Draft', 'an outgoing item starts as a draft');
+  ok((await q(`select status from public.correspondence where id=$1`, [c1.correspondence_id]))[0].status === 'Registered', 'an incoming item starts as registered');
+  await as(stf);
+  ok((await fails(`select * from public.register_correspondence($1,'incoming','Staff attempt','Letter')`, [org]))?.includes('not allowed'), 'ordinary staff cannot register correspondence');
+  await as(aud);
+  ok((await fails(`select * from public.register_correspondence($1,'incoming','Auditor attempt','Letter')`, [org])) !== null, 'a read-only auditor cannot register correspondence');
+  await as(out);
+  ok((await fails(`select * from public.register_correspondence($1,'incoming','Intrusion','Letter')`, [org])) !== null, 'a non-member cannot register here');
+  await as(reg);
+  ok((await fails(`select * from public.register_correspondence($1,'incoming','  ','Letter')`, [org])) !== null, 'a blank subject is refused');
+  ok((await fails(`select * from public.register_correspondence($1,'sideways','Odd','Letter')`, [org])) !== null, 'an unknown direction is refused');
+  ok((await fails(`select * from public.register_correspondence($1,'incoming','Secret','Letter',null,null,null,null,null,null,null,null,null,'Routine','Highly Confidential')`, [org]))?.includes('not cleared'), 'an officer cannot register above their clearance');
+  ok((await fails(`select * from public.register_correspondence($1,'incoming','Ghost','Letter',null,null,null,null,null,null,null,$2)`, [org, out]))?.includes('not an active member'), 'an item cannot be assigned to someone outside the organisation');
+
+  // assignment, notification, visibility
+  const c3 = await register(reg, 'Tender clarification', { dept: dA, assignee: stf2 });
+  ok((await q(`select status from public.correspondence where id=$1`, [c3.correspondence_id]))[0].status === 'Assigned', 'registering with an assignee marks it Assigned');
+  await as(stf2);
+  ok((await q(`select title from public.notifications where user_id=$1 and category='Correspondence'`, [stf2]))[0]?.title === 'Correspondence assigned to you', 'the assigned officer is notified at once');
+  ok((await q(`select id from public.correspondence where id=$1`, [c3.correspondence_id])).length === 1, 'the assigned officer can read it even outside the department');
+  ok((await q(`select id from public.correspondence where id=$1`, [c1.correspondence_id])).length === 0, 'an officer cannot read items that are not theirs, from another department');
+  await as(stf);
+  ok((await q(`select id from public.correspondence where id=$1`, [c1.correspondence_id])).length === 1, 'a member of the department can read its Internal items');
+  await as(out);
+  ok((await q(`select id from public.correspondence`)).length === 0, 'another organisation sees no correspondence');
+  await as(null);
+  ok((await fails(`select * from public.correspondence`)) !== null, 'anonymous users cannot read correspondence');
+  await as(stf);
+  ok((await fails(`update public.correspondence set subject='x'`)) !== null, 'clients cannot write correspondence directly');
+
+  // clearance
+  await as(own);
+  const conf = (await q(`select * from public.register_correspondence($1,'incoming','Disciplinary petition','Complaint',null,null,null,null,null,null,$2,null,null,'Urgent','Confidential')`, [org, dA]))[0];
+  await as(stf);
+  ok((await q(`select id from public.correspondence where id=$1`, [conf.correspondence_id])).length === 0, 'staff without clearance cannot read a Confidential item, even in their department');
+  await as(reg);
+  ok((await q(`select id from public.correspondence where id=$1`, [conf.correspondence_id])).length === 1, 'a registry officer cleared to that level can');
+  await as(own);
+  await q(`select public.update_correspondence($1,1,null,$2)`, [conf.correspondence_id, stf]);
+  await as(stf);
+  ok((await q(`select id from public.correspondence where id=$1`, [conf.correspondence_id])).length === 1, 'assigning an item to someone gives them access to that item');
+
+  // routing
+  await as(reg);
+  await q(`select public.update_correspondence($1,1,null,null,false,$2)`, [c1.correspondence_id, stf2]);
+  await as(stf2);
+  ok((await q(`select 1 from public.notifications where user_id=$1 and title='Correspondence routed to you'`, [stf2])).length === 1, 'routing an item notifies the officer');
+  ok((await q(`select id from public.correspondence where id=$1`, [c1.correspondence_id])).length === 1, 'the officer it is routed to can read it');
+
+  // updates
+  await as(reg);
+  ok((await q(`select public.update_correspondence($1,2,'In Progress') v`, [c1.correspondence_id]))[0].v === 3, 'a registrar can change status and the version advances');
+  ok((await fails(`select public.update_correspondence($1,1,'Closed')`, [c1.correspondence_id]))?.includes('changed by someone else'), 'a stale update is refused');
+  ok((await fails(`select public.update_correspondence($1,3,'Finished')`, [c1.correspondence_id])) !== null, 'an unknown status is refused');
+  await as(stf2);
+    ok((await fails(`select public.update_correspondence($1,3,'Awaiting Response')`, [c1.correspondence_id]))?.includes('not allowed'), 'an officer an item is merely routed to can read it but not change it');
+  await as(stf);
+  ok((await fails(`select public.update_correspondence($1,1,'Closed')`, [c1.correspondence_id])) !== null, 'a member who is not on the item cannot change it');
+  await as(stf2);
+  ok((await fails(`select public.update_correspondence($1,2,null,$2)`, [c3.correspondence_id, stf]))?.includes('not allowed'), 'the assigned officer cannot reassign the item');
+  ok((await q(`select public.update_correspondence($1,1,'In Progress') v`, [c3.correspondence_id]))[0].v === 2, 'the assigned officer can move their item along');
+  await as(reg);
+  await q(`select public.update_correspondence($1,1,null,null,false,null,false,null,null,false,null,'Dispatched','Courier')`, [o1.correspondence_id]);
+  const disp = (await q(`select delivery_status, dispatch_date, dispatch_method from public.correspondence where id=$1`, [o1.correspondence_id]))[0];
+  ok(disp.delivery_status === 'Dispatched' && disp.dispatch_date !== null && disp.dispatch_method === 'Courier', 'dispatching stamps the dispatch date');
+
+  // response
+  const rsp = (await q(`select * from public.respond_correspondence($1,'Re: Request for site access','Ministry of Works',null,'Email','Cleared')`, [c1.correspondence_id]))[0];
+  const rr = (await q(`select direction, status, related_id, delivery_status from public.correspondence where id=$1`, [rsp.correspondence_id]))[0];
+  ok(rr.direction === 'outgoing' && rr.status === 'Responded' && rr.related_id === c1.correspondence_id && rr.delivery_status === 'Dispatched', 'a response creates a linked, dispatched outgoing record');
+  ok((await q(`select status from public.correspondence where id=$1`, [c1.correspondence_id]))[0].status === 'Responded', 'the original is marked Responded');
+  await as(stf);
+  ok((await fails(`select * from public.respond_correspondence($1,'Reply','X')`, [c1.correspondence_id])) !== null, 'staff cannot dispatch a response');
+
+  // comments
+  await as(stf);
+  ok(!!(await q(`select public.comment_correspondence($1,'Noted, site visit on Friday') id`, [c1.correspondence_id]))[0].id, 'a member who can see an item can comment on it');
+  await as(stf2);
+  ok((await q(`select 1 from public.correspondence_comments`)).length === 1, 'comments are readable by those who can read the item');
+  await as(aud);
+  ok((await q(`select 1 from public.correspondence_comments`)).length === 0, 'people who cannot read the item cannot read its comments');
+  await db.exec('reset role');
+  ok((await fails(`update public.correspondence_comments set text='edited'`)) !== null && (await fails(`delete from public.correspondence_comments`)) !== null, 'correspondence comments are append-only');
+
+  // archive and restore
+  await as(reg);
+  await q(`select public.archive_correspondence($1)`, [c2.correspondence_id]);
+  const ar = (await q(`select status, archived from public.correspondence where id=$1`, [c2.correspondence_id]))[0];
+  ok(ar.status === 'Archived' && ar.archived === true, 'an item can be archived');
+  ok((await fails(`select public.update_correspondence($1,2,'Closed')`, [c2.correspondence_id]))?.includes('archived'), 'an archived item cannot be changed');
+  await q(`select public.archive_correspondence($1,false)`, [c2.correspondence_id]);
+  ok((await q(`select status, archived from public.correspondence where id=$1`, [c2.correspondence_id]))[0].status === 'Closed', 'restoring returns it to Closed');
+  await as(stf);
+  ok((await fails(`select public.archive_correspondence($1)`, [c1.correspondence_id])) !== null, 'staff cannot archive correspondence');
+
+  // audit
+  await db.exec('reset role');
+  const acts = new Set((await q(`select action from public.audit_log where org_id=$1`, [org])).map((r) => r.action));
+  ok(['correspondence.registered', 'correspondence.created', 'correspondence.updated', 'correspondence.responded', 'correspondence.archived', 'correspondence.restored', 'correspondence.commented'].every((a) => acts.has(a)), 'every register action is in the audit trail');
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

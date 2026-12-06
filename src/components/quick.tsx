@@ -30,7 +30,7 @@ const err = (v: string | undefined) => (v ? undefined : 'Required');
 
 /* ── Register correspondence ─────────────────────────────────────────── */
 function CorrForm({ open, onClose, presetDir }: { open: boolean; onClose: () => void; presetDir?: 'incoming' | 'outgoing' }) {
-  const { departments, users, db, me, registerCorrespondence, nav, nextRef } = useStore();
+  const { departments, users, db, me, registerCorrespondence, nav, nextRef, backend } = useStore();
   const [direction, setDirection] = useState<'incoming' | 'outgoing'>(presetDir ?? 'incoming');
   const [subject, setSubject] = useState('');
   const [type, setType] = useState<CorrType>('Letter');
@@ -57,10 +57,10 @@ function CorrForm({ open, onClose, presetDir }: { open: boolean; onClose: () => 
   const matters = db.matters.filter((m) => m.orgId === me?.orgId && !m.archived);
   const dateLetter = dateOnly(0);
 
-  const submit = () => {
+  const submit = async () => {
     setTried(true);
     if (!subject.trim()) return;
-    const c = registerCorrespondence({
+    const c = await registerCorrespondence({
       direction, subject: subject.trim(), type,
       sender: direction === 'incoming' ? sender.trim() || undefined : undefined,
       senderOrg: direction === 'incoming' ? senderOrg.trim() || undefined : undefined,
@@ -89,7 +89,7 @@ function CorrForm({ open, onClose, presetDir }: { open: boolean; onClose: () => 
   const reset = () => { setSubject(''); setSender(''); setSenderOrg(''); setExternalRef(''); setRecipient(''); setRecipientOrg(''); setDepartmentId(''); setAssignedTo(''); setResponseRequired(false); setDeadline(''); setNotes(''); setMatterId(''); setTried(false); };
 
   return (
-    <Modal open={open} onClose={onClose} title="Register correspondence" subtitle={`Will be registered as ${preview}`} w="max-w-2xl"
+    <Modal open={open} onClose={onClose} title="Register correspondence" subtitle={backend ? 'The registry number is assigned by the server when you register' : `Will be registered as ${preview}`} w="max-w-2xl"
       footer={<>
         <button className="btn-ghost" onClick={onClose}>Cancel</button>
         <button className="btn-primary" onClick={submit}>Register entry</button>
@@ -97,7 +97,7 @@ function CorrForm({ open, onClose, presetDir }: { open: boolean; onClose: () => 
       <div className="grid sm:grid-cols-2 gap-3.5">
         <div className="sm:col-span-2 flex items-center justify-between gap-3">
           <Seg value={direction} onChange={setDirection} options={[{ v: 'incoming', label: 'Incoming' }, { v: 'outgoing', label: 'Outgoing' }]} />
-          <span className="ref text-ink-faint">Ref preview · {preview}</span>
+          {!backend && <span className="ref text-ink-faint">Ref preview · {preview}</span>}
         </div>
         <div className="sm:col-span-2">
           <Field label="Subject" req error={tried && !subject.trim() ? 'A subject is required' : undefined}>
