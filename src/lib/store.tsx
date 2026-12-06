@@ -17,6 +17,7 @@ import {
 import { enqueueIfOffline } from './offline';
 import { DEMO_MODE } from './config';
 import { BACKEND_MODE, supabase } from './supabase';
+import * as docsvc from './docs-service';
 import * as idn from './identity';
 import { bundledSector, sectorForOrgType, type SectorConfig } from './sectors';
 
@@ -155,8 +156,9 @@ interface StoreCtx {
   registerCorrespondence: (input: Partial<Correspondence> & Pick<Correspondence, 'direction' | 'subject' | 'type'>) => Correspondence | null;
   updateCorrespondence: (id: string, patch: Partial<Correspondence>, label?: string, notifyUserId?: string, notifyMsg?: string) => void;
   respondCorrespondence: (id: string, fields: { subject: string; recipient: string; recipientOrg?: string; method: Correspondence['dispatchMethod']; notes?: string }) => Correspondence | null;
-  addDocument: (input: Partial<DocumentRecord> & Pick<DocumentRecord, 'title' | 'category' | 'fileName'>) => DocumentRecord | null;
-  addDocumentVersion: (docId: string, input: { fileName?: string; sizeKb?: number; note: string; body?: string }) => void;
+  addDocument: (input: Partial<DocumentRecord> & Pick<DocumentRecord, 'title' | 'category' | 'fileName'> & { file?: File }) => MaybeP<DocumentRecord | null>;
+  docDownload: (docId: string, version?: string) => Promise<void>;
+  addDocumentVersion: (docId: string, input: { fileName?: string; sizeKb?: number; note: string; body?: string; file?: File }) => void;
   updateDocument: (id: string, patch: Partial<DocumentRecord>, label?: string) => void;
   addDocTag: (docId: string, tag: string) => void;
   removeDocTag: (docId: string, tag: string) => void;
@@ -165,7 +167,7 @@ interface StoreCtx {
   shareDocument: (docId: string, share: { userId?: string; departmentId?: string; name: string }) => void;
   unshareDocument: (docId: string, shareId: string) => void;
   compressDocument: (docId: string) => void;
-  secureDeleteDocument: (docId: string, password: string) => { ok: boolean; error?: string };
+  secureDeleteDocument: (docId: string, password: string) => MaybeP<{ ok: boolean; error?: string }>;
   restoreVersion: (docId: string, version: string) => void;
   addComment: (targetType: CommentItem['targetType'], targetId: string, text: string) => void;
   createDelegation: (input: { executiveId: string; delegateUserId: string; grants: ExecGrant[]; days: number }) => { ok: boolean; error?: string };
@@ -175,7 +177,7 @@ interface StoreCtx {
   saveNote: (input: { id?: string; title: string; body: string; visibility: NoteVisibility; departmentId?: string; remindAt?: string; pinned?: boolean }) => { ok: boolean; error?: string };
   setNoteFlag: (id: string, patch: { pinned?: boolean; done?: boolean }) => void;
   deleteNote: (id: string) => void;
-  minuteDocument: (docId: string, input: { kind: MinuteKind; text: string; toUserId?: string; dueDate?: string; urgent?: boolean; attachments?: MinuteAttachment[] }) => { ok: boolean; error?: string };
+  minuteDocument: (docId: string, input: { kind: MinuteKind; text: string; toUserId?: string; dueDate?: string; urgent?: boolean; attachments?: MinuteAttachment[] }) => MaybeP<{ ok: boolean; error?: string }>;
   createMatter: (input: Partial<Matter> & Pick<Matter, 'title'>) => Matter | null;
   updateMatter: (id: string, patch: Partial<Matter>, label?: string) => void;
   linkToMatter: (recordType: 'correspondence' | 'document' | 'meeting' | 'task', recordId: string, matterId: string) => void;
@@ -503,6 +505,25 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     setRoute({ name: 'dashboard' });
     toast(`Switched to ${r.data.org.name}`, 'info');
   }, [applyWorkspace, mutate, toast]);
+
+  /* Server-backed documents (Stage 3). Loaded for the active organisation; the server decides what each person may see. */
+  const reloadDocuments = useCallback(async () => {
+    if (!BACKEND_MODE) return;
+    const orgId = dbRef.current.orgs[0]?.id;
+    if (!orgId) return;
+    const r = await docsvc.listDocuments(orgId, dbRef.current.users);
+    if (dbRef.current.orgs[0]?.id !== orgId) return;          // organisation changed while loading
+    if (!r.ok || !r.data) { toast(r.error ?? 'Documents could not be loaded.', 'error'); return; }
+    const c = await docsvc.listComments(orgId);
+    mutate((dd) => {
+      dd.documents = r.data as DocumentRecord[];
+      dd.comments = [...dd.comments.filter((x) => x.targetType !== 'document'), ...(c.ok && c.data ? c.data : [])];
+    });
+  }, [mutate, toast]);
+  useEffect(() => {
+    if (!BACKEND_MODE || authState.status !== 'in' || !activeOrgId) return;
+    void reloadDocuments();
+  }, [authState.status, activeOrgId, reloadDocuments]);
 
   const resendInvite = useCallback(async (invitationId: string) => {
     if (!me || !canUser('manageUsers')) return { ok: false, error: 'Only administrators can resend invitations.' };
@@ -981,8 +1002,20 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   /* ── documents ── */
 
-  const addDocument = useCallback((input: Partial<DocumentRecord> & Pick<DocumentRecord, 'title' | 'category' | 'fileName'>) => {
+  const addDocument = useCallback((input: Partial<DocumentRecord> & Pick<DocumentRecord, 'title' | 'category' | 'fileName'> & { file?: File }): MaybeP<DocumentRecord | null> => {
     if (!canUser('create')) { toast('Your role is read-only.', 'error'); return null; }
+    if (BACKEND_MODE) {
+      return (async () => {
+        const r = await docsvc.createDocument(me!.orgId, {
+          title: input.title, category: input.category, departmentId: input.departmentId, security: input.security ?? 'Internal',
+          body: input.body, file: input.file,
+        });
+        if (!r.ok || !r.data) { toast(r.error ?? 'The document could not be registered.', 'error'); await reloadDocuments(); return null; }
+        await reloadDocuments();
+        toast(`${r.data.fileNumber} · ${input.title} registered`);
+        return dbRef.current.documents.find((x) => x.id === r.data!.id) ?? null;
+      })();
+    }
     /* server-layer upload validation — never trust the client-supplied filename */
     const safeName = sanitizeFilename(input.fileName);
     const ext = (safeName.split('.').pop() ?? '').toLowerCase();
@@ -1013,10 +1046,41 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       else toast(`${(created as DocumentRecord).fileNumber} · ${input.title} uploaded`);
     }
     return created;
-  }, [canUser, mutate, me, toast]);
+  }, [canUser, mutate, me, toast, reloadDocuments]);
 
-  const addDocumentVersion = useCallback((docId: string, input: { fileName?: string; sizeKb?: number; note: string; body?: string }) => {
+  /* Runs one server action on a document, reloads the register, and tells the person plainly what happened. */
+  const docAction = useCallback((run: () => Promise<{ ok: boolean; error?: string }>, okMsg?: string) => {
+    void run().then(async (r) => {
+      await reloadDocuments();
+      if (!r.ok) toast(r.error ?? 'That could not be done.', 'error');
+      else if (okMsg) toast(okMsg);
+    });
+  }, [reloadDocuments, toast]);
+  const srvDoc = (id: string) => dbRef.current.documents.find((x) => x.id === id) as docsvc.ServerDoc | undefined;
+
+  const docDownload = useCallback(async (docId: string, version?: string) => {
+    const sd = srvDoc(docId);
+    if (!sd) return;
+    const vid = version ? sd.versionIds[version] : sd.currentVersionId;
+    if (!vid || !sd.storageKey) { toast('This record has no stored file. Its text can be copied from the record.', 'info'); return; }
+    const r = await docsvc.downloadUrl(vid);
+    if (!r.ok || !r.data) { toast(r.error ?? 'The download could not be prepared.', 'error'); return; }
+    const a = document.createElement('a');
+    a.href = r.data.url; a.download = r.data.fileName; a.rel = 'noopener'; document.body.appendChild(a); a.click(); a.remove();
+    toast('Download started. It has been recorded in the audit trail.', 'info');
+  }, [toast]);
+
+  const addDocumentVersion = useCallback((docId: string, input: { fileName?: string; sizeKb?: number; note: string; body?: string; file?: File }) => {
     if (!own(db, db.documents, docId)) { logDenied('document', docId); return; }
+    if (BACKEND_MODE) {
+      const sd = dbRef.current.documents.find((x) => x.id === docId) as docsvc.ServerDoc | undefined;
+      if (!sd) return;
+      void docsvc.addVersion(sd, input.note, input.file, input.body).then(async (r) => {
+        await reloadDocuments();
+        toast(r.ok ? 'New version recorded' : r.error ?? 'The version could not be recorded.', r.ok ? 'success' : 'error');
+      });
+      return;
+    }
     mutate((dd) => {
       const rec = own(dd, dd.documents, docId);
       if (!rec) return;
@@ -1032,23 +1096,35 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       if (rec.matterId) matterEvent(dd, rec.matterId, `New document version v${nv} — ${rec.title}`, 'document');
     });
     toast('New version recorded');
-  }, [mutate, me, toast]);
+  }, [mutate, me, toast, db, reloadDocuments]);
 
   const updateDocument = useCallback((id: string, patch: Partial<DocumentRecord>, label = 'Updated document metadata') => {
     if (!own(db, db.documents, id)) { logDenied('document', id); return; }
+    if (BACKEND_MODE) {
+      const sd = srvDoc(id);
+      if (!sd) return;
+      docAction(() => docsvc.updateMeta(sd, { title: patch.title, category: patch.category, security: patch.security, tags: patch.tags, retention: patch.retention,
+        departmentId: 'departmentId' in patch ? (patch.departmentId ?? null) : undefined }));
+      return;
+    }
     mutate((dd) => {
       const rec = own(dd, dd.documents, id);
       if (!rec) return;
       Object.assign(rec, patch, { updatedAt: new Date().toISOString() });
       audit(dd, label, 'document', rec.title, rec.id);
     });
-  }, [mutate]);
+  }, [mutate, db, docAction]);
 
   /* ── tagging ── */
   const addDocTag = useCallback((docId: string, tag: string) => {
     const t = tag.trim().toLowerCase();
     if (!t) return;
     if (!own(db, db.documents, docId)) { logDenied('document', docId); return; }
+    if (BACKEND_MODE) {
+      const sd = srvDoc(docId);
+      if (sd) docAction(() => docsvc.updateMeta(sd, { tags: Array.from(new Set([...(sd.tags ?? []), t])).slice(0, 20) }));
+      return;
+    }
     mutate((dd) => {
       const rec = own(dd, dd.documents, docId);
       if (!rec) return;
@@ -1056,10 +1132,15 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       rec.updatedAt = new Date().toISOString();
       audit(dd, `Tagged document "${t}"`, 'document', rec.title, rec.id);
     });
-  }, [mutate]);
+  }, [mutate, db, docAction]);
 
   const removeDocTag = useCallback((docId: string, tag: string) => {
     if (!own(db, db.documents, docId)) { logDenied('document', docId); return; }
+    if (BACKEND_MODE) {
+      const sd = srvDoc(docId);
+      if (sd) docAction(() => docsvc.updateMeta(sd, { tags: (sd.tags ?? []).filter((x) => x !== tag) }));
+      return;
+    }
     mutate((dd) => {
       const rec = own(dd, dd.documents, docId);
       if (!rec) return;
@@ -1067,12 +1148,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       rec.updatedAt = new Date().toISOString();
       audit(dd, `Removed tag "${tag}"`, 'document', rec.title, rec.id);
     });
-  }, [mutate]);
+  }, [mutate, db, docAction]);
 
   /* ── edit locking ── */
   const lockDocument = useCallback((docId: string) => {
     if (!me) return;
     if (!own(db, db.documents, docId)) { logDenied('document', docId); return; }
+    if (BACKEND_MODE) { docAction(() => docsvc.lock(docId), 'Document locked for 30 minutes. Others can view but not edit.'); return; }
     mutate((dd) => {
       const rec = own(dd, dd.documents, docId);
       if (!rec) return;
@@ -1081,10 +1163,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       audit(dd, 'Locked document for editing', 'document', rec.title, rec.id);
     });
     toast('Document locked — others can view but not edit');
-  }, [mutate, me, toast]);
+  }, [mutate, me, toast, db, docAction]);
 
   const unlockDocument = useCallback((docId: string) => {
     if (!own(db, db.documents, docId)) { logDenied('document', docId); return; }
+    if (BACKEND_MODE) { docAction(() => docsvc.unlock(docId), 'Edit lock released'); return; }
     mutate((dd) => {
       const rec = own(dd, dd.documents, docId);
       if (!rec) return;
@@ -1093,12 +1176,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       audit(dd, 'Released edit lock', 'document', rec.title, rec.id);
     });
     toast('Edit lock released');
-  }, [mutate, toast]);
+  }, [mutate, toast, db, docAction]);
 
   /* ── sharing within the organisation ── */
   const shareDocument = useCallback((docId: string, share: { userId?: string; departmentId?: string; name: string }) => {
     if (!me) return;
     if (!own(db, db.documents, docId)) { logDenied('document', docId); return; }
+    if (BACKEND_MODE) { docAction(() => docsvc.share(docId, share.userId, share.departmentId), `Shared with ${share.name}`); return; }
     mutate((dd) => {
       const rec = own(dd, dd.documents, docId);
       if (!rec) return;
@@ -1113,10 +1197,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       }
     });
     toast(`Shared with ${share.name}`);
-  }, [mutate, me, toast]);
+  }, [mutate, me, toast, db, docAction]);
 
   const unshareDocument = useCallback((docId: string, shareId: string) => {
     if (!own(db, db.documents, docId)) { logDenied('document', docId); return; }
+    if (BACKEND_MODE) { docAction(() => docsvc.unshare(shareId), 'Share revoked'); return; }
     mutate((dd) => {
       const rec = own(dd, dd.documents, docId);
       if (!rec) return;
@@ -1126,11 +1211,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       audit(dd, `Revoked share${gone ? ` from ${gone.name}` : ''}`, 'document', rec.title, rec.id);
     });
     toast('Share revoked');
-  }, [mutate, toast]);
+  }, [mutate, toast, db, docAction]);
 
   /* ── compression ── */
   const compressDocument = useCallback((docId: string) => {
     if (!own(db, db.documents, docId)) { logDenied('document', docId); return; }
+    if (BACKEND_MODE) { toast('Compression of stored files is not available yet.', 'info'); return; }
     let saved = 0;
     mutate((dd) => {
       const rec = own(dd, dd.documents, docId);
@@ -1150,8 +1236,19 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, [mutate, toast]);
 
   /* ── secure (password-gated) deletion of sensitive files ── */
-  const secureDeleteDocument = useCallback((docId: string, password: string) => {
+  const secureDeleteDocument = useCallback((docId: string, password: string): MaybeP<{ ok: boolean; error?: string }> => {
     if (!me) return { ok: false, error: 'Not signed in.' };
+    if (BACKEND_MODE) {
+      return (async () => {
+        const re = await idn.signIn(me.email, password);                 // password check by the authentication service
+        if (!re.ok) return { ok: false, error: 'Incorrect password. The document was not removed.' };
+        const r = await docsvc.remove(docId);
+        await reloadDocuments();
+        if (!r.ok) return { ok: false, error: r.error };
+        toast('Document removed from the register. Its history is retained in the audit trail.');
+        return { ok: true };
+      })();
+    }
     if (!verifySecret(password, me.pwdHash ?? hashSecret('cortexa'))) {
       /* record the blocked attempt without touching live React state */
       mutate((dd) => { secAudit(dd, 'Secure delete blocked — incorrect password', `${me.name} attempted to delete a sensitive file`, 'denied', me); });
@@ -1166,10 +1263,15 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     });
     toast('File securely deleted and logged to the audit trail');
     return { ok: true };
-  }, [db, me, mutate, toast]);
+  }, [db, me, mutate, toast, reloadDocuments]);
 
   const restoreVersion = useCallback((docId: string, version: string) => {
     if (!own(db, db.documents, docId)) { logDenied('document', docId); return; }
+    if (BACKEND_MODE) {
+      const sd = srvDoc(docId);
+      if (sd) docAction(() => docsvc.restoreVersion(sd, version), `Restored to version ${version} as a new version`);
+      return;
+    }
     mutate((dd) => {
       const rec = own(dd, dd.documents, docId);
       if (!rec) return;
@@ -1182,7 +1284,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       audit(dd, `Restored document to v${version}`, 'document', rec.title, rec.id);
     });
     toast(`Restored to version ${version}`);
-  }, [mutate, me, toast]);
+  }, [mutate, me, toast, db, docAction]);
 
   /* Digital minuting. One entry appended to the document's trail. A minute
      that names a recipient forwards the document: the holder (routeToUserId)
@@ -1194,6 +1296,16 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     const text = input.text.trim();
     if (!text) return { ok: false, error: 'Write the minute before saving.' };
     if (text.length > 4000) return { ok: false, error: 'A minute is limited to 4,000 characters.' };
+    if (BACKEND_MODE) {
+      return (async () => {
+        const r = await docsvc.minute(docId, { kind: input.kind, text, toUserId: input.toUserId, dueDate: input.dueDate, urgent: input.urgent });
+        await reloadDocuments();
+        if (!r.ok) return { ok: false, error: r.error ?? 'The minute could not be saved.' };
+        const to = dbRef.current.users.find((u) => u.id === input.toUserId);
+        toast(to ? `Forwarded to ${to.name}` : 'Minute recorded');
+        return { ok: true };
+      })();
+    }
     const doc = dbRef.current.documents.find((x) => x.id === docId && x.orgId === me.orgId);
     if (!doc || !canSee(me, doc.security)) return { ok: false, error: 'You do not have access to this document.' };
     if (doc.lock && doc.lock.userId !== me.id) return { ok: false, error: `${doc.lock.userName} holds the edit lock on this file.` };
@@ -1228,7 +1340,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     });
     toast(target ? `Forwarded to ${target.name}` : 'Minute recorded');
     return { ok: true };
-  }, [mutate, me, canUser, toast]);
+  }, [mutate, me, canUser, toast, reloadDocuments]);
 
   /* ── notes & reminders ── */
 
@@ -1300,11 +1412,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, [me, mutate]);
 
   const addComment = useCallback((targetType: CommentItem['targetType'], targetId: string, text: string) => {
+    if (BACKEND_MODE && targetType === 'document') { docAction(() => docsvc.comment(targetId, text)); return; }
     mutate((dd) => {
       dd.comments.unshift({ id: uid('cm'), orgId: me!.orgId, targetType, targetId, userId: me!.id, text, at: new Date().toISOString() });
       audit(dd, 'Added comment', targetType, text.slice(0, 60), targetId);
     });
-  }, [mutate, me]);
+  }, [mutate, me, docAction]);
 
   /* ── matters ── */
 
@@ -1587,6 +1700,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const archiveRecord = useCallback((kind: 'correspondence' | 'document' | 'matter' | 'meeting' | 'task', id: string) => {
     if (!canUser('archive')) { toast('Your role cannot archive records.', 'error'); return; }
+    if (BACKEND_MODE && kind === 'document') { docAction(() => docsvc.archive(id, true), 'Record moved to institutional archive'); return; }
     if (!(own(db, (db as unknown as Record<string, { id: string; orgId: string }[]>)[kind === 'correspondence' ? 'correspondence' : kind === 'document' ? 'documents' : kind === 'matter' ? 'matters' : kind === 'meeting' ? 'meetings' : 'tasks'] as { id: string; orgId: string }[], id))) { logDenied(kind, id); return; }
     mutate((dd) => {
       const map: Record<string, { id: string; orgId: string; archived?: boolean; title?: string; subject?: string }[]> = {
@@ -1604,6 +1718,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, [canUser, mutate, toast]);
 
   const restoreRecord = useCallback((kind: 'correspondence' | 'document' | 'matter' | 'meeting' | 'task', id: string) => {
+    if (BACKEND_MODE && kind === 'document') { docAction(() => docsvc.archive(id, false), 'Restored from the archive'); return; }
     mutate((dd) => {
       const map: Record<string, { id: string; orgId: string; archived?: boolean; title?: string; subject?: string }[]> = {
         correspondence: dd.correspondence, document: dd.documents, matter: dd.matters, meeting: dd.meetings, task: dd.tasks,
@@ -2281,7 +2396,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     toasts, toast, dismissToast,
     nextRef, canUser, searchAll, askAssistant,
     registerCorrespondence, updateCorrespondence, respondCorrespondence,
-    addDocument, addDocumentVersion, updateDocument, restoreVersion, addComment, minuteDocument, createDelegation, revokeDelegation, offboardPreview, offboardUser, saveNote, setNoteFlag, deleteNote,
+    addDocument, docDownload, addDocumentVersion, updateDocument, restoreVersion, addComment, minuteDocument, createDelegation, revokeDelegation, offboardPreview, offboardUser, saveNote, setNoteFlag, deleteNote,
     addDocTag, removeDocTag, lockDocument, unlockDocument, shareDocument, unshareDocument,
     compressDocument, secureDeleteDocument,
     createMatter, updateMatter, linkToMatter,
