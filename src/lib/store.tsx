@@ -20,6 +20,7 @@ import { BACKEND_MODE, supabase } from './supabase';
 import * as docsvc from './docs-service';
 import * as tsk from './tasks-service';
 import * as corrsvc from './corr-service';
+import * as aprsvc from './approvals-service';
 import * as idn from './identity';
 import { bundledSector, sectorForOrgType, type SectorConfig } from './sectors';
 
@@ -190,7 +191,15 @@ interface StoreCtx {
   createTask: (input: Partial<TaskItem> & Pick<TaskItem, 'title'>) => MaybeP<TaskItem | null>;
   updateTask: (id: string, patch: Partial<TaskItem>, label?: string) => void;
   decideApproval: (approvalId: string, decision: Exclude<ApprovalState, 'Pending'>, comment?: string) => void;
-  createMemo: (input: { to: string; subject: string; body: string; departmentId?: string; security: SecurityLevel }) => DocumentRecord | null;
+  /** True when the signed-in person may decide the current step now. On the server this comes from the database; the decision is checked again there. */
+  canDecideApproval: (a: ApprovalRecord) => boolean;
+  requestApproval: (docId: string, opts?: { due?: string }) => MaybeP<{ ok: boolean; error?: string }>;
+  cancelApproval: (approvalId: string) => void;
+  /** Server-backed approval delegations (empty in demo mode, which keeps its executive-office delegations). */
+  approvalDelegations: aprsvc.ServerDelegation[];
+  createApprovalDelegation: (delegateId: string, days: number, reason: string) => Promise<{ ok: boolean; error?: string }>;
+  revokeApprovalDelegation: (id: string) => void;
+  createMemo: (input: { to: string; subject: string; body: string; departmentId?: string; security: SecurityLevel }) => MaybeP<DocumentRecord | null>;
   registerEmail: (emailId: string, input: { departmentId?: string; assignedTo?: string; priority: Priority; responseDeadline?: string }) => void;
   archiveRecord: (kind: 'correspondence' | 'document' | 'matter' | 'meeting' | 'task', id: string) => void;
   restoreRecord: (kind: 'correspondence' | 'document' | 'matter' | 'meeting' | 'task', id: string) => void;
@@ -528,14 +537,18 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, [authState.status, activeOrgId, reloadDocuments]);
 
   /* Server-backed tasks, notes and notifications (Stage 4A). Refreshed every 30 seconds and whenever the tab regains focus. */
+  const [approvalDelegations, setApprovalDelegations] = useState<aprsvc.ServerDelegation[]>([]);
   const reloadWork = useCallback(async () => {
     if (!BACKEND_MODE) return;
     const orgId = dbRef.current.orgs[0]?.id;
     const uid_ = dbRef.current.session.userId;
     if (!orgId || !uid_) return;
-    const [t, tc, n, nt, co, cc] = await Promise.all([tsk.listTasks(orgId), tsk.listTaskComments(orgId), tsk.listNotes(orgId), tsk.listNotifications(orgId, uid_),
-      corrsvc.listCorrespondence(orgId), corrsvc.listCorrComments(orgId)]);
+    const [t, tc, n, nt, co, cc, au, dl] = await Promise.all([tsk.listTasks(orgId), tsk.listTaskComments(orgId), tsk.listNotes(orgId), tsk.listNotifications(orgId, uid_),
+      corrsvc.listCorrespondence(orgId), corrsvc.listCorrComments(orgId), aprsvc.myAuthority(orgId), aprsvc.listDelegations(orgId)]);
+    /* approvals depend on who I can act for, so they are read after the authority answer */
+    const ap = await aprsvc.listApprovals(orgId, uid_, au.ok && au.data ? au.data : []);
     if (dbRef.current.orgs[0]?.id !== orgId) return;
+    if (dl.ok && dl.data) setApprovalDelegations(dl.data);
     mutate((dd) => {
       if (t.ok && t.data) dd.tasks = t.data;
       if (tc.ok && tc.data) dd.comments = [...dd.comments.filter((x) => x.targetType !== 'task'), ...tc.data];
@@ -543,6 +556,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       if (nt.ok && nt.data) dd.notifications = nt.data;
       if (co.ok && co.data) dd.correspondence = co.data;
       if (cc.ok && cc.data) dd.comments = [...dd.comments.filter((x) => x.targetType !== 'correspondence'), ...cc.data];
+      if (ap.ok && ap.data) dd.approvals = ap.data;
     });
   }, [mutate]);
   useEffect(() => {
@@ -1684,7 +1698,27 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   /* ── approvals ── */
 
+  const canDecideApproval = useCallback((a: ApprovalRecord) => {
+    if (!me || a.overall !== 'Pending' || a.orgId !== me.orgId) return false;
+    if (BACKEND_MODE) return !!a.mine;
+    const ap = approvalRolesFor(dbRef.current, me);
+    if (!canUser('approve') && ap.onBehalfOf.size === 0) return false;
+    const st = a.chain[a.currentStep];
+    return !!st && (ap.roles.includes(st.role) || me.role === 'Organisation Admin' || me.role === 'Super Admin');
+  }, [me, canUser]);
+
   const decideApproval = useCallback((approvalId: string, decision: Exclude<ApprovalState, 'Pending'>, comment?: string) => {
+    if (BACKEND_MODE) {
+      const a = dbRef.current.approvals.find((x) => x.id === approvalId);
+      if (!a) return;
+      void (async () => {
+        const r = await aprsvc.decide(a, decision, comment);
+        await Promise.all([reloadWork(), reloadDocuments()]);
+        if (!r.ok) toast(r.error ?? 'The decision could not be recorded.', 'error');
+        else toast(`Approval ${decision.toLowerCase()}`, decision === 'Rejected' ? 'error' : 'success');
+      })();
+      return;
+    }
     const ap = approvalRolesFor(dbRef.current, me);
     if (!canUser('approve') && ap.onBehalfOf.size === 0) { toast('Your role cannot decide approvals.', 'error'); return; }
     if (!own(db, db.approvals, approvalId)) { logDenied('approval', approvalId); return; }
@@ -1720,12 +1754,84 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       if (m?.matterId) matterEvent(dd, m.matterId, `Approval ${decision.toLowerCase()} — ${a.title}`, 'approval');
     });
     toast(`Approval ${decision.toLowerCase()}`, decision === 'Rejected' ? 'error' : 'success');
-  }, [canUser, mutate, me, toast]);
+  }, [canUser, mutate, me, toast, reloadWork, reloadDocuments]);
+
+  const requestApproval = useCallback((docId: string, opts?: { due?: string }): MaybeP<{ ok: boolean; error?: string }> => {
+    if (BACKEND_MODE) {
+      return (async () => {
+        const r = await aprsvc.requestApproval(docId, undefined, opts?.due);
+        await Promise.all([reloadWork(), reloadDocuments()]);
+        if (!r.ok) { toast(r.error ?? 'The approval could not be requested.', 'error'); return { ok: false, error: r.error }; }
+        toast(`Sent for approval · ${r.data?.ref ?? ''}`.trim());
+        return { ok: true };
+      })();
+    }
+    const rec = dbRef.current.documents.find((x) => x.id === docId && x.orgId === me?.orgId);
+    if (!rec || rec.status !== 'Draft') { toast('Only a draft can be sent for approval.', 'error'); return { ok: false, error: 'Only a draft can be sent for approval.' }; }
+    mutate((dd) => {
+      const d0 = dd.documents.find((x) => x.id === docId);
+      if (!d0) return;
+      d0.status = 'In Review';
+      const chain = (org?.approvalChain ?? ['Department Head', 'Executive']).filter((r) => r !== 'Staff' && r !== 'Viewer').map((role) => ({ role, state: 'Pending' as ApprovalState }));
+      dd.approvals.unshift({ id: uid('apr'), orgId: me!.orgId, recordType: 'document', recordId: d0.id, title: d0.title, requestedById: me!.id, chain, currentStep: 0, overall: 'Pending', createdAt: new Date().toISOString(), dueAt: opts?.due });
+      audit(dd, 'Sent for approval', 'document', d0.title, d0.id);
+    });
+    toast('Sent for approval');
+    return { ok: true };
+  }, [mutate, me, org, toast, reloadWork, reloadDocuments]);
+
+  const cancelApproval = useCallback((approvalId: string) => {
+    if (!BACKEND_MODE) {
+      mutate((dd) => {
+        const a = own(dd, dd.approvals, approvalId);
+        if (!a || a.overall !== 'Pending' || a.requestedById !== me?.id) return;
+        a.overall = 'Rejected';
+        const rec = dd.documents.find((x) => x.id === a.recordId);
+        if (rec) rec.status = 'Draft';
+        audit(dd, 'Withdrew approval request', 'approval', a.title, a.id);
+      });
+      toast('Approval request withdrawn', 'info');
+      return;
+    }
+    void (async () => {
+      const r = await aprsvc.cancel(approvalId);
+      await Promise.all([reloadWork(), reloadDocuments()]);
+      if (!r.ok) toast(r.error ?? 'The request could not be withdrawn.', 'error'); else toast('Approval request withdrawn', 'info');
+    })();
+  }, [mutate, me, toast, reloadWork, reloadDocuments]);
+
+  const createApprovalDelegation = useCallback(async (delegateId: string, days: number, reason: string) => {
+    if (!me) return { ok: false, error: 'Sign in again to continue.' };
+    const r = await aprsvc.createDelegation(me.orgId, delegateId, days, reason);
+    await reloadWork();
+    if (!r.ok) return { ok: false, error: r.error };
+    toast('Delegation recorded');
+    return { ok: true };
+  }, [me, reloadWork, toast]);
+  const revokeApprovalDelegation = useCallback((id: string) => {
+    void (async () => {
+      const r = await aprsvc.revokeDelegation(id);
+      await reloadWork();
+      if (!r.ok) toast(r.error ?? 'The delegation could not be revoked.', 'error'); else toast('Delegation revoked', 'info');
+    })();
+  }, [reloadWork, toast]);
 
   /* ── memos & email ── */
 
-  const createMemo = useCallback((input: { to: string; subject: string; body: string; departmentId?: string; security: SecurityLevel }) => {
+  const createMemo = useCallback((input: { to: string; subject: string; body: string; departmentId?: string; security: SecurityLevel }): MaybeP<DocumentRecord | null> => {
     if (!canUser('create')) { toast('Your role is read-only.', 'error'); return null; }
+    if (BACKEND_MODE) {
+      return (async () => {
+        const text = `INTERNAL MEMORANDUM\nTo: ${input.to}\nFrom: ${me!.name}${me!.title ? ` (${me!.title})` : ''}\nDate: ${new Date().toLocaleDateString('en-GB')}\nSubject: ${input.subject}\n\n${input.body}`;
+        const r = await docsvc.createDocument(me!.orgId, { title: `Internal Memorandum: ${input.subject}`, category: 'Memo', departmentId: input.departmentId, security: input.security, body: text });
+        if (!r.ok || !r.data) { toast(r.error ?? 'The memorandum could not be created.', 'error'); return null; }
+        const a = await aprsvc.requestApproval(r.data.id);
+        await Promise.all([reloadDocuments(), reloadWork()]);
+        if (!a.ok) toast(`Memorandum ${r.data.fileNumber} saved as a draft. It was not sent for approval: ${a.error}`, 'info');
+        else toast(`Memorandum ${r.data.fileNumber} drafted and sent for approval`);
+        return dbRef.current.documents.find((x) => x.id === r.data!.id) ?? null;
+      })();
+    }
     let created: DocumentRecord | null = null;
     mutate((dd) => {
       const dept = dd.departments.find((x) => x.id === input.departmentId);
@@ -1755,7 +1861,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       else toast('Memorandum drafted — approval workflow started');
     }
     return created;
-  }, [canUser, mutate, me, org, toast]);
+  }, [canUser, mutate, me, org, toast, reloadDocuments, reloadWork]);
 
   const registerEmail = useCallback((emailId: string, input: { departmentId?: string; assignedTo?: string; priority: Priority; responseDeadline?: string }) => {
     if (!canUser('register')) { toast('Your role cannot register correspondence.', 'error'); return; }
@@ -2499,7 +2605,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     compressDocument, secureDeleteDocument,
     createMatter, updateMatter, linkToMatter,
     createMeeting, updateMeeting, setMeetingResponse, completeMeeting,
-    createTask, updateTask, decideApproval, createMemo, registerEmail,
+    createTask, updateTask, decideApproval, canDecideApproval, requestApproval, cancelApproval, approvalDelegations, createApprovalDelegation, revokeApprovalDelegation, createMemo, registerEmail,
     archiveRecord, restoreRecord,
     addContact, updateContact, addDepartment, updateDepartment,
     addUser, updateUser, updateOrg, setNotificationPrefs,

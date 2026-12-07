@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { ApprovalDelegation } from '../components/ApprovalDelegation';
 import * as idn from '../lib/identity';
 import { useStore, can, type Capability as _C } from '../lib/store';
 import { PageHead, Tabs, RoleBadge, Avatar, Toggle, Field, Modal, Confirm, Chip } from '../components/ui';
@@ -633,6 +634,10 @@ const GRANT_LABEL: Record<string, string> = {
   CREATE_EXECUTIVE_DRAFT: 'Create drafts',
 };
 function DelegationTab() {
+  const { backend } = useStore();
+  return backend ? <ApprovalDelegation /> : <DemoDelegationTab />;
+}
+function DemoDelegationTab() {
   const { db, me, users, createDelegation, revokeDelegation } = useStore();
   const execs = db.executives.filter((e) => e.orgId === me?.orgId);
   const [exId, setExId] = useState(execs[0]?.id ?? '');

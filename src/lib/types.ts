@@ -648,6 +648,9 @@ export interface TaskItem {
 
 export interface ApprovalStep {
   role: Role;
+  roleKey?: string;           // server copies: the database role key the step belongs to
+  roleLabel?: string;         // server copies: readable role name, used instead of the closest legacy role
+  onBehalfOf?: string;        // server copies: the person whose authority was used, when a delegate decided
   userId?: string;
   state: ApprovalState;
   decidedAt?: string;
@@ -665,6 +668,14 @@ export interface ApprovalRecord {
   currentStep: number;
   overall: ApprovalState;
   createdAt: string;
+  /* server copies only */
+  ref?: string;
+  rowVersion?: number;
+  documentVersion?: number;
+  dueAt?: string;
+  cancelled?: boolean;        // withdrawn by the requester; overall is shown as Rejected for older code paths
+  mine?: boolean;             // the signed-in person can decide the current step right now
+  actingFor?: string;         // user id whose authority they would use (a delegator)
 }
 
 export interface EmailRecord {
