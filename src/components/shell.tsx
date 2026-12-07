@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useStore, approvalRolesFor } from '../lib/store';
+import { useStore } from '../lib/store';
 import type { Route, NotificationItem } from '../lib/types';
 import { relTime, cx, fmtTime12, daysUntil } from '../lib/utils';
 import { useNetwork, queueSize } from '../lib/offline';
@@ -96,7 +96,7 @@ function ThemeSwitch() {
 }
 
 export function Shell({ children }: { children: React.ReactNode }) {
-  const { me, org, db, route, nav, logout, canUser, markNotificationRead, markAllNotificationsRead, touchSession, flag, myAI, moduleOn, sector, orgChoices, switchOrganisation } = useStore();
+  const { me, org, db, route, nav, logout, canUser, markNotificationRead, markAllNotificationsRead, canDecideApproval, touchSession, flag, myAI, moduleOn, sector, orgChoices, switchOrganisation } = useStore();
   const [orgMenu, setOrgMenu] = useState(false);
   const [sideOpen, setSideOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
@@ -158,14 +158,8 @@ export function Shell({ children }: { children: React.ReactNode }) {
 
   const pendingApprovals = useMemo(() => {
     if (!me) return 0;
-    const ap = approvalRolesFor(db, me);
-    if (!canUser('approve') && ap.onBehalfOf.size === 0) return 0;
-    return db.approvals.filter((a) => {
-      if (a.orgId !== me.orgId || a.overall !== 'Pending') return false;
-      const s = a.chain[a.currentStep];
-      return !!s && (ap.roles.includes(s.role) || me.role === 'Organisation Admin' || me.role === 'Super Admin');
-    }).length;
-  }, [db, me, canUser]);
+    return db.approvals.filter((a) => canDecideApproval(a)).length;
+  }, [db.approvals, me, canDecideApproval]);
 
   const navTo = (r: Route) => { nav(r); setSideOpen(false); };
 

@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { useStore, canSee, approvalRolesFor } from '../lib/store';
+import { useStore, canSee } from '../lib/store';
 import { PageHead, Chip, EmptyState, Drawer, KV, Avatar, Field, Modal, Confirm, Hi, Seg } from '../components/ui';
 import { MinutingPanel } from './MinutingPanel';
 import { QAHost } from '../components/quick';
@@ -106,11 +106,12 @@ function DocDetail({ d, onClose }: { d: DocumentRecord; onClose: () => void }) {
   const {
     db, me, users, departments, nav, canUser, backend, docDownload,
     addDocumentVersion, updateDocument, restoreVersion, addComment, linkToMatter,
-    archiveRecord, restoreRecord, decideApproval,
+    archiveRecord, restoreRecord, decideApproval, canDecideApproval, requestApproval, cancelApproval,
     addDocTag, removeDocTag, lockDocument, unlockDocument, shareDocument, unshareDocument,
     compressDocument, secureDeleteDocument, toast,
   } = useStore();
   const [verOpen, setVerOpen] = useState(false);
+  const [sendingApr, setSendingApr] = useState(false);
   const [decideOpen, setDecideOpen] = useState<Exclude<ApprovalState, 'Pending'> | null>(null);
   const [archiveAsk, setArchiveAsk] = useState(false);
   const [comment, setComment] = useState('');
@@ -144,10 +145,7 @@ function DocDetail({ d, onClose }: { d: DocumentRecord; onClose: () => void }) {
   const comments = db.comments.filter((x) => x.targetType === 'document' && x.targetId === d.id);
   const owner = users.find((u) => u.id === d.ownerId);
   const matter = db.matters.find((m) => m.id === d.matterId);
-  const apr = approvalRolesFor(db, me);
-  const myStep = approval && approval.overall === 'Pending' && (canUser('approve') || apr.onBehalfOf.size > 0) &&
-    (apr.roles.includes(approval.chain[approval.currentStep]?.role) || me?.role === 'Organisation Admin' || me?.role === 'Super Admin')
-    ? approval.chain[approval.currentStep] : undefined;
+  const myStep = approval && canDecideApproval(approval) ? approval.chain[approval.currentStep] : undefined;
 
   const doDownload = () => {
     if (backend) {
@@ -179,6 +177,12 @@ function DocDetail({ d, onClose }: { d: DocumentRecord; onClose: () => void }) {
             {offline ? <><IcCheck size={13} /> Available offline</> : <><IcArchive size={13} /> Make available offline</>}
           </button>
           {canUser('create') && <button className="btn-ghost btn-sm" onClick={() => setVerOpen(true)}><IcHistory size={13} /> New version</button>}
+          {d.status === 'Draft' && !d.archived && canUser('create') && (!approval || approval.overall !== 'Pending') && (
+            <button className="btn-brass btn-sm" disabled={sendingApr} onClick={async () => { setSendingApr(true); await requestApproval(d.id); setSendingApr(false); }}><IcStamp size={13} /> Send for approval</button>
+          )}
+          {approval && approval.overall === 'Pending' && approval.requestedById === me?.id && (
+            <button className="btn-ghost btn-sm" onClick={() => cancelApproval(approval.id)}>Withdraw request</button>
+          )}
           {myStep && <button className="btn-brass btn-sm" onClick={() => setDecideOpen('Approved')}><IcCheck size={13} /> Approve</button>}
           {myStep && <button className="btn-danger btn-sm" onClick={() => setDecideOpen('Rejected')}><IcX size={13} /> Reject</button>}
           {myStep && <button className="btn-ghost btn-sm" onClick={() => setDecideOpen('Changes Requested')}><IcEdit size={13} /> Request changes</button>}
@@ -266,12 +270,12 @@ function DocDetail({ d, onClose }: { d: DocumentRecord; onClose: () => void }) {
           </div>
           <div className="card p-3.5">
             <p className="label flex items-center gap-1.5"><IcStamp size={12} /> Approval workflow</p>
-            {!approval ? <p className="text-[12px] text-ink-faint">No approval chain on this record.{d.category === 'Memo' ? '' : ' Memos start a chain automatically.'}</p> : (
+            {!approval ? <p className="text-[12px] text-ink-faint">No approval chain on this record. {d.status === 'Draft' ? 'Use Send for approval to start one.' : ''}</p> : (
               <ol className="mt-1">
                 {approval.chain.map((s, i) => (
                   <li key={i} className="flex items-center gap-2 py-1.5 border-b border-line-soft last:border-0">
                     <span className="ref text-ink-faint w-4">{i + 1}</span>
-                    <span className={cx('text-[12.5px] flex-1', i === approval.currentStep && approval.overall === 'Pending' ? 'font-semibold text-ink' : 'text-ink-soft')}>{s.role}</span>
+                    <span className={cx('text-[12.5px] flex-1', i === approval.currentStep && approval.overall === 'Pending' ? 'font-semibold text-ink' : 'text-ink-soft')}>{s.roleLabel ?? s.role}</span>
                     {s.userId && <span className="text-[10.5px] text-ink-faint">{users.find((u) => u.id === s.userId)?.name?.split(' ')[0]}</span>}
                     <Chip meta={APPROVAL_META[s.state]} />
                   </li>
@@ -279,9 +283,10 @@ function DocDetail({ d, onClose }: { d: DocumentRecord; onClose: () => void }) {
               </ol>
             )}
             {approval && approval.overall === 'Pending' && !myStep && (
-              <p className="text-[11.5px] text-ink-faint mt-2 flex items-center gap-1.5"><IcLock size={12} /> Awaiting {approval.chain[approval.currentStep]?.role} — decisions are server-side role-checked.</p>
+              <p className="text-[11.5px] text-ink-faint mt-2 flex items-center gap-1.5"><IcLock size={12} /> Awaiting {approval.chain[approval.currentStep]?.roleLabel ?? approval.chain[approval.currentStep]?.role}. Decisions are checked on the server.</p>
             )}
-            {myStep && <p className="text-[11.5px] text-brass-700 font-medium mt-2">This step is assigned to your role ({me?.role}).</p>}
+            {myStep && <p className="text-[11.5px] text-brass-700 font-medium mt-2">{approval && approval.actingFor ? 'This step is yours to decide under a delegation.' : 'This step is assigned to your role.'}</p>}
+            {approval?.dueAt && approval.overall === 'Pending' && <p className={cx('text-[11.5px] mt-1.5', Date.parse(approval.dueAt) < Date.now() ? 'text-clay-600 font-medium' : 'text-ink-faint')}>{Date.parse(approval.dueAt) < Date.now() ? 'Overdue since ' : 'Decision due by '}{new Date(approval.dueAt).toLocaleDateString('en-GB')}</p>}
           </div>
         </div>
 

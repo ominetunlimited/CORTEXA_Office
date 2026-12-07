@@ -540,10 +540,13 @@ function MemoForm({ open, onClose }: { open: boolean; onClose: () => void }) {
   const [security, setSecurity] = useState<SecurityLevel>('Internal');
   const [tried, setTried] = useState(false);
 
-  const submit = () => {
+  const [busy, setBusy] = useState(false);
+  const submit = async () => {
     setTried(true);
-    if (!to.trim() || !subject.trim()) return;
-    const m = createMemo({ to: to.trim(), subject: subject.trim(), body: body.trim(), departmentId: departmentId || undefined, security });
+    if (!to.trim() || !subject.trim() || busy) return;
+    setBusy(true);
+    const m = await createMemo({ to: to.trim(), subject: subject.trim(), body: body.trim(), departmentId: departmentId || undefined, security });
+    setBusy(false);
     if (m) { onClose(); setTo(''); setSubject(''); setBody(''); setTried(false); nav({ name: 'documents', id: m.id }); }
   };
 
@@ -551,7 +554,7 @@ function MemoForm({ open, onClose }: { open: boolean; onClose: () => void }) {
     <Modal open={open} onClose={onClose} title="Internal memorandum" subtitle="Draft → Review → Approval chain → Circulated · versions retained" w="max-w-2xl"
       footer={<>
         <button className="btn-ghost" onClick={onClose}>Cancel</button>
-        <button className="btn-primary" onClick={submit}>Draft memorandum</button>
+        <button className="btn-primary" disabled={busy} onClick={() => void submit()}>{busy ? 'Sending…' : 'Draft memorandum'}</button>
       </>}>
       <div className="grid sm:grid-cols-2 gap-3.5">
         <Field label="To" req error={tried && !to.trim() ? 'A recipient is required' : undefined}>

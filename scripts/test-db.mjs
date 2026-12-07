@@ -1003,5 +1003,207 @@ ok((await fails(`select public.update_billing_profile($1,'a@b.org')`, [delta])) 
   ok(['correspondence.registered', 'correspondence.created', 'correspondence.updated', 'correspondence.responded', 'correspondence.archived', 'correspondence.restored', 'correspondence.commented'].every((a) => acts.has(a)), 'every register action is in the audit trail');
 }
 
+// ---------------------------------------------------------------------------
+// Stage 4C: approvals, delegation, deadlines
+// ---------------------------------------------------------------------------
+{
+  await db.exec('reset role');
+  const [own, exe, exe2, sec, stf, adm, out] = [await mk('own@s4c.test'), await mk('exe@s4c.test'), await mk('exe2@s4c.test'), await mk('sec@s4c.test'), await mk('stf@s4c.test'), await mk('adm@s4c.test'), await mk('out@s4c.test')];
+  await as(own); const org = (await q(`select public.create_organisation('Approvals Org','business') id`))[0].id;
+  await as(out); await q(`select public.create_organisation('Elsewhere Approvals','business') id`);
+  await as(own);
+  for (const [email, role] of [['exe@s4c.test', 'executive'], ['exe2@s4c.test', 'executive'], ['sec@s4c.test', 'secretary'], ['stf@s4c.test', 'staff'], ['adm@s4c.test', 'admin']]) await q(`select public.invite_staff($1,$2,$3)`, [org, email, role]);
+  for (const u of [exe, exe2, sec, stf, adm]) { await as(u); await q(`select public.accept_invitations()`); }
+  const doc = async (u, title) => { await as(u); return (await q(`select * from public.create_document($1,$2,'Memo')`, [org, title]))[0].document_id; };
+  const docStatus = async (id) => { await db.exec('reset role'); return (await q(`select status from public.documents where id=$1`, [id]))[0].status; };
+  const request = async (u, d, chain = null, due = null) => { await as(u); return (await q(`select * from public.request_approval($1,$2,$3)`, [d, chain, due]))[0]; };
+  const reqState = async (id) => { await db.exec('reset role'); return (await q(`select status, current_step, row_version from public.approval_requests where id=$1`, [id]))[0]; };
+
+  // requesting
+  const d1 = await doc(sec, 'Procurement memo');
+  const r1 = await request(sec, d1);
+  ok(/^ORG\/GEN\/\d{4}\/\d{4}$/.test(r1.ref), 'an approval request receives a reference');
+  ok((await docStatus(d1)) === 'In Review', 'the document moves to In Review when sent for approval');
+  const steps1 = await q(`select role_key, state from public.approval_steps where request_id=$1 order by step_no`, [r1.request_id]);
+  ok(steps1.length === 1 && steps1[0].role_key === 'executive' && steps1[0].state === 'Pending', 'the default chain is the executive when one can approve');
+  await as(exe);
+  ok((await q(`select 1 from public.notifications where user_id=$1 and title='Approval waiting for you'`, [exe])).length === 1, 'the approver is notified at once');
+  await as(exe2);
+  ok((await q(`select 1 from public.notifications where user_id=$1 and title='Approval waiting for you'`, [exe2])).length === 1, 'everyone who holds the approving role is notified');
+  await as(sec);
+  ok((await fails(`select * from public.request_approval($1)`, [d1]))?.includes('only a draft'), 'a document already in review cannot be sent again');
+  await as(sec);
+  const dPub = (await q(`select * from public.create_document($1,'Public notice','Memo',null,'Public')`, [org]))[0].document_id;
+  await as(stf);
+  ok((await fails(`select * from public.request_approval($1)`, [dPub]))?.includes('not allowed'), 'someone who can read a document but neither owns it nor holds the routing permission cannot send it');
+  const d2 = await doc(sec, 'Chain tests');
+  await as(sec);
+  ok((await fails(`select * from public.request_approval($1,array['staff'])`, [d2]))?.includes('nobody holding that role'), 'a chain step must be a role that can approve');
+  ok((await fails(`select * from public.request_approval($1,array['executive','executive'])`, [d2]))?.includes('only once'), 'a role can appear only once in a chain');
+  ok((await fails(`select * from public.request_approval($1,array['executive','owner','executive'])`, [d2])) !== null, 'repeats are refused even when not adjacent');
+  ok((await fails(`select * from public.request_approval($1,null,now() - interval '1 day')`, [d2]))?.includes('future'), 'a deadline in the past is refused');
+  ok((await fails(`select * from public.request_approval($1,array['nonsense'])`, [d2])) !== null, 'an unknown role is refused');
+  await as(out);
+  ok((await fails(`select * from public.request_approval($1)`, [d2])) !== null, 'another organisation cannot send our documents for approval');
+
+  // visibility
+  await as(stf);
+  ok((await q(`select id from public.approval_requests`)).length === 0, 'ordinary staff cannot see approval requests that are not theirs');
+  await as(sec);
+  ok((await q(`select id from public.approval_requests where id=$1`, [r1.request_id])).length === 1, 'the requester can see their request');
+  await as(adm);
+  ok((await q(`select id from public.approval_requests where id=$1`, [r1.request_id])).length === 1, 'someone who can read the audit log can see approvals');
+  ok((await fails(`select public.decide_approval($1,1,'Approved')`, [r1.request_id]))?.includes('not yours'), 'an administrator has no override: they cannot decide a step they do not hold');
+  await as(out);
+  ok((await q(`select id from public.approval_requests`)).length === 0, 'another organisation sees no approvals');
+  await as(null);
+  ok((await fails(`select * from public.approval_requests`)) !== null, 'anonymous users cannot read approvals');
+  await as(sec);
+  ok((await fails(`update public.approval_requests set status='Approved'`)) !== null && (await fails(`update public.documents set status='Approved' where id='${d1}'`)) !== null, 'clients cannot write approvals or approve documents directly');
+
+  // deciding
+  await as(stf);
+  ok((await fails(`select public.decide_approval($1,1,'Approved')`, [r1.request_id]))?.includes('not found'), 'someone who cannot see the request cannot decide it');
+  await as(sec);
+  ok((await fails(`select public.decide_approval($1,1,'Approved')`, [r1.request_id])) !== null, 'the requester cannot decide their own request');
+  await as(exe);
+  ok((await fails(`select public.decide_approval($1,1,'Maybe')`, [r1.request_id]))?.includes('invalid decision'), 'an unknown decision is refused');
+  ok((await fails(`select public.decide_approval($1,1,'Rejected')`, [r1.request_id]))?.includes('say why'), 'a rejection needs a reason');
+  ok((await fails(`select public.decide_approval($1,7,'Approved')`, [r1.request_id]))?.includes('changed by someone else'), 'a stale decision is refused');
+  await q(`select public.decide_approval($1,1,'Approved','Fine, proceed')`, [r1.request_id]);
+  ok((await reqState(r1.request_id)).status === 'Approved' && (await docStatus(d1)) === 'Approved', 'the last approval makes the document Approved');
+  const st1 = (await q(`select state, decided_by, on_behalf_of, comment from public.approval_steps where request_id=$1`, [r1.request_id]))[0];
+  ok(st1.state === 'Approved' && st1.decided_by === exe && st1.on_behalf_of === null && st1.comment === 'Fine, proceed', 'the decision, decider and comment are recorded');
+  await as(sec);
+  ok((await q(`select title from public.notifications where user_id=$1 and category='Approvals'`, [sec]))[0]?.title === 'Approval granted', 'the requester is told the outcome');
+  await as(exe2);
+  ok((await fails(`select public.decide_approval($1,2,'Rejected','Too late')`, [r1.request_id]))?.includes('already been decided'), 'a decided approval cannot be decided again');
+
+  // rejecting returns the document to draft and it can be sent again
+  const d3 = await doc(sec, 'Rejectable memo');
+  const r3 = await request(sec, d3);
+  await as(exe);
+  await q(`select public.decide_approval($1,1,'Rejected','Budget line missing')`, [r3.request_id]);
+  ok((await reqState(r3.request_id)).status === 'Rejected' && (await docStatus(d3)) === 'Draft', 'a rejection returns the document to Draft');
+  const r3b = await request(sec, d3);
+  ok(r3b.request_id !== r3.request_id, 'a rejected document can be sent for approval again');
+  await as(exe);
+  await q(`select public.decide_approval($1,1,'Changes Requested','Add the annex')`, [r3b.request_id]);
+  ok((await reqState(r3b.request_id)).status === 'Changes Requested' && (await docStatus(d3)) === 'Draft', 'asking for changes also returns it to Draft');
+
+  // two steps
+  const d4 = await doc(sec, 'Two step memo');
+  const r4 = await request(sec, d4, ['executive', 'owner']);
+  await as(own);
+  ok((await fails(`select public.decide_approval($1,1,'Approved')`, [r4.request_id]))?.includes('not yours'), 'the second approver cannot jump the queue');
+  await as(exe);
+  await q(`select public.decide_approval($1,1,'Approved')`, [r4.request_id]);
+  ok((await reqState(r4.request_id)).status === 'Pending' && (await reqState(r4.request_id)).current_step === 1 && (await docStatus(d4)) === 'In Review', 'a first approval moves to the next step and the document stays In Review');
+  await as(own);
+  ok((await q(`select 1 from public.notifications where user_id=$1 and title='Approval waiting for you'`, [own])).length === 1, 'the next approver is notified when it reaches them');
+  await as(exe2);
+  ok((await fails(`select public.decide_approval($1,2,'Approved')`, [r4.request_id]))?.includes('not yours'), 'the previous step\'s role cannot decide the next step');
+  await as(own);
+  await q(`select public.decide_approval($1,2,'Approved')`, [r4.request_id]);
+  ok((await docStatus(d4)) === 'Approved', 'the final step approves the document');
+
+  // nobody approves their own
+  const d5 = await doc(exe, 'Executive memo');
+  const r5 = await request(exe, d5, ['executive']);
+  await as(exe);
+  ok((await fails(`select public.decide_approval($1,1,'Approved')`, [r5.request_id]))?.includes('own request'), 'an executive cannot approve their own request');
+  await as(exe2);
+  await q(`select public.decide_approval($1,1,'Approved')`, [r5.request_id]);
+  ok((await docStatus(d5)) === 'Approved', 'a colleague in the same role can');
+
+  // delegation
+  const d6 = await doc(sec, 'Delegated memo');
+  const r6 = await request(sec, d6);
+  await as(stf);
+  ok((await fails(`select public.create_approval_delegation($1,$2,3)`, [org, sec]))?.includes('only someone who can approve'), 'someone without approval authority cannot delegate it');
+  await as(exe);
+  ok((await fails(`select public.create_approval_delegation($1,$2,0)`, [org, stf]))?.includes('between 1 and 90'), 'a delegation lasts at least a day');
+  ok((await fails(`select public.create_approval_delegation($1,$2,91)`, [org, stf]))?.includes('between 1 and 90'), 'and at most 90 days');
+  ok((await fails(`select public.create_approval_delegation($1,$2,3)`, [org, exe]))?.includes('yourself'), 'you cannot delegate to yourself');
+  ok((await fails(`select public.create_approval_delegation($1,$2,3)`, [org, out]))?.includes('not an active member'), 'you cannot delegate to someone outside the organisation');
+  const dg = (await q(`select public.create_approval_delegation($1,$2,3,'On leave') id`, [org, stf]))[0].id;
+  await as(stf);
+  ok((await q(`select 1 from public.notifications where user_id=$1 and title='You have been given approval authority'`, [stf])).length === 1, 'the delegate is told');
+  ok((await q(`select id from public.approval_delegations where id=$1`, [dg])).length === 1, 'the delegate can see their delegation');
+  ok((await q(`select id from public.approval_requests where id=$1`, [r6.request_id])).length === 1, 'a delegate can see the requests they may decide');
+  ok((await fails(`select public.create_approval_delegation($1,$2,3)`, [org, sec]))?.includes('only someone who can approve'), 'a delegate cannot delegate again');
+  await as(sec);
+  ok((await q(`select id from public.approval_delegations`)).length === 0, 'a delegation is private to the people it concerns and the administrators');
+  await as(stf);
+  await q(`select public.decide_approval($1,1,'Approved','Covering for the executive')`, [r6.request_id]);
+  const st6 = (await q(`select decided_by, on_behalf_of from public.approval_steps where request_id=$1`, [r6.request_id]))[0];
+  ok(st6.decided_by === stf && st6.on_behalf_of === exe && (await docStatus(d6)) === 'Approved', 'a delegate can decide, and the record shows on whose behalf');
+
+  const d7 = await doc(sec, 'After revocation');
+  const r7 = await request(sec, d7);
+  await as(sec);
+  ok((await fails(`select public.revoke_approval_delegation($1)`, [dg])) !== null, 'only the delegator or an administrator can revoke');
+  await as(exe);
+  await q(`select public.revoke_approval_delegation($1)`, [dg]);
+  await as(stf);
+  ok((await q(`select 1 from public.notifications where user_id=$1 and title='An approval delegation was withdrawn'`, [stf])).length === 1, 'the delegate is told when it is withdrawn');
+  ok((await fails(`select public.decide_approval($1,1,'Approved')`, [r7.request_id])) !== null, 'a revoked delegation carries no authority');
+  await as(exe);
+  const dg2 = (await q(`select public.create_approval_delegation($1,$2,2) id`, [org, stf]))[0].id;
+  await db.exec('reset role');
+  await q(`update public.approval_delegations set expires_at = now() - interval '1 minute', starts_at = now() - interval '3 days' where id=$1`, [dg2]);
+  await as(stf);
+  ok((await fails(`select public.decide_approval($1,1,'Approved')`, [r7.request_id])) !== null, 'an expired delegation carries no authority');
+  await as(exe);
+  const dg3 = (await q(`select public.create_approval_delegation($1,$2,2) id`, [org, stf]))[0].id;
+  await db.exec('reset role');
+  await q(`update public.memberships set status='suspended' where org_id=$1 and user_id=$2`, [org, exe]);
+  await as(stf);
+  ok((await fails(`select public.decide_approval($1,1,'Approved')`, [r7.request_id])) !== null, 'a delegation stops working when the delegator is suspended');
+  await db.exec('reset role');
+  await q(`update public.memberships set status='active' where org_id=$1 and user_id=$2`, [org, exe]);
+  await as(adm);
+  await q(`select public.revoke_approval_delegation($1)`, [dg3]);
+  ok(true, 'an administrator can revoke a delegation');
+
+  // cancel
+  await as(stf);
+  ok((await fails(`select public.cancel_approval($1)`, [r7.request_id])) !== null, 'someone else cannot cancel a request');
+  await as(sec);
+  await q(`select public.cancel_approval($1)`, [r7.request_id]);
+  ok((await reqState(r7.request_id)).status === 'Cancelled' && (await docStatus(d7)) === 'Draft', 'the requester can cancel; the document returns to Draft');
+  ok((await fails(`select public.cancel_approval($1)`, [r7.request_id]))?.includes('already been decided'), 'a decided request cannot be cancelled');
+
+  // deadlines
+  const d8 = await doc(sec, 'Due memo');
+  const r8 = await request(sec, d8, null, new Date(Date.now() + 86400000).toISOString());
+  await as(null); await db.exec('reset role');   // the scheduler runs with no signed-in user
+  ok((await q(`select private.notify_overdue_approvals() n`))[0].n === 0, 'nothing is overdue before the deadline');
+  await q(`update public.approval_requests set due_at = now() - interval '1 hour' where id=$1`, [r8.request_id]);
+  ok((await q(`select private.notify_overdue_approvals() n`))[0].n === 1, 'an overdue approval is picked up');
+  ok((await q(`select private.notify_overdue_approvals() n`))[0].n === 0, 'and reminded only once');
+  await as(exe);
+  ok((await q(`select 1 from public.notifications where user_id=$1 and title='Approval overdue'`, [exe])).length === 1, 'the approver is reminded');
+  await as(sec);
+  ok((await q(`select 1 from public.notifications where user_id=$1 and title='Your approval request is overdue'`, [sec])).length === 1, 'and so is the requester');
+
+  // audit
+  await db.exec('reset role');
+  const acts = new Set((await q(`select action from public.audit_log where org_id=$1`, [org])).map((r) => r.action));
+  ok(['approval.requested', 'approval.approved', 'approval.rejected', 'approval.changes_requested', 'approval.cancelled', 'approval.delegated', 'approval.delegation_revoked'].every((a) => acts.has(a)), 'every approval action is in the audit trail');
+  // which roles can I act for (drives "waiting for you" in the interface)
+  {
+    await as(exe); const mine = await q(`select * from public.my_approval_roles($1)`, [org]);
+    ok(mine.length === 1 && mine[0].role_key === 'executive' && mine[0].on_behalf_of === exe, 'an executive can act for the executive role');
+    await as(stf); ok((await q(`select * from public.my_approval_roles($1)`, [org])).length === 0, 'ordinary staff can act for no approval role');
+    await as(out); ok((await q(`select * from public.my_approval_roles($1)`, [org])).length === 0, 'an outsider learns nothing about another organisation');
+    await as(exe2); const dg = (await q(`select public.create_approval_delegation($1,$2,2,'cover') id`, [org, sec]))[0].id;
+    await as(sec); const sm = await q(`select * from public.my_approval_roles($1)`, [org]);
+    ok(sm.length === 1 && sm[0].role_key === 'executive' && sm[0].on_behalf_of === exe2, 'a delegate can act for the delegator role, shown as on behalf of the delegator');
+    await as(exe2); await q(`select public.revoke_approval_delegation($1)`, [dg]);
+    await as(sec); ok((await q(`select * from public.my_approval_roles($1)`, [org])).length === 0, 'a revoked delegation gives no authority');
+  }
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
