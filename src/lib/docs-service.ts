@@ -25,6 +25,7 @@ export function docError(m?: string): string | undefined {
   if (s.includes('file type is not accepted')) return 'That file type is not accepted.';
   if (s.includes('limited to 50 mb')) return 'Files are limited to 50 MB.';
   if (s.includes('document not found')) return 'That document is not available to you.';
+  if (s.includes('waiting for approval')) return 'This document is waiting for approval, so it cannot be revised. Withdraw the approval request first.';
   if (s.includes('legal hold')) return 'This document is under legal hold.';
   if (s.includes('archived')) return 'An archived document cannot be changed. Restore it first.';
   if (s.includes('already shared')) return 'It is already shared with them.';

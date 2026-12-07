@@ -21,6 +21,7 @@ import * as docsvc from './docs-service';
 import * as tsk from './tasks-service';
 import * as corrsvc from './corr-service';
 import * as aprsvc from './approvals-service';
+import * as xedit from './external-edit';
 import * as idn from './identity';
 import { bundledSector, sectorForOrgType, type SectorConfig } from './sectors';
 
@@ -161,6 +162,12 @@ interface StoreCtx {
   respondCorrespondence: (id: string, fields: { subject: string; recipient: string; recipientOrg?: string; method: Correspondence['dispatchMethod']; notes?: string }) => MaybeP<Correspondence | null>;
   addDocument: (input: Partial<DocumentRecord> & Pick<DocumentRecord, 'title' | 'category' | 'fileName'> & { file?: File }) => MaybeP<DocumentRecord | null>;
   docDownload: (docId: string, version?: string) => Promise<void>;
+  /** Editing in the user's own application (backend mode). Locks the document and hands out a local copy. */
+  beginExternalEdit: (docId: string) => Promise<{ ok: boolean; error?: string; copy?: xedit.LocalCopy | null }>;
+  /** Bring the edited file back as a new version, then release the lock. */
+  finishExternalEdit: (docId: string, file: File, note: string) => Promise<{ ok: boolean; error?: string }>;
+  abandonExternalEdit: (docId: string) => Promise<void>;
+  renewEditLock: (docId: string) => Promise<void>;
   addDocumentVersion: (docId: string, input: { fileName?: string; sizeKb?: number; note: string; body?: string; file?: File }) => void;
   updateDocument: (id: string, patch: Partial<DocumentRecord>, label?: string) => void;
   addDocTag: (docId: string, tag: string) => void;
@@ -1143,6 +1150,45 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     a.href = r.data.url; a.download = r.data.fileName; a.rel = 'noopener'; document.body.appendChild(a); a.click(); a.remove();
     toast('Download started. It has been recorded in the audit trail.', 'info');
   }, [toast]);
+
+  const beginExternalEdit = useCallback(async (docId: string) => {
+    const sd = srvDoc(docId);
+    if (!BACKEND_MODE || !sd || !sd.currentVersionId || !sd.storageKey) return { ok: false, error: 'This record has no stored file to edit.' };
+    const l = await docsvc.lock(docId);
+    if (!l.ok) { await reloadDocuments(); return { ok: false, error: l.error }; }
+    try {
+      const d = await docsvc.downloadUrl(sd.currentVersionId);
+      if (!d.ok || !d.data) throw new Error(d.error ?? 'The file could not be prepared.');
+      const blob = await xedit.fetchBlob(d.data.url);
+      const copy = await xedit.saveLocalCopy(blob, d.data.fileName);
+      if (!copy) { await docsvc.unlock(docId); await reloadDocuments(); return { ok: true, copy: null }; }
+      await reloadDocuments();
+      return { ok: true, copy };
+    } catch (e) {
+      await docsvc.unlock(docId);
+      await reloadDocuments();
+      return { ok: false, error: (e as Error).message || 'The file could not be prepared.' };
+    }
+  }, [reloadDocuments]);
+
+  const finishExternalEdit = useCallback(async (docId: string, file: File, note: string) => {
+    await reloadDocuments();
+    const sd = srvDoc(docId);
+    if (!sd) return { ok: false, error: 'That document is no longer available to you.' };
+    const r = await docsvc.addVersion(sd, note, file);
+    if (!r.ok) { await reloadDocuments(); return { ok: false, error: r.error }; }
+    await docsvc.unlock(docId);
+    await reloadDocuments();
+    toast('Your edited file is back in CORTEXA as a new version');
+    return { ok: true };
+  }, [reloadDocuments, toast]);
+
+  const abandonExternalEdit = useCallback(async (docId: string) => {
+    await docsvc.unlock(docId);
+    await reloadDocuments();
+  }, [reloadDocuments]);
+
+  const renewEditLock = useCallback(async (docId: string) => { await docsvc.lock(docId); }, []);
 
   const addDocumentVersion = useCallback((docId: string, input: { fileName?: string; sizeKb?: number; note: string; body?: string; file?: File }) => {
     if (!own(db, db.documents, docId)) { logDenied('document', docId); return; }
@@ -2600,7 +2646,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     toasts, toast, dismissToast,
     nextRef, canUser, searchAll, askAssistant,
     registerCorrespondence, updateCorrespondence, respondCorrespondence,
-    addDocument, docDownload, addDocumentVersion, updateDocument, restoreVersion, addComment, minuteDocument, createDelegation, revokeDelegation, offboardPreview, offboardUser, saveNote, setNoteFlag, deleteNote,
+    addDocument, docDownload, beginExternalEdit, finishExternalEdit, abandonExternalEdit, renewEditLock, addDocumentVersion, updateDocument, restoreVersion, addComment, minuteDocument, createDelegation, revokeDelegation, offboardPreview, offboardUser, saveNote, setNoteFlag, deleteNote,
     addDocTag, removeDocTag, lockDocument, unlockDocument, shareDocument, unshareDocument,
     compressDocument, secureDeleteDocument,
     createMatter, updateMatter, linkToMatter,

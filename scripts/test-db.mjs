@@ -1205,5 +1205,40 @@ ok((await fails(`select public.update_billing_profile($1,'a@b.org')`, [delta])) 
   }
 }
 
+// ---------------------------------------------------------------------------
+// Stage 5A: no revision while a document is waiting for approval
+// ---------------------------------------------------------------------------
+{
+  await db.exec('reset role');
+  const [own, exe, out] = [await mk('own@s5a.test'), await mk('exe@s5a.test'), await mk('out@s5a.test')];
+  await as(own); const org = (await q(`select public.create_organisation('Revision Org','business') id`))[0].id;
+  await q(`select public.invite_staff($1,'exe@s5a.test','executive',null,null)`, [org]);
+  await as(exe); await q(`select public.accept_invitations()`);
+  await as(own);
+  const d = (await q(`select * from public.create_document($1,'Policy draft','Memo')`, [org]))[0].document_id;
+  const rv = async () => { await db.exec('reset role'); return (await q(`select row_version from public.documents where id=$1`, [d]))[0].row_version; };
+  await as(own);
+  const v2 = (await q(`select * from public.add_document_version($1,$2,'Edited','working',null,null,0,false,'text two')`, [d, await rv()]))[0];
+  ok(v2.version_no === 2, 'a draft can gain a version');
+  await as(own); const ap = (await q(`select * from public.request_approval($1)`, [d]))[0];
+  await as(own);
+  ok((await fails(`select * from public.add_document_version($1,$2,'sneaky','working',null,null,0,false,'changed after sending')`, [d, await rv()]))?.includes('waiting for approval'), 'a document in approval cannot gain a version');
+  await as(own);
+  ok((await fails(`select * from public.restore_document_version($1,1,$2)`, [d, await rv()]))?.includes('waiting for approval'), 'restoring an old version is refused while in approval too');
+  await as(own); await q(`select public.cancel_approval($1)`, [ap.request_id]);
+  await as(own);
+  const v3 = (await q(`select * from public.add_document_version($1,$2,'After withdrawal','working',null,null,0,false,'text three')`, [d, await rv()]))[0];
+  ok(v3.version_no === 3, 'after the request is withdrawn the document can be revised again');
+  await as(own); const ap2 = (await q(`select * from public.request_approval($1)`, [d]))[0];
+  await as(exe); await q(`select public.decide_approval($1,1,'Approved')`, [ap2.request_id]);
+  await as(own);
+  const v4 = (await q(`select * from public.add_document_version($1,$2,'Post approval note','working',null,null,0,false,'text four')`, [d, await rv()]))[0];
+  ok(v4.version_no === 4, 'a decided approval no longer blocks revision (the approved version number stays recorded on the request)');
+  await db.exec('reset role');
+  ok((await q(`select document_version from public.approval_requests where id=$1`, [ap2.request_id]))[0].document_version === 3, 'the approval keeps the version number that was approved');
+  await as(out);
+  ok((await fails(`select * from public.add_document_version($1,1,'x','working',null,null,0,false,'x')`, [d])) !== null, 'another organisation still cannot revise it');
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
