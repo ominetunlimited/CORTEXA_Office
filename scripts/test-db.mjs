@@ -1388,5 +1388,110 @@ ok((await fails(`select public.update_billing_profile($1,'a@b.org')`, [delta])) 
   ok(['matter.created','matter.updated','matter.linked','meeting.created','meeting.updated','meeting.responded','meeting.completed'].every((a) => au.includes(a)), 'every matter and meeting change is audited');
 }
 
+// ---------------------------------------------------------------------------
+// Stage 6A: contacts, announcements and assets
+// ---------------------------------------------------------------------------
+{
+  await db.exec('reset role');
+  const [own, exe, sec, stf, stf2, aud, acc, out] = [await mk('own@s6a.test'), await mk('exe@s6a.test'), await mk('sec@s6a.test'), await mk('stf@s6a.test'),
+    await mk('stf2@s6a.test'), await mk('aud@s6a.test'), await mk('acc@s6a.test'), await mk('out@s6a.test')];
+  await as(own); const org = (await q(`select public.create_organisation('Ops Org','business') id`))[0].id;
+  await as(out); const org2 = (await q(`select public.create_organisation('Other Ops Org','business') id`))[0].id;
+  await as(own);
+  for (const [email, role] of [['exe@s6a.test', 'executive'], ['sec@s6a.test', 'secretary'], ['stf@s6a.test', 'staff'], ['stf2@s6a.test', 'staff'], ['aud@s6a.test', 'auditor'], ['acc@s6a.test', 'finance']])
+    await q(`select public.invite_staff($1,$2,$3)`, [org, email, role]);
+  for (const u of [exe, sec, stf, stf2, aud, acc]) { await as(u); await q(`select public.accept_invitations()`); }
+  await db.exec('reset role');
+  const dA = (await q(`insert into public.departments (org_id,name,code) values ($1,'Alpha','ALP') returning id`, [org]))[0].id;
+  const dB = (await q(`insert into public.departments (org_id,name,code) values ($1,'Beta','BET') returning id`, [org]))[0].id;
+  await q(`update public.memberships set department_id=$2 where org_id=$1 and user_id in ($3,$4)`, [org, dA, stf, sec]);
+  await q(`update public.memberships set department_id=$2 where org_id=$1 and user_id=$3`, [org, dB, stf2]);
+
+  // contacts
+  await as(stf);
+  const c1 = (await q(`select public.create_contact($1,'Permanent Secretary','Director','Ministry of Works','ps@works.gov','0800','Abuja','','','{gov}') id`, [org]))[0].id;
+  ok(!!c1, 'a member can add a contact');
+  ok((await fails(`select public.create_contact($1,'  ')`, [org])) !== null, 'a blank contact name is refused');
+  ok((await fails(`select public.create_contact($1,'Bad','','','not-an-email')`, [org])) !== null, 'a malformed email is refused');
+  await as(aud);
+  ok((await fails(`select public.create_contact($1,'Auditor entry')`, [org])) !== null, 'a read-only auditor cannot add contacts');
+  ok((await q(`select id from public.contacts where id=$1`, [c1])).length === 1, 'every member can read the address book');
+  await as(out);
+  ok((await q(`select id from public.contacts`)).length === 0, 'another organisation sees no contacts');
+  ok((await fails(`select public.create_contact($1,'Intruder')`, [org])) !== null, 'another organisation cannot add contacts here');
+  const rvc = async (id) => { await db.exec('reset role'); return (await q(`select row_version from public.contacts where id=$1`, [id]))[0].row_version; };
+  await as(stf2);
+  ok((await fails(`select public.update_contact($1,$2,'Hijacked')`, [c1, await rvc(c1)])) !== null, 'a colleague cannot change someone else\'s contact');
+  await as(stf);
+  ok((await fails(`select public.update_contact($1,99,'x')`, [c1]))?.includes('changed by someone else'), 'a stale contact version is refused');
+  await as(stf); await q(`select public.update_contact($1,$2,null,'Permanent Secretary')`, [c1, await rvc(c1)]);
+  await as(sec); await q(`select public.update_contact($1,$2,null,null,null,null,'0801')`, [c1, await rvc(c1)]);
+  await db.exec('reset role');
+  ok((await q(`select position, phone from public.contacts where id=$1`, [c1]))[0].phone === '0801', 'the registry can update any contact');
+
+  // announcements
+  await as(stf);
+  ok((await fails(`select public.publish_announcement($1,'Hello')`, [org])) !== null, 'ordinary staff cannot publish announcements');
+  await as(exe); const a1 = (await q(`select public.publish_announcement($1,'Office closed Friday','Public holiday','Important') id`, [org]))[0].id;
+  ok(!!a1, 'the executive can publish an announcement');
+  await as(own); const a2 = (await q(`select public.publish_announcement($1,'Alpha team meeting','Room 2','Routine',$2) id`, [org, dA]))[0].id;
+  ok((await fails(`select public.publish_announcement($1,'x','y','Loud')`, [org])) !== null, 'an invalid priority is refused');
+  ok((await fails(`select public.publish_announcement($1,'x','y','Routine',null,'2020-01-01')`, [org])) !== null, 'an expiry in the past is refused');
+  await as(stf);
+  ok((await q(`select id from public.announcements where id=$1`, [a1])).length === 1, 'staff see organisation-wide announcements');
+  ok((await q(`select id from public.announcements where id=$1`, [a2])).length === 1, 'the targeted department sees its announcement');
+  await as(stf2);
+  ok((await q(`select id from public.announcements where id=$1`, [a2])).length === 0, 'another department does not see it');
+  await as(own);
+  ok((await q(`select id from public.announcements where id=$1`, [a2])).length === 1, 'an administrator sees every announcement');
+  await as(stf);
+  ok((await q(`select count(*)::int n from public.notifications where title='Announcement: Alpha team meeting'`))[0].n === 1, 'the targeted department is notified');
+  await as(stf2);
+  ok((await q(`select count(*)::int n from public.notifications where title='Announcement: Alpha team meeting'`))[0].n === 0, 'other departments are not notified');
+  await as(out);
+  ok((await q(`select id from public.announcements`)).length === 0, 'another organisation sees no announcements');
+  ok((await fails(`select public.publish_announcement($1,'Spoof')`, [org])) !== null, 'another organisation cannot publish here');
+
+  // assets
+  await as(stf);
+  ok((await fails(`select * from public.register_asset($1,'Laptop')`, [org])) !== null, 'ordinary staff cannot register assets');
+  await as(acc);
+  const as1 = (await q(`select * from public.register_asset($1,'Dell laptop','ICT','SN123','2026-01-10',450000,'New',$2,'Head office')`, [org, dA]))[0];
+  ok(/^ORG\/ALP\/\d{4}\/\d{4}$/.test(as1.asset_code), 'an asset receives a register code');
+  ok((await fails(`select * from public.register_asset($1,'Dup','ICT',null,null,null,null,null,null,$2)`, [org, as1.asset_code])) !== null, 'a duplicate asset code is refused');
+  ok((await fails(`select * from public.register_asset($1,'Neg','ICT',null,null,-5)`, [org])) !== null, 'a negative cost is refused');
+  const rva = async (id) => { await db.exec('reset role'); return (await q(`select row_version from public.assets where id=$1`, [id]))[0].row_version; };
+  await as(stf);
+  ok((await q(`select id from public.assets where id=$1`, [as1.asset_id])).length === 0, 'staff cannot read the asset register');
+  await as(acc);
+  ok((await fails(`select public.set_asset_status($1,$2,'Assigned')`, [as1.asset_id, await rva(as1.asset_id)])) !== null, 'assigning needs a person');
+  await as(acc);
+  ok((await fails(`select public.set_asset_status($1,$2,'Assigned',$3)`, [as1.asset_id, await rva(as1.asset_id), out])) !== null, 'an asset cannot be assigned outside the organisation');
+  await as(acc); await q(`select public.set_asset_status($1,$2,'Assigned',$3)`, [as1.asset_id, await rva(as1.asset_id), stf]);
+  await as(stf);
+  ok((await q(`select id from public.assets where id=$1`, [as1.asset_id])).length === 1, 'the person holding an asset can see it');
+  ok((await q(`select count(*)::int n from public.notifications where title='An asset was assigned to you'`))[0].n === 1, 'the assignee is notified');
+  await as(acc);
+  ok((await fails(`select public.set_asset_status($1,1,'Available')`, [as1.asset_id]))?.includes('changed by someone else'), 'a stale asset version is refused');
+  await as(acc); await q(`select public.set_asset_status($1,$2,'Available')`, [as1.asset_id, await rva(as1.asset_id)]);
+  await db.exec('reset role');
+  ok((await q(`select assigned_to from public.assets where id=$1`, [as1.asset_id]))[0].assigned_to === null, 'returning an asset clears the assignee');
+  await as(acc); await q(`select public.set_asset_status($1,$2,'Disposed')`, [as1.asset_id, await rva(as1.asset_id)]);
+  await as(acc);
+  ok((await fails(`select public.set_asset_status($1,$2,'Available')`, [as1.asset_id, await rva(as1.asset_id)]))?.includes('disposed'), 'a disposed asset cannot be revived');
+  await as(aud);
+  ok((await q(`select id from public.assets where id=$1`, [as1.asset_id])).length === 1, 'an auditor can read the register');
+  ok((await fails(`select * from public.register_asset($1,'Auditor asset')`, [org])) !== null, 'an auditor cannot register assets');
+  await as(out);
+  ok((await q(`select id from public.assets`)).length === 0, 'another organisation sees no assets');
+  ok((await fails(`select public.set_asset_status($1,1,'Lost')`, [as1.asset_id])) !== null, 'another organisation cannot change an asset');
+  await as(stf);
+  ok((await fails(`insert into public.assets (org_id,asset_code,name) values ($1,'X','y')`, [org])) !== null, 'clients cannot write assets directly');
+  ok((await fails(`insert into public.contacts (org_id,name) values ($1,'y')`, [org])) !== null, 'clients cannot write contacts directly');
+  await db.exec('reset role');
+  const au = (await q(`select action from public.audit_log where org_id=$1`, [org])).map((r) => r.action);
+  ok(['contact.created','contact.updated','announcement.published','asset.registered','asset.status'].every((a) => au.includes(a)), 'every contact, announcement and asset change is audited');
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

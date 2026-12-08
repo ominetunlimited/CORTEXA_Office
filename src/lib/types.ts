@@ -373,7 +373,7 @@ export interface Asset {
   departmentId?: string;
   location?: string;
   status: AssetStatus;
-  createdAt: string;
+  createdAt: string;  rowVersion?: number;        // server copies only: used to detect edits made by someone else
 }
 
 /* ── security domain ─────────────────────────────────────────────────── */
@@ -460,7 +460,7 @@ export interface Contact {
   address: string;
   website: string;
   notes: string;
-  tags: string[];
+  tags: string[];  rowVersion?: number;        // server copies only: used to detect edits made by someone else
 }
 
 export interface Correspondence {
