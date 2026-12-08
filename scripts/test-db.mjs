@@ -1240,5 +1240,153 @@ ok((await fails(`select public.update_billing_profile($1,'a@b.org')`, [delta])) 
   ok((await fails(`select * from public.add_document_version($1,1,'x','working',null,null,0,false,'x')`, [d])) !== null, 'another organisation still cannot revise it');
 }
 
+// ---------------------------------------------------------------------------
+// Stage 5B: matters and meetings
+// ---------------------------------------------------------------------------
+{
+  await db.exec('reset role');
+  const [own, exe, sec, stf, stf2, aud, out] = [await mk('own@s5b.test'), await mk('exe@s5b.test'), await mk('sec@s5b.test'), await mk('stf@s5b.test'),
+    await mk('stf2@s5b.test'), await mk('aud@s5b.test'), await mk('out@s5b.test')];
+  await as(own); const org = (await q(`select public.create_organisation('Matters Org','business') id`))[0].id;
+  await as(out); const org2 = (await q(`select public.create_organisation('Other Matters Org','business') id`))[0].id;
+  await as(own);
+  for (const [email, role] of [['exe@s5b.test', 'executive'], ['sec@s5b.test', 'secretary'], ['stf@s5b.test', 'staff'], ['stf2@s5b.test', 'staff'], ['aud@s5b.test', 'auditor']])
+    await q(`select public.invite_staff($1,$2,$3)`, [org, email, role]);
+  for (const u of [exe, sec, stf, stf2, aud]) { await as(u); await q(`select public.accept_invitations()`); }
+  await db.exec('reset role');
+  const dA = (await q(`insert into public.departments (org_id,name,code) values ($1,'Alpha','ALP') returning id`, [org]))[0].id;
+  await q(`update public.memberships set department_id=$2 where org_id=$1 and user_id in ($3,$4)`, [org, dA, stf, sec]);
+
+  // matters
+  await as(stf);
+  const m1 = (await q(`select * from public.create_matter($1,'Land dispute','Boundary matter','Legal',$2,'Internal')`, [org, dA]))[0];
+  ok(/^ORG\/ALP\/\d{4}\/\d{4}$/.test(m1.file_number), 'a matter receives a file number');
+  ok((await fails(`select * from public.create_matter($1,'  ')`, [org])) !== null, 'a blank matter title is refused');
+  ok((await fails(`select * from public.create_matter($1,'Secret','x','Legal',null,'Highly Confidential')`, [org]))?.includes('cleared'), 'a member cannot open a matter above their clearance');
+  await as(exe); const m2 = (await q(`select * from public.create_matter($1,'Board restructure','x','Governance',null,'Confidential')`, [org]))[0];
+  await as(stf);
+  ok((await q(`select id from public.matters where id=$1`, [m2.matter_id])).length === 0, 'a confidential matter is hidden from staff');
+  ok((await q(`select id from public.matters where id=$1`, [m1.matter_id])).length === 1, 'the owner sees their matter');
+  await as(stf2);
+  ok((await q(`select id from public.matters where id=$1`, [m1.matter_id])).length === 1, 'an internal matter is visible to colleagues');
+  await as(out);
+  ok((await q(`select id from public.matters`)).length === 0, 'another organisation sees no matters');
+  ok((await q(`select id from public.matter_events`)).length === 0, 'another organisation sees no matter history');
+  await as(stf);
+  ok((await q(`select count(*)::int n from public.matter_events where matter_id=$1`, [m1.matter_id]))[0].n === 1, 'opening a matter records history');
+  ok((await fails(`update public.matter_events set text='x'`)) !== null, 'clients cannot edit matter history');
+  await db.exec('reset role');
+  ok((await fails(`update public.matter_events set text='x'`)) !== null, 'matter history is append-only even for the owner role');
+  const rvm = async (id) => { await db.exec('reset role'); return (await q(`select row_version from public.matters where id=$1`, [id]))[0].row_version; };
+  await as(stf2);
+  ok((await fails(`select public.update_matter($1,$2,'Closed')`, [m1.matter_id, await rvm(m1.matter_id)])) !== null, 'a colleague cannot close another person\'s matter');
+  await as(stf);
+  ok((await fails(`select public.update_matter($1,99,'Closed')`, [m1.matter_id]))?.includes('changed by someone else'), 'a stale matter version is refused');
+  await as(stf);
+  ok((await fails(`select public.update_matter($1,$2,'Bogus')`, [m1.matter_id, await rvm(m1.matter_id)])) !== null, 'an invalid matter status is refused');
+  await as(stf);
+  ok((await fails(`select public.update_matter($1,$2,null,null,null,null,null,$3)`, [m1.matter_id, await rvm(m1.matter_id), out])) !== null, 'ownership cannot go to someone outside the organisation');
+
+  // linking
+  await as(stf); const doc = (await q(`select * from public.create_document($1,'Survey report','Report',$2,'Internal',null,null,0,false,'body')`, [org, dA]))[0];
+  await as(stf); await q(`select public.link_to_matter('document',$1,$2)`, [doc.document_id, m1.matter_id]);
+  await db.exec('reset role');
+  ok((await q(`select matter_id from public.documents where id=$1`, [doc.document_id]))[0].matter_id === m1.matter_id, 'a document can be linked to a matter');
+  await as(stf);
+  ok((await q(`select count(*)::int n from public.matter_events where matter_id=$1 and kind='document'`, [m1.matter_id]))[0].n === 1, 'linking writes to the matter history');
+  await as(aud);
+  ok((await fails(`select public.link_to_matter('document',$1,$2)`, [doc.document_id, m1.matter_id])) !== null, 'an auditor cannot link records');
+  await as(stf);
+  ok((await fails(`select public.link_to_matter('letter',$1,$2)`, [doc.document_id, m1.matter_id])) !== null, 'an unknown record type is refused');
+  await as(out);
+  ok((await fails(`select public.link_to_matter('document',$1,$2)`, [doc.document_id, m1.matter_id])) !== null, 'another organisation cannot link into a matter');
+  await as(stf); const tk = (await q(`select * from public.create_task($1,'Collect deeds',null,$2)`, [org, stf]))[0];
+  await as(stf); await q(`select public.link_to_matter('task',$1,$2)`, [tk.task_id, m1.matter_id]);
+  await db.exec('reset role');
+  ok((await q(`select related_type from public.tasks where org_id=$1 and title='Collect deeds'`, [org]))[0].related_type === 'matter', 'a task can be linked to a matter');
+
+  await as(stf); await q(`select public.add_matter_note($1,'Called the surveyor')`, [m1.matter_id]);
+  ok((await q(`select count(*)::int n from public.matter_events where matter_id=$1 and text='Called the surveyor'`, [m1.matter_id]))[0].n === 1, 'a note is added to the matter history');
+  // close and then refuse new links
+  await as(stf); await q(`select public.update_matter($1,$2,'Closed')`, [m1.matter_id, await rvm(m1.matter_id)]);
+  await as(stf);
+  ok((await fails(`select public.link_to_matter('document',$1,$2)`, [doc.document_id, m1.matter_id]))?.includes('active matter'), 'a closed matter takes no new records');
+  await as(stf); ok((await fails(`select public.add_matter_note($1,'late')`, [m1.matter_id]))?.includes('active matter'), 'a closed matter takes no new notes');
+  await db.exec('reset role');
+  ok((await q(`select retention, archived from public.matters where id=$1`, [m1.matter_id]))[0].retention === 'Closed', 'closing a matter sets its retention state');
+
+  // notes
+  await as(stf2);
+  ok((await fails(`select public.add_matter_note($1,'  ')`, [m1.matter_id])) !== null, 'a blank matter note is refused');
+  await as(out);
+  ok((await fails(`select public.add_matter_note($1,'hello')`, [m1.matter_id])) !== null, 'another organisation cannot add a matter note');
+
+  // meetings
+  await as(sec);
+  const g = (await q(`select * from public.create_meeting($1,'Budget review','2026-12-15','10:00','11:00','Boardroom',null,'Q4',$2::jsonb,$3::uuid[])`,
+    [org, JSON.stringify([{ id: 'a1', order: 1, text: 'Opening' }]), [stf, exe]]))[0];
+  ok(/^ORG\/GEN\/\d{4}\/\d{4}$/.test(g.ref) || g.ref.includes('/'), 'a meeting receives a reference');
+  ok((await fails(`select * from public.create_meeting($1,'Bad','2026-12-15','11:00','10:00')`, [org])) !== null, 'a meeting cannot end before it starts');
+  ok((await fails(`select * from public.create_meeting($1,'Bad','2026-12-15','10:00','11:00','',null,'','[]'::jsonb,$2::uuid[])`, [org, [out]])) !== null, 'participants must belong to the organisation');
+  await as(stf);
+  ok((await q(`select id from public.meetings where id=$1`, [g.meeting_id])).length === 1, 'a participant sees the meeting');
+  ok((await q(`select count(*)::int n from public.meeting_participants where meeting_id=$1`, [g.meeting_id]))[0].n === 2, 'a participant sees the participant list');
+  ok((await q(`select count(*)::int n from public.notifications where category='Meetings' and title='Meeting invitation'`))[0].n === 1, 'a participant is notified of the invitation');
+  await as(stf2);
+  ok((await q(`select id from public.meetings where id=$1`, [g.meeting_id])).length === 0, 'someone not invited does not see the meeting');
+  await as(aud);
+  ok((await q(`select id from public.meetings where id=$1`, [g.meeting_id])).length === 1, 'an auditor can see meetings');
+  await as(out);
+  ok((await q(`select id from public.meetings`)).length === 0, 'another organisation sees no meetings');
+  const rvg = async (id) => { await db.exec('reset role'); return (await q(`select row_version from public.meetings where id=$1`, [id]))[0].row_version; };
+  await as(stf);
+  ok((await fails(`select public.update_meeting($1,$2,null,'Hijack')`, [g.meeting_id, await rvg(g.meeting_id)]))?.includes('organiser'), 'a participant cannot edit the meeting');
+  await as(sec);
+  ok((await fails(`select public.update_meeting($1,99,null,'x')`, [g.meeting_id]))?.includes('changed by someone else'), 'a stale meeting version is refused');
+  await as(sec); await q(`select public.update_meeting($1,$2,null,null,'2026-12-16')`, [g.meeting_id, await rvg(g.meeting_id)]);
+  await db.exec('reset role');
+  ok((await q(`select status from public.meetings where id=$1`, [g.meeting_id]))[0].status === 'Rescheduled', 'moving a meeting marks it rescheduled');
+  await as(stf);
+  ok((await q(`select count(*)::int n from public.notifications where title='Meeting rescheduled'`))[0].n === 1, 'participants are told when a meeting moves');
+
+  // invitations
+  await as(sec);
+  const inv = (await q(`select * from public.create_meeting($1,'Donor visit','2026-12-20','09:00','10:00','HQ',null,'','[]'::jsonb,'{}','{ "Donor Co" }',true)`, [org]))[0];
+  await db.exec('reset role');
+  ok((await q(`select response from public.meetings where id=$1`, [inv.meeting_id]))[0].response === 'Pending', 'an invitation starts as pending');
+  await as(stf);
+  ok((await fails(`select public.respond_meeting($1,'Accepted')`, [inv.meeting_id])) !== null, 'only the organiser can respond to an invitation');
+  await as(sec); await q(`select public.respond_meeting($1,'Accepted')`, [inv.meeting_id]);
+  await db.exec('reset role');
+  ok((await q(`select status from public.meetings where id=$1`, [inv.meeting_id]))[0].status === 'Confirmed', 'accepting confirms the meeting');
+  await as(sec); ok((await fails(`select public.respond_meeting($1,'Maybe')`, [inv.meeting_id])) !== null, 'an invalid response is refused');
+
+  // completion
+  await as(sec); const m3 = (await q(`select * from public.create_matter($1,'Quarterly files','x','General',null,'Internal')`, [org]))[0];
+  await as(sec);
+  const mt = (await q(`select * from public.create_meeting($1,'Weekly sync','2026-12-08','09:00','09:30','',null,'','[]'::jsonb,$2::uuid[],'{}',false,null,$3)`, [org, [exe], m3.matter_id]))[0];
+  ok(!!mt.meeting_id, 'a meeting can be created under an active matter');
+  await as(exe);
+  ok((await fails(`select public.complete_meeting($1,'Minutes','text')`, [mt.meeting_id])) !== null, 'a participant cannot complete the meeting');
+  await as(sec);
+  ok((await fails(`select public.complete_meeting($1,'  ','text')`, [mt.meeting_id])) !== null, 'minutes need a title');
+  await as(sec); const md = (await q(`select public.complete_meeting($1,'Minutes: weekly sync','Agreed to proceed') id`, [mt.meeting_id]))[0].id;
+  await db.exec('reset role');
+  const row = (await q(`select status, minutes_doc_id from public.meetings where id=$1`, [mt.meeting_id]))[0];
+  ok(row.status === 'Completed' && row.minutes_doc_id === md, 'completing a meeting files its minutes and links them');
+  const dd = (await q(`select category, matter_id from public.documents where id=$1`, [md]))[0];
+  ok(dd.category === 'Minutes' && dd.matter_id === m3.matter_id, 'the minutes are a Minutes document filed under the matter');
+  await as(sec);
+  ok((await fails(`select public.complete_meeting($1,'Again','x')`, [mt.meeting_id]))?.includes('closed'), 'a completed meeting cannot be completed twice');
+  ok((await fails(`select public.update_meeting($1,$2,'Scheduled')`, [mt.meeting_id, await rvg(mt.meeting_id)]))?.includes('reopened'), 'a completed meeting cannot be reopened');
+  await as(sec);
+  ok((await q(`select count(*)::int n from public.matter_events where matter_id=$1`, [m3.matter_id]))[0].n >= 3, 'the matter history records the meeting life cycle');
+  await as(out);
+  ok((await fails(`select public.complete_meeting($1,'x','y')`, [mt.meeting_id])) !== null, 'another organisation cannot complete the meeting');
+  await db.exec('reset role');
+  const au = (await q(`select action from public.audit_log where org_id=$1`, [org])).map((r) => r.action);
+  ok(['matter.created','matter.updated','matter.linked','meeting.created','meeting.updated','meeting.responded','meeting.completed'].every((a) => au.includes(a)), 'every matter and meeting change is audited');
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

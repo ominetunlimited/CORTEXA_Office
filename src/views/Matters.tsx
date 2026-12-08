@@ -102,7 +102,7 @@ const KIND_ICON: Record<string, React.ReactNode> = {
 };
 
 function MatterDetail({ m }: { m: Matter }) {
-  const { db, me, users, departments, nav, canUser, updateMatter, linkToMatter, addComment, archiveRecord } = useStore();
+  const { db, me, users, departments, nav, canUser, updateMatter, addMatterNote, linkToMatter, addComment, archiveRecord } = useStore();
   const [tab, setTab] = useState('timeline');
   const [linkOpen, setLinkOpen] = useState(false);
   const [archiveAsk, setArchiveAsk] = useState(false);
@@ -182,8 +182,8 @@ function MatterDetail({ m }: { m: Matter }) {
             {canUser('create') && (
               <div className="flex gap-2 mt-4 pt-4 border-t border-line-soft">
                 <input className="input flex-1" placeholder="Add a note to the matter history…" value={note} onChange={(e) => setNote(e.target.value)}
-                  onKeyDown={(e) => { if (e.key === 'Enter' && note.trim()) { updateMatter(m.id, { events: [...m.events, { id: `ev_${Date.now()}`, at: new Date().toISOString(), text: note.trim(), kind: 'note' }] }, 'Note added to matter'); setNote(''); } }} />
-                <button className="btn-ghost" onClick={() => { if (note.trim()) { updateMatter(m.id, { events: [...m.events, { id: `ev_${Date.now()}`, at: new Date().toISOString(), text: note.trim(), kind: 'note' }] }, 'Note added to matter'); setNote(''); } }}>Add note</button>
+                  onKeyDown={(e) => { if (e.key === 'Enter' && note.trim()) { addMatterNote(m.id, note.trim()); setNote(''); } }} />
+                <button className="btn-ghost" onClick={() => { if (note.trim()) { addMatterNote(m.id, note.trim()); setNote(''); } }}>Add note</button>
               </div>
             )}
           </div>
