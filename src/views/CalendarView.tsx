@@ -204,7 +204,7 @@ export function CalendarView() {
 function DayDrawer({ date, onClose, items, nav, canCreate, createMeeting }: {
   date: string | null; onClose: () => void; items: DayItem[];
   nav: (r: { name: 'meeting' | 'correspondence' | 'tasks'; id: string }) => void;
-  canCreate: boolean; createMeeting: (i: { title: string; date: string; startTime: string; endTime: string; venue: string }) => Meeting | null;
+  canCreate: boolean; createMeeting: (i: { title: string; date: string; startTime: string; endTime: string; venue: string }) => unknown;
 }) {
   const [adding, setAdding] = useState(false);
   const [title, setTitle] = useState('');

@@ -74,7 +74,7 @@ function mapDoc(r: Row, names: Map<string, User>): ServerDoc {
   const locked = r.locked_by && r.lock_expires_at && new Date(s(r.lock_expires_at)) > new Date();
   return {
     id: s(r.id), orgId: s(r.org_id), fileNumber: s(r.file_number), title: s(r.title), category: s(r.category) as DocCategory,
-    departmentId: r.department_id ? s(r.department_id) : undefined, ownerId: s(r.owner_id),
+    departmentId: r.department_id ? s(r.department_id) : undefined, ownerId: s(r.owner_id), matterId: r.matter_id ? s(r.matter_id) : undefined,
     routeToUserId: r.route_to ? s(r.route_to) : undefined, security: s(r.security) as SecurityLevel,
     status: s(r.status) as DocumentRecord['status'], fileName: cur ? s(cur.file_name) : '', storageKey: cur?.storage_path ? s(cur.storage_path) : undefined,
     sizeKb: cur ? kb(cur.size_bytes) : 0, mime: cur ? s(cur.mime) : 'text/plain',

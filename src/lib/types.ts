@@ -593,7 +593,7 @@ export interface Matter {
   archived?: boolean;
   createdAt: string;
   updatedAt: string;
-  events: MatterEvent[];
+  events: MatterEvent[];  rowVersion?: number;        // server copies only: used to detect edits made by someone else
 }
 
 export interface AgendaItem {
@@ -623,7 +623,7 @@ export interface Meeting {
   relatedCorrId?: string;
   matterId?: string;
   minutesDocId?: string;
-  archived: boolean;
+  archived: boolean;  rowVersion?: number;        // server copies only: used to detect edits made by someone else
 }
 
 export interface TaskItem {

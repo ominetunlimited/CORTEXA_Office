@@ -373,10 +373,10 @@ function MeetingForm({ open, onClose }: { open: boolean; onClose: () => void }) 
   const matters = db.matters.filter((m) => m.orgId === me?.orgId && !m.archived);
   const corrs = db.correspondence.filter((c) => c.orgId === me?.orgId && !c.archived);
 
-  const submit = () => {
+  const submit = async () => {
     setTried(true);
     if (!title.trim() || !venue.trim()) return;
-    const m = createMeeting({
+    const m = await createMeeting({
       title: title.trim(), date, startTime: start, endTime: end, venue: venue.trim(),
       virtualLink: link.trim() || undefined, participantIds: participants,
       externalOrgs: external.split(',').map((s) => s.trim()).filter(Boolean),
@@ -596,10 +596,10 @@ function MatterForm({ open, onClose }: { open: boolean; onClose: () => void }) {
   const [description, setDescription] = useState('');
   const [tried, setTried] = useState(false);
 
-  const submit = () => {
+  const submit = async () => {
     setTried(true);
     if (!title.trim()) return;
-    const m = createMatter({ title: title.trim(), category, departmentId: departmentId || undefined, security, description: description.trim() });
+    const m = await createMatter({ title: title.trim(), category, departmentId: departmentId || undefined, security, description: description.trim() });
     if (m) { onClose(); setTitle(''); setDescription(''); setTried(false); nav({ name: 'matter', id: m.id }); }
   };
 

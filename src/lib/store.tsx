@@ -21,6 +21,7 @@ import * as docsvc from './docs-service';
 import * as tsk from './tasks-service';
 import * as corrsvc from './corr-service';
 import * as aprsvc from './approvals-service';
+import * as matsvc from './matters-service';
 import * as xedit from './external-edit';
 import * as idn from './identity';
 import { bundledSector, sectorForOrgType, type SectorConfig } from './sectors';
@@ -188,10 +189,11 @@ interface StoreCtx {
   setNoteFlag: (id: string, patch: { pinned?: boolean; done?: boolean }) => void;
   deleteNote: (id: string) => void;
   minuteDocument: (docId: string, input: { kind: MinuteKind; text: string; toUserId?: string; dueDate?: string; urgent?: boolean; attachments?: MinuteAttachment[] }) => MaybeP<{ ok: boolean; error?: string }>;
-  createMatter: (input: Partial<Matter> & Pick<Matter, 'title'>) => Matter | null;
+  createMatter: (input: Partial<Matter> & Pick<Matter, 'title'>) => MaybeP<Matter | null>;
+  addMatterNote: (id: string, text: string) => void;
   updateMatter: (id: string, patch: Partial<Matter>, label?: string) => void;
   linkToMatter: (recordType: 'correspondence' | 'document' | 'meeting' | 'task', recordId: string, matterId: string) => void;
-  createMeeting: (input: Partial<Meeting> & Pick<Meeting, 'title' | 'date' | 'startTime' | 'endTime' | 'venue'>) => Meeting | null;
+  createMeeting: (input: Partial<Meeting> & Pick<Meeting, 'title' | 'date' | 'startTime' | 'endTime' | 'venue'>) => MaybeP<Meeting | null>;
   updateMeeting: (id: string, patch: Partial<Meeting>, label?: string) => void;
   setMeetingResponse: (id: string, response: ResponseOption) => void;
   completeMeeting: (id: string, minutes: { title: string; body: string }) => void;
@@ -550,8 +552,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     const orgId = dbRef.current.orgs[0]?.id;
     const uid_ = dbRef.current.session.userId;
     if (!orgId || !uid_) return;
-    const [t, tc, n, nt, co, cc, au, dl] = await Promise.all([tsk.listTasks(orgId), tsk.listTaskComments(orgId), tsk.listNotes(orgId), tsk.listNotifications(orgId, uid_),
-      corrsvc.listCorrespondence(orgId), corrsvc.listCorrComments(orgId), aprsvc.myAuthority(orgId), aprsvc.listDelegations(orgId)]);
+    const [t, tc, n, nt, co, cc, au, dl, mt, mg] = await Promise.all([tsk.listTasks(orgId), tsk.listTaskComments(orgId), tsk.listNotes(orgId), tsk.listNotifications(orgId, uid_),
+      corrsvc.listCorrespondence(orgId), corrsvc.listCorrComments(orgId), aprsvc.myAuthority(orgId), aprsvc.listDelegations(orgId), matsvc.listMatters(orgId), matsvc.listMeetings(orgId)]);
     /* approvals depend on who I can act for, so they are read after the authority answer */
     const ap = await aprsvc.listApprovals(orgId, uid_, au.ok && au.data ? au.data : []);
     if (dbRef.current.orgs[0]?.id !== orgId) return;
@@ -564,6 +566,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       if (co.ok && co.data) dd.correspondence = co.data;
       if (cc.ok && cc.data) dd.comments = [...dd.comments.filter((x) => x.targetType !== 'correspondence'), ...cc.data];
       if (ap.ok && ap.data) dd.approvals = ap.data;
+      if (mt.ok && mt.data) dd.matters = mt.data;
+      if (mg.ok && mg.data) dd.meetings = mg.data;
     });
   }, [mutate]);
   useEffect(() => {
@@ -1553,6 +1557,15 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const createMatter = useCallback((input: Partial<Matter> & Pick<Matter, 'title'>) => {
     if (!canUser('create')) { toast('Your role is read-only.', 'error'); return null; }
+    if (BACKEND_MODE) {
+      return (async () => {
+        const r = await matsvc.createMatter(me!.orgId, input);
+        await reloadWork();
+        if (!r.ok || !r.data) { toast(r.error ?? 'The matter could not be opened.', 'error'); return null; }
+        toast(`Matter ${r.data.fileNumber} opened`);
+        return dbRef.current.matters.find((x) => x.id === r.data!.id) ?? null;
+      })();
+    }
     let created: Matter | null = null;
     mutate((dd) => {
       const dept = dd.departments.find((x) => x.id === input.departmentId);
@@ -1570,9 +1583,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     });
     if (created) toast(`Matter ${(created as Matter).fileNumber} opened`);
     return created;
-  }, [canUser, mutate, me, toast]);
+  }, [canUser, mutate, me, toast, reloadWork]);
 
   const updateMatter = useCallback((id: string, patch: Partial<Matter>, label = 'Updated matter') => {
+    if (BACKEND_MODE) {
+      const cur = dbRef.current.matters.find((x) => x.id === id);
+      if (cur) void workAction(() => matsvc.updateMatter(cur, patch));
+      return;
+    }
     if (!own(db, db.matters, id)) { logDenied('matter', id); return; }
     mutate((dd) => {
       const m = own(dd, dd.matters, id);
@@ -1580,10 +1598,28 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       Object.assign(m, patch, { updatedAt: new Date().toISOString() });
       audit(dd, label, 'matter', m.title, m.id);
     });
-  }, [mutate]);
+  }, [mutate, workAction]);
+
+  const addMatterNote = useCallback((id: string, text: string) => {
+    if (BACKEND_MODE) { void workAction(() => matsvc.addMatterNote(id, text), 'Note added to the matter'); return; }
+    mutate((dd) => {
+      const m = own(dd, dd.matters, id);
+      if (!m) return;
+      m.events.push({ id: uid('ev'), at: new Date().toISOString(), text, kind: 'note' });
+      m.updatedAt = new Date().toISOString();
+      audit(dd, 'Note added to matter', 'matter', m.title, m.id);
+    });
+  }, [mutate, me, workAction]);
 
   const linkToMatter = useCallback((recordType: 'correspondence' | 'document' | 'meeting' | 'task', recordId: string, matterId: string) => {
-    if (BACKEND_MODE && recordType === 'correspondence') { toast('Matters are not stored on the server yet, so correspondence cannot be linked to one.', 'info'); return; }
+    if (BACKEND_MODE) {
+      void (async () => {
+        const r = await matsvc.linkToMatter(recordType, recordId, matterId);
+        await Promise.all([reloadWork(), reloadDocuments()]);
+        if (!r.ok) toast(r.error ?? 'That could not be linked.', 'error'); else toast('Linked to matter');
+      })();
+      return;
+    }
     if (!own(db, db.matters, matterId)) { logDenied('matter', matterId); return; }
     mutate((dd) => {
       let title = '';
@@ -1596,12 +1632,21 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       matterEvent(dd, matterId, `${recordType === 'document' ? 'Document' : recordType === 'meeting' ? 'Meeting' : recordType === 'task' ? 'Task' : 'Correspondence'} linked — ${title}`, recordType === 'correspondence' ? 'correspondence' : recordType);
     });
     toast('Linked to matter');
-  }, [mutate, toast]);
+  }, [mutate, toast, workAction, reloadWork, reloadDocuments]);
 
   /* ── meetings ── */
 
   const createMeeting = useCallback((input: Partial<Meeting> & Pick<Meeting, 'title' | 'date' | 'startTime' | 'endTime' | 'venue'>) => {
     if (!canUser('create')) { toast('Your role is read-only.', 'error'); return null; }
+    if (BACKEND_MODE) {
+      return (async () => {
+        const r = await matsvc.createMeeting(me!.orgId, input);
+        await reloadWork();
+        if (!r.ok || !r.data) { toast(r.error ?? 'The meeting could not be scheduled.', 'error'); return null; }
+        toast('Meeting scheduled');
+        return dbRef.current.meetings.find((x) => x.id === r.data!.id) ?? null;
+      })();
+    }
     let created: Meeting | null = null;
     mutate((dd) => {
       const m: Meeting = {
@@ -1630,9 +1675,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       else toast('Meeting scheduled');
     }
     return created;
-  }, [canUser, mutate, me, toast]);
+  }, [canUser, mutate, me, toast, reloadWork]);
 
   const updateMeeting = useCallback((id: string, patch: Partial<Meeting>, label = 'Updated meeting') => {
+    if (BACKEND_MODE) {
+      const cur = dbRef.current.meetings.find((x) => x.id === id);
+      if (cur) void workAction(() => matsvc.updateMeeting(cur, patch));
+      return;
+    }
     if (!own(db, db.meetings, id)) { logDenied('meeting', id); return; }
     mutate((dd) => {
       const m = own(dd, dd.meetings, id);
@@ -1641,9 +1691,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       audit(dd, label, 'meeting', m.title, m.id);
       if (patch.status === 'Rescheduled') m.participantIds.forEach((pid) => notify(dd, pid, 'Meetings', 'Meeting rescheduled', m.title, { name: 'meeting', id }));
     });
-  }, [mutate]);
+  }, [mutate, workAction]);
 
   const setMeetingResponse = useCallback((id: string, response: ResponseOption) => {
+    if (BACKEND_MODE) { void workAction(() => matsvc.respondMeeting(id, response), `Response recorded: ${response}`); return; }
     if (!own(db, db.meetings, id)) { logDenied('meeting', id); return; }
     mutate((dd) => {
       const m = own(dd, dd.meetings, id);
@@ -1656,9 +1707,17 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       if (m.matterId) matterEvent(dd, m.matterId, `Invitation ${response.toLowerCase()} — ${m.title}`, 'meeting');
     });
     toast(`Response recorded: ${response}`, 'info');
-  }, [mutate, me, toast]);
+  }, [mutate, me, toast, workAction]);
 
   const completeMeeting = useCallback((id: string, minutes: { title: string; body: string }) => {
+    if (BACKEND_MODE) {
+      void (async () => {
+        const r = await matsvc.completeMeeting(id, minutes.title, minutes.body);
+        await Promise.all([reloadWork(), reloadDocuments()]);
+        if (!r.ok) toast(r.error ?? 'The meeting could not be completed.', 'error'); else toast('Meeting completed, minutes filed');
+      })();
+      return;
+    }
     if (!own(db, db.meetings, id)) { logDenied('meeting', id); return; }
     mutate((dd) => {
       const m = own(dd, dd.meetings, id);
@@ -1680,7 +1739,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       matterEvent(dd, m.matterId, `Meeting completed — minutes uploaded`, 'meeting');
     });
     toast('Meeting completed — minutes filed');
-  }, [mutate, me, toast]);
+  }, [mutate, me, toast, reloadWork, reloadDocuments]);
 
   /* ── tasks ── */
 
@@ -2649,7 +2708,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     addDocument, docDownload, beginExternalEdit, finishExternalEdit, abandonExternalEdit, renewEditLock, addDocumentVersion, updateDocument, restoreVersion, addComment, minuteDocument, createDelegation, revokeDelegation, offboardPreview, offboardUser, saveNote, setNoteFlag, deleteNote,
     addDocTag, removeDocTag, lockDocument, unlockDocument, shareDocument, unshareDocument,
     compressDocument, secureDeleteDocument,
-    createMatter, updateMatter, linkToMatter,
+    createMatter, updateMatter, addMatterNote, linkToMatter,
     createMeeting, updateMeeting, setMeetingResponse, completeMeeting,
     createTask, updateTask, decideApproval, canDecideApproval, requestApproval, cancelApproval, approvalDelegations, createApprovalDelegation, revokeApprovalDelegation, createMemo, registerEmail,
     archiveRecord, restoreRecord,
