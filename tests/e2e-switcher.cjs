@@ -65,6 +65,7 @@ const ok = (c, m) => { c ? pass++ : fail++; console.log(`${c ? 'PASS' : 'FAIL'} 
   ok(true, 'signs in and opens the first organisation (Unity University)');
   if (process.env.SHOT) { await page.getByTitle('Switch organisation').click(); await page.waitForTimeout(1500); await page.screenshot({ path: process.env.SHOT }); console.log((await page.locator('body').innerText()).slice(0, 600)); }
   const trigger = page.getByRole('button', { name: /switch organisation|Unity University/i }).first();
+  await page.getByTitle('Switch organisation').first().waitFor({ timeout: 8000 }).catch(() => {});
   ok(await page.getByTitle('Switch organisation').count() === 1, 'the switcher appears for a person with two organisations');
   await page.getByTitle('Switch organisation').click();
   const items = await page.getByRole('menuitemradio').allInnerTexts();

@@ -22,6 +22,7 @@ import * as tsk from './tasks-service';
 import * as corrsvc from './corr-service';
 import * as aprsvc from './approvals-service';
 import * as matsvc from './matters-service';
+import * as opssvc from './ops-service';
 import * as xedit from './external-edit';
 import * as idn from './identity';
 import { bundledSector, sectorForOrgType, type SectorConfig } from './sectors';
@@ -552,8 +553,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     const orgId = dbRef.current.orgs[0]?.id;
     const uid_ = dbRef.current.session.userId;
     if (!orgId || !uid_) return;
-    const [t, tc, n, nt, co, cc, au, dl, mt, mg] = await Promise.all([tsk.listTasks(orgId), tsk.listTaskComments(orgId), tsk.listNotes(orgId), tsk.listNotifications(orgId, uid_),
-      corrsvc.listCorrespondence(orgId), corrsvc.listCorrComments(orgId), aprsvc.myAuthority(orgId), aprsvc.listDelegations(orgId), matsvc.listMatters(orgId), matsvc.listMeetings(orgId)]);
+    const [t, tc, n, nt, co, cc, au, dl, mt, mg, ct, an, as_] = await Promise.all([tsk.listTasks(orgId), tsk.listTaskComments(orgId), tsk.listNotes(orgId), tsk.listNotifications(orgId, uid_),
+      corrsvc.listCorrespondence(orgId), corrsvc.listCorrComments(orgId), aprsvc.myAuthority(orgId), aprsvc.listDelegations(orgId), matsvc.listMatters(orgId), matsvc.listMeetings(orgId), opssvc.listContacts(orgId), opssvc.listAnnouncements(orgId), opssvc.listAssets(orgId)]);
     /* approvals depend on who I can act for, so they are read after the authority answer */
     const ap = await aprsvc.listApprovals(orgId, uid_, au.ok && au.data ? au.data : []);
     if (dbRef.current.orgs[0]?.id !== orgId) return;
@@ -568,6 +569,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       if (ap.ok && ap.data) dd.approvals = ap.data;
       if (mt.ok && mt.data) dd.matters = mt.data;
       if (mg.ok && mg.data) dd.meetings = mg.data;
+      if (ct.ok && ct.data) dd.contacts = ct.data;
+      if (an.ok && an.data) dd.announcements = an.data;
+      if (as_.ok && as_.data) dd.assets = as_.data;
     });
   }, [mutate]);
   useEffect(() => {
@@ -2037,20 +2041,26 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const addContact = useCallback((input: Omit<Contact, 'id' | 'orgId'>) => {
     if (!canUser('create')) { toast('Your role is read-only.', 'error'); return; }
+    if (BACKEND_MODE) { void workAction(() => opssvc.createContact(me!.orgId, input), 'Contact added to the directory'); return; }
     mutate((dd) => {
       dd.contacts.unshift({ id: uid('ct'), orgId: me!.orgId, ...input });
       audit(dd, 'Added contact', 'contact', input.name);
     });
     toast('Contact added to the directory');
-  }, [canUser, mutate, me, toast]);
+  }, [canUser, mutate, me, toast, workAction]);
 
   const updateContact = useCallback((id: string, patch: Partial<Contact>) => {
+    if (BACKEND_MODE) {
+      const cur = dbRef.current.contacts.find((x) => x.id === id);
+      if (cur) void workAction(() => opssvc.updateContact(cur, patch), 'Contact updated');
+      return;
+    }
     if (!own(db, db.contacts, id)) { logDenied('contact', id); return; }
     mutate((dd) => {
       const c = own(dd, dd.contacts, id);
       if (c) { Object.assign(c, patch); audit(dd, 'Updated contact', 'contact', c.name, c.id); }
     });
-  }, [db, mutate]);
+  }, [db, mutate, workAction]);
 
   const addDepartmentLocal = useCallback((input: Omit<Department, 'id' | 'orgId'>) => {
     if (!canUser('manageDept')) return { ok: false, error: 'Only administrators can manage departments.' };
@@ -2603,6 +2613,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const addAnnouncement = useCallback((input: Omit<Announcement, 'id' | 'orgId' | 'createdBy' | 'createdAt'>) => {
     if (!canUser('announce')) { toast('Your role cannot publish announcements.', 'error'); return; }
+    if (BACKEND_MODE) { void workAction(() => opssvc.publishAnnouncement(me!.orgId, input), 'Announcement published'); return; }
     mutate((dd) => {
       dd.announcements.unshift({ id: uid('ann'), orgId: me!.orgId, createdBy: me!.id, createdAt: new Date().toISOString(), ...input });
       audit(dd, 'Published announcement', 'announcement', input.title);
@@ -2612,10 +2623,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       });
     });
     toast('Announcement published');
-  }, [canUser, mutate, me, toast]);
+  }, [canUser, mutate, me, toast, workAction]);
 
   const addAsset = useCallback((input: Omit<Asset, 'id' | 'orgId' | 'assetCode' | 'createdAt'> & { assetCode?: string }) => {
     if (!canUser('finance')) { toast('Your role cannot manage assets.', 'error'); return; }
+    if (BACKEND_MODE) { void workAction(() => opssvc.registerAsset(me!.orgId, input), 'Asset registered'); return; }
     mutate((dd) => {
       const dept = dd.departments.find((x) => x.id === input.departmentId);
       const code = input.assetCode?.trim() || `${dept?.code ?? 'GEN'}/${input.category.slice(0, 3).toUpperCase()}/${new Date().getFullYear()}/${pad(Math.floor(Math.random() * 900) + 100, 3)}`;
@@ -2623,9 +2635,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       audit(dd, 'Registered asset', 'asset', `${code} · ${input.name}`);
     });
     toast('Asset registered');
-  }, [canUser, mutate, me, toast]);
+  }, [canUser, mutate, me, toast, workAction]);
 
   const setAssetStatus = useCallback((id: string, status: Asset['status'], assignedToId?: string) => {
+    if (BACKEND_MODE) {
+      const cur = dbRef.current.assets.find((x) => x.id === id);
+      if (cur) void workAction(() => opssvc.setAssetStatus(cur, status, assignedToId), `Asset marked ${status}`);
+      return;
+    }
     mutate((dd) => {
       const a = own(dd, dd.assets, id);
       if (!a) return;
@@ -2635,7 +2652,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       audit(dd, `Asset ${status.toLowerCase()}`, 'asset', `${a.assetCode} · ${a.name}`, a.id);
     });
     toast(`Asset marked ${status}`, 'info');
-  }, [mutate, toast]);
+  }, [mutate, toast, workAction]);
 
   /* ── AI seats, feature flags, brand, profile photo ── */
 
