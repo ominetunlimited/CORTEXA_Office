@@ -1123,6 +1123,7 @@ export function buildSeed(): DB {
     invoices: mkInvoices(orgId),
     announcements: mkAnnouncements(orgId),
     assets: mkAssets(orgId),
+    assetLoans: mkLoans(orgId),
 
     /* ── executive authority domain ── */
     offices,
@@ -1204,6 +1205,18 @@ function mkAnnouncements(orgId: string): DB['announcements'] {
     { id: 'ann_1', orgId, title: 'National Housing Stakeholders Meeting', body: 'All programme staff are invited to the stakeholder engagement at Transcorp Hilton. Please confirm attendance with the secretariat.', priority: 'Important', createdBy: 'u_1', createdAt: d(-5) },
     { id: 'ann_2', orgId, title: 'Quarterly Budget Review', body: 'Department heads should submit Q2 budget utilisation reports to Finance by the end of the week.', priority: 'Urgent', targetDepartmentId: 'dep_fin', createdBy: 'u_6', createdAt: d(-2), expiresAt: dateOnly(5) },
     { id: 'ann_3', orgId, title: 'Records Digitisation Drive', body: 'The records vault migration continues this month. Prioritise scanning of 2024 correspondence for the archive.', priority: 'Routine', createdBy: 'u_4', createdAt: d(-8), expiresAt: dateOnly(20) },
+  ];
+}
+
+function mkLoans(orgId: string): NonNullable<DB['assetLoans']> {
+  return [
+    { id: 'ln_1', orgId, loanRef: 'ORG/GEN/2026/0001', assetId: 'ast_2', itemName: 'HP EliteBook 840', serial: 'SN-2', quantity: 1, returnedQuantity: 0, purpose: 'Field monitoring visit and report writing',
+      destination: 'Kaduna field office', borrowerId: 'u_10', requestedBy: 'u_10', handOffDate: dateOnly(-12), expectedReturn: dateOnly(-2), conditionOut: 'Good', status: 'Out', decidedBy: 'u_2', handedOverBy: 'u_2', createdAt: d(-13) },
+    { id: 'ln_2', orgId, loanRef: 'ORG/GEN/2026/0002', assetId: 'ast_3', itemName: 'Epson EB-X51 Projector', serial: 'SN-3', quantity: 1, returnedQuantity: 0, purpose: 'Community dialogue in Jos',
+      destination: 'Jos', borrowerId: 'u_13', requestedBy: 'u_13', handOffDate: dateOnly(2), expectedReturn: dateOnly(5), conditionOut: 'Good', status: 'Requested', createdAt: d(-1) },
+    { id: 'ln_3', orgId, loanRef: 'ORG/GEN/2026/0003', itemName: 'Extension cables', quantity: 6, returnedQuantity: 6, purpose: 'Training workshop setup', destination: 'Abuja hotel venue',
+      borrowerId: 'u_15', requestedBy: 'u_15', handOffDate: dateOnly(-20), expectedReturn: dateOnly(-17), returnedOn: dateOnly(-17), conditionOut: 'New', conditionIn: 'Good', status: 'Returned',
+      decidedBy: 'u_2', handedOverBy: 'u_2', receivedBy: 'u_2', createdAt: d(-21) },
   ];
 }
 

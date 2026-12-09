@@ -4,7 +4,7 @@ import type {
   Meeting, TaskItem, ApprovalRecord, Contact, NotificationItem, AuditEntry, CommentItem,
   EmailRecord, Role, SecurityLevel, CorrStatus, TaskStatus, ResponseOption, DocCategory,
   Priority, MatterEvent, ApprovalState, SessionInfo, PendingSignup, OrgType,
-  FinanceTxn, BudgetLine, Vendor, Invoice, Announcement, Asset, FeatureFlags, OrgBrand, FlagKey,
+  FinanceTxn, BudgetLine, Vendor, Invoice, Announcement, Asset, AssetLoan, LoanableAsset, LoanStatus, FeatureFlags, OrgBrand, FlagKey,
   MinuteEntry, MinuteKind, MinuteAttachment, NoteItem, NoteVisibility, ExecGrant,
 } from './types';
 import { buildSeed, SEED_VERSION } from './seed';
@@ -51,17 +51,19 @@ function offlineDraft(kind: string, label: string): boolean {
 
 /* ── permission model ─────────────────────────────────────────────────── */
 
+export type LoanResult = { ok: boolean; error?: string };
+
 export type Capability =
   | 'register' | 'create' | 'assign' | 'approve' | 'archive'
   | 'manageUsers' | 'manageOrg' | 'viewAudit' | 'manageDept' | 'respond'
-  | 'finance' | 'announce';
+  | 'finance' | 'announce' | 'approveLoans';
 
 const CAPS: Record<Role, Capability[]> = {
-  'Super Admin': ['register', 'create', 'assign', 'approve', 'archive', 'manageUsers', 'manageOrg', 'viewAudit', 'manageDept', 'respond', 'finance', 'announce'],
-  'Organisation Admin': ['register', 'create', 'assign', 'approve', 'archive', 'manageUsers', 'manageOrg', 'viewAudit', 'manageDept', 'respond', 'finance', 'announce'],
+  'Super Admin': ['register', 'create', 'assign', 'approve', 'archive', 'manageUsers', 'manageOrg', 'viewAudit', 'manageDept', 'respond', 'finance', 'announce', 'approveLoans'],
+  'Organisation Admin': ['register', 'create', 'assign', 'approve', 'archive', 'manageUsers', 'manageOrg', 'viewAudit', 'manageDept', 'respond', 'finance', 'announce', 'approveLoans'],
   Executive: ['register', 'create', 'assign', 'approve', 'archive', 'respond', 'finance', 'announce'],
-  Secretary: ['register', 'create', 'assign', 'respond'],
-  'Records Officer': ['register', 'create', 'archive', 'respond'],
+  Secretary: ['register', 'create', 'assign', 'respond', 'approveLoans'],
+  'Records Officer': ['register', 'create', 'archive', 'respond', 'approveLoans'],
   'Department Head': ['register', 'create', 'assign', 'approve', 'respond', 'finance'],
   Staff: ['create', 'respond'],
   Viewer: [],
@@ -235,6 +237,14 @@ interface StoreCtx {
   addAnnouncement: (input: Omit<Announcement, 'id' | 'orgId' | 'createdBy' | 'createdAt'>) => void;
   addAsset: (input: Omit<Asset, 'id' | 'orgId' | 'assetCode' | 'createdAt'> & { assetCode?: string }) => void;
   setAssetStatus: (id: string, status: Asset['status'], assignedToId?: string) => void;
+  requestLoan: (input: opssvc.LoanInput) => Promise<LoanResult>;
+  decideLoan: (id: string, approve: boolean, note?: string) => Promise<LoanResult>;
+  handOverLoan: (id: string, conditionOut?: string, handOff?: string) => Promise<LoanResult>;
+  returnLoan: (id: string, r: { conditionIn: string; quantity?: number; notes?: string; returnedOn?: string; needsRepair?: boolean }) => Promise<LoanResult>;
+  markLoanLost: (id: string, note: string) => Promise<LoanResult>;
+  cancelLoan: (id: string) => Promise<LoanResult>;
+  editLoan: (id: string, input: Omit<opssvc.LoanInput, 'assetId' | 'borrowerId'>) => Promise<LoanResult>;
+  loanableAssets: () => Promise<LoanableAsset[]>;
   fmtMoney: (amount: number) => string;
   budgetSpent: (budgetId: string) => number;
   pettyCashBalance: () => number;
@@ -553,8 +563,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     const orgId = dbRef.current.orgs[0]?.id;
     const uid_ = dbRef.current.session.userId;
     if (!orgId || !uid_) return;
-    const [t, tc, n, nt, co, cc, au, dl, mt, mg, ct, an, as_] = await Promise.all([tsk.listTasks(orgId), tsk.listTaskComments(orgId), tsk.listNotes(orgId), tsk.listNotifications(orgId, uid_),
-      corrsvc.listCorrespondence(orgId), corrsvc.listCorrComments(orgId), aprsvc.myAuthority(orgId), aprsvc.listDelegations(orgId), matsvc.listMatters(orgId), matsvc.listMeetings(orgId), opssvc.listContacts(orgId), opssvc.listAnnouncements(orgId), opssvc.listAssets(orgId)]);
+    const [t, tc, n, nt, co, cc, au, dl, mt, mg, ct, an, as_, al] = await Promise.all([tsk.listTasks(orgId), tsk.listTaskComments(orgId), tsk.listNotes(orgId), tsk.listNotifications(orgId, uid_),
+      corrsvc.listCorrespondence(orgId), corrsvc.listCorrComments(orgId), aprsvc.myAuthority(orgId), aprsvc.listDelegations(orgId), matsvc.listMatters(orgId), matsvc.listMeetings(orgId), opssvc.listContacts(orgId), opssvc.listAnnouncements(orgId), opssvc.listAssets(orgId), opssvc.listAssetLoans(orgId)]);
     /* approvals depend on who I can act for, so they are read after the authority answer */
     const ap = await aprsvc.listApprovals(orgId, uid_, au.ok && au.data ? au.data : []);
     if (dbRef.current.orgs[0]?.id !== orgId) return;
@@ -572,6 +582,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       if (ct.ok && ct.data) dd.contacts = ct.data;
       if (an.ok && an.data) dd.announcements = an.data;
       if (as_.ok && as_.data) dd.assets = as_.data;
+      if (al.ok && al.data) dd.assetLoans = al.data;
     });
   }, [mutate]);
   useEffect(() => {
@@ -2654,6 +2665,167 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     toast(`Asset marked ${status}`, 'info');
   }, [mutate, toast, workAction]);
 
+
+  /* ── asset loans and custody ── */
+  const loanOk: LoanResult = { ok: true };
+  const loanNo = (error: string): LoanResult => { toast(error, 'error'); return { ok: false, error }; };
+  const loanApprovers = (d: DB) => d.users.filter((u) => u.orgId === me?.orgId && u.active && can(u.role, 'approveLoans'));
+
+  const loanableAssets = useCallback(async (): Promise<LoanableAsset[]> => {
+    if (!me) return [];
+    if (BACKEND_MODE) { const r = await opssvc.listLoanableAssets(me.orgId); return r.ok && r.data ? r.data : []; }
+    const busy = new Set((db.assetLoans ?? []).filter((l) => ['Requested', 'Approved', 'Out'].includes(l.status)).map((l) => l.assetId));
+    return db.assets.filter((a) => a.orgId === me.orgId && a.status === 'Available' && !busy.has(a.id))
+      .map((a) => ({ id: a.id, assetCode: a.assetCode, name: a.name, category: a.category, serial: a.serial, condition: a.condition, location: a.location }));
+  }, [db, me]);
+
+  const requestLoan = useCallback(async (input: opssvc.LoanInput): Promise<LoanResult> => {
+    if (!me) return loanNo('Sign in first.');
+    if (BACKEND_MODE) {
+      const r = await workAction(() => opssvc.requestAssetLoan(me.orgId, input), 'Loan request sent');
+      return { ok: r.ok, error: r.error };
+    }
+    const name = input.itemName.trim();
+    if (!name) return loanNo('Say what is being taken out.');
+    if (!(input.quantity >= 1)) return loanNo('Check the quantity.');
+    if (input.handOffDate && input.expectedReturn && input.expectedReturn < input.handOffDate) return loanNo('The return date cannot be before the hand-off date.');
+    const who = input.borrowerId ?? me.id;
+    if (who !== me.id && !can(me.role, 'approveLoans')) return loanNo('Your role cannot do that.');
+    const a = input.assetId ? dbRef.current.assets.find((x) => x.id === input.assetId && x.orgId === me.orgId) : undefined;
+    if (input.assetId && !a) return loanNo('That asset is not available to you.');
+    if (a && (a.status !== 'Available' || (dbRef.current.assetLoans ?? []).some((l) => l.assetId === a.id && ['Requested', 'Approved', 'Out'].includes(l.status)))) return loanNo('That asset is already requested or not available.');
+    mutate((dd) => {
+      dd.assetLoans ??= [];
+      const ref = refNext(dd, 'loan', 'GEN');
+      dd.assetLoans.unshift({ id: uid('ln'), orgId: me.orgId, loanRef: ref, assetId: a?.id, itemName: name, serial: input.serial?.trim() || a?.serial, quantity: a ? 1 : input.quantity, returnedQuantity: 0,
+        purpose: input.purpose, destination: input.destination?.trim() || undefined, borrowerId: who, requestedBy: me.id, handOffDate: input.handOffDate || undefined, expectedReturn: input.expectedReturn || undefined,
+        conditionOut: input.conditionOut?.trim() || undefined, status: 'Requested', createdAt: new Date().toISOString() });
+      audit(dd, 'Requested equipment loan', 'asset_loan', `${ref} · ${name}`);
+      loanApprovers(dd).forEach((u) => notify(dd, u.id, 'System', 'Equipment loan request', `${ref}: ${name}`, { name: 'assets' }));
+    });
+    toast('Loan request sent');
+    return loanOk;
+  }, [me, mutate, toast, workAction]);
+
+  /* one guarded change to a loan, shared by the demo actions below */
+  const loanStep = (id: string, need: LoanStatus[], bad: string, change: (l: AssetLoan, dd: DB) => string | void, done: string, approverOnly = true): LoanResult => {
+    const cur = dbRef.current.assetLoans?.find((x) => x.id === id && x.orgId === me?.orgId);
+    if (!cur) return loanNo('That loan is not available to you.');
+    if (approverOnly && !can(me?.role, 'approveLoans')) return loanNo('Your role cannot do that. Loans are approved by an administrator or secretary.');
+    if (!need.includes(cur.status)) return loanNo(bad);
+    let err: string | undefined;
+    mutate((dd) => { const l = dd.assetLoans?.find((x) => x.id === id); if (l) { const e = change(l, dd); if (typeof e === 'string') err = e; } });
+    if (err) return loanNo(err);
+    toast(done);
+    return loanOk;
+  };
+
+  const decideLoan = useCallback(async (id: string, approve: boolean, note?: string): Promise<LoanResult> => {
+    if (BACKEND_MODE) {
+      const cur = dbRef.current.assetLoans?.find((x) => x.id === id);
+      if (!cur) return loanNo('That loan is not available to you.');
+      const r = await workAction(() => opssvc.decideAssetLoan(cur, approve, note), approve ? 'Loan approved' : 'Loan declined');
+      return { ok: r.ok, error: r.error };
+    }
+    if (!approve && !note?.trim()) return loanNo('Give a reason when declining a request.');
+    return loanStep(id, ['Requested'], 'This request has already been decided.', (l, dd) => {
+      if (l.borrowerId === me?.id && l.requestedBy === me?.id && !can(me?.role, 'manageOrg')) return 'You cannot approve your own loan request.';
+      l.status = approve ? 'Approved' : 'Rejected'; l.decidedBy = me?.id; l.decisionNote = note?.trim() || undefined;
+      audit(dd, approve ? 'Approved equipment loan' : 'Declined equipment loan', 'asset_loan', `${l.loanRef} · ${l.itemName}`, l.id);
+      notify(dd, l.borrowerId, 'System', approve ? 'Your equipment loan was approved' : 'Your equipment loan was declined', `${l.loanRef}: ${l.itemName}`, { name: 'assets' });
+    }, approve ? 'Loan approved' : 'Loan declined');
+  }, [me, mutate, toast, workAction]);
+
+  const handOverLoan = useCallback(async (id: string, conditionOut?: string, handOff?: string): Promise<LoanResult> => {
+    if (BACKEND_MODE) {
+      const cur = dbRef.current.assetLoans?.find((x) => x.id === id);
+      if (!cur) return loanNo('That loan is not available to you.');
+      const r = await workAction(() => opssvc.handOverAssetLoan(cur, conditionOut, handOff), 'Handed over');
+      return { ok: r.ok, error: r.error };
+    }
+    return loanStep(id, ['Approved'], 'Only an approved loan can be handed over.', (l, dd) => {
+      const d = handOff || dateOnly(0);
+      if (l.expectedReturn && l.expectedReturn < d) return 'The return date cannot be before the hand-off date.';
+      if (l.assetId) {
+        const a = dd.assets.find((x) => x.id === l.assetId);
+        if (!a || a.status !== 'Available') return 'That asset is not available to hand over.';
+        a.status = 'Assigned'; a.assignedToId = l.borrowerId;
+      }
+      l.status = 'Out'; l.handOffDate = d; l.handedOverBy = me?.id; if (conditionOut?.trim()) l.conditionOut = conditionOut.trim();
+      audit(dd, 'Handed over equipment', 'asset_loan', `${l.loanRef} · ${l.itemName}`, l.id);
+      notify(dd, l.borrowerId, 'System', 'Equipment handed over to you', `${l.loanRef}: ${l.itemName}`, { name: 'assets' });
+    }, 'Handed over');
+  }, [me, mutate, toast, workAction]);
+
+  const returnLoan = useCallback(async (id: string, r: { conditionIn: string; quantity?: number; notes?: string; returnedOn?: string; needsRepair?: boolean }): Promise<LoanResult> => {
+    if (BACKEND_MODE) {
+      const cur = dbRef.current.assetLoans?.find((x) => x.id === id);
+      if (!cur) return loanNo('That loan is not available to you.');
+      const res = await workAction(() => opssvc.returnAssetLoan(cur, r), 'Return recorded');
+      return { ok: res.ok, error: res.error };
+    }
+    if (!r.conditionIn.trim()) return loanNo('Record the condition of the item as it comes back.');
+    return loanStep(id, ['Out'], 'Only an item that is out can be returned.', (l, dd) => {
+      const got = r.quantity ?? l.quantity - l.returnedQuantity;
+      if (got < 1 || got > l.quantity - l.returnedQuantity) return 'Check the quantity.';
+      l.returnedQuantity += got; l.conditionIn = r.conditionIn.trim(); l.returnNotes = r.notes?.trim() || undefined; l.receivedBy = me?.id;
+      if (l.returnedQuantity >= l.quantity) {
+        l.status = 'Returned'; l.returnedOn = r.returnedOn || dateOnly(0);
+        const a = l.assetId ? dd.assets.find((x) => x.id === l.assetId) : undefined;
+        if (a && a.status === 'Assigned') { a.status = r.needsRepair ? 'Under Repair' : 'Available'; a.assignedToId = undefined; a.condition = l.conditionIn; }
+      }
+      audit(dd, 'Recorded equipment return', 'asset_loan', `${l.loanRef} · ${l.itemName} · ${l.conditionIn}`, l.id);
+      notify(dd, l.borrowerId, 'System', 'Your return was recorded', `${l.loanRef}: ${l.itemName}`, { name: 'assets' });
+    }, 'Return recorded');
+  }, [me, mutate, toast, workAction]);
+
+  const markLoanLost = useCallback(async (id: string, note: string): Promise<LoanResult> => {
+    if (BACKEND_MODE) {
+      const cur = dbRef.current.assetLoans?.find((x) => x.id === id);
+      if (!cur) return loanNo('That loan is not available to you.');
+      const r = await workAction(() => opssvc.markAssetLoanLost(cur, note), 'Marked as lost');
+      return { ok: r.ok, error: r.error };
+    }
+    if (!note.trim()) return loanNo('Say what happened to the item.');
+    return loanStep(id, ['Out'], 'Only an item that is out can be marked lost.', (l, dd) => {
+      l.status = 'Lost'; l.returnNotes = note.trim();
+      const a = l.assetId ? dd.assets.find((x) => x.id === l.assetId) : undefined;
+      if (a && a.status === 'Assigned') { a.status = 'Lost'; a.assignedToId = undefined; }
+      audit(dd, 'Marked loaned equipment lost', 'asset_loan', `${l.loanRef} · ${l.itemName}`, l.id);
+    }, 'Marked as lost');
+  }, [me, mutate, toast, workAction]);
+
+  const cancelLoan = useCallback(async (id: string): Promise<LoanResult> => {
+    if (BACKEND_MODE) {
+      const cur = dbRef.current.assetLoans?.find((x) => x.id === id);
+      if (!cur) return loanNo('That loan is not available to you.');
+      const r = await workAction(() => opssvc.cancelAssetLoan(cur), 'Request cancelled');
+      return { ok: r.ok, error: r.error };
+    }
+    const cur = dbRef.current.assetLoans?.find((x) => x.id === id && x.orgId === me?.orgId);
+    if (cur && !(cur.requestedBy === me?.id || cur.borrowerId === me?.id || can(me?.role, 'approveLoans'))) return loanNo('Your role cannot do that.');
+    return loanStep(id, ['Requested', 'Approved'], 'Only a request that is not yet handed over can be cancelled.', (l, dd) => {
+      l.status = 'Cancelled'; audit(dd, 'Cancelled equipment loan', 'asset_loan', `${l.loanRef} · ${l.itemName}`, l.id);
+    }, 'Request cancelled', false);
+  }, [me, mutate, toast, workAction]);
+
+  const editLoan = useCallback(async (id: string, input: Omit<opssvc.LoanInput, 'assetId' | 'borrowerId'>): Promise<LoanResult> => {
+    if (BACKEND_MODE) {
+      const cur = dbRef.current.assetLoans?.find((x) => x.id === id);
+      if (!cur) return loanNo('That loan is not available to you.');
+      const r = await workAction(() => opssvc.editAssetLoan(cur, input), 'Loan updated');
+      return { ok: r.ok, error: r.error };
+    }
+    if (!input.itemName.trim()) return loanNo('Check the loan details.');
+    return loanStep(id, ['Requested', 'Approved', 'Out'], 'A closed loan cannot be edited.', (l, dd) => {
+      if (!(input.quantity >= 1) || input.quantity < l.returnedQuantity || (l.assetId && input.quantity !== 1)) return 'Check the quantity.';
+      if (input.handOffDate && input.expectedReturn && input.expectedReturn < input.handOffDate) return 'The return date cannot be before the hand-off date.';
+      Object.assign(l, { itemName: input.itemName.trim(), serial: input.serial?.trim() || undefined, quantity: input.quantity, purpose: input.purpose, destination: input.destination?.trim() || undefined,
+        handOffDate: input.handOffDate || undefined, expectedReturn: input.expectedReturn || undefined, conditionOut: input.conditionOut?.trim() || undefined });
+      audit(dd, 'Edited equipment loan', 'asset_loan', `${l.loanRef} · ${l.itemName}`, l.id);
+    }, 'Loan updated');
+  }, [me, mutate, toast, workAction]);
+
   /* ── AI seats, feature flags, brand, profile photo ── */
 
   const aiSeatsUsed = useMemo(() => users.filter((u) => u.aiEnabled).length, [users]);
@@ -2735,6 +2907,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     resetDemo,
     addFinanceTxn, setFinanceStatus, addBudgetLine, addVendor, updateVendor,
     addInvoice, setInvoiceStatus, addAnnouncement, addAsset, setAssetStatus,
+    requestLoan, decideLoan, handOverLoan, returnLoan, markLoanLost, cancelLoan, editLoan, loanableAssets,
     fmtMoney, budgetSpent, pettyCashBalance,
     setUserAI, aiSeatsUsed, setFlags, setBrand, setProfilePhoto, flag, moduleOn, sector, myAI, reloadWorkspace: refreshWorkspace, orgChoices, switchOrganisation,
   };
