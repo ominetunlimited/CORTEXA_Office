@@ -1493,5 +1493,142 @@ ok((await fails(`select public.update_billing_profile($1,'a@b.org')`, [delta])) 
   ok(['contact.created','contact.updated','announcement.published','asset.registered','asset.status'].every((a) => au.includes(a)), 'every contact, announcement and asset change is audited');
 }
 
+// ---------------------------------------------------------------------------
+// Stage 6A addendum: asset loans and custody
+// ---------------------------------------------------------------------------
+{
+  await db.exec('reset role');
+  const [own, sec, stf, stf2, aud, out] = [await mk('own@loan.test'), await mk('sec@loan.test'), await mk('stf@loan.test'), await mk('stf2@loan.test'), await mk('aud@loan.test'), await mk('out@loan.test')];
+  await as(own); const org = (await q(`select public.create_organisation('Loan Org','business') id`))[0].id;
+  await as(out); await q(`select public.create_organisation('Other Loan Org','business') id`);
+  await as(own);
+  for (const [email, role] of [['sec@loan.test', 'secretary'], ['stf@loan.test', 'staff'], ['stf2@loan.test', 'staff'], ['aud@loan.test', 'auditor']]) await q(`select public.invite_staff($1,$2,$3)`, [org, email, role]);
+  for (const u of [sec, stf, stf2, aud]) { await as(u); await q(`select public.accept_invitations()`); }
+  await as(own);
+  const ast = (await q(`select * from public.register_asset($1,'Projector','AV','PJ-9','2026-01-01',300000,'Good',null,'Store')`, [org]))[0];
+  const rvl = async (id) => { await db.exec('reset role'); return (await q(`select row_version from public.asset_loans where id=$1`, [id]))[0].row_version; };
+  const rvasset = async (id) => { await db.exec('reset role'); return (await q(`select row_version from public.assets where id=$1`, [id]))[0].row_version; };
+
+  // loanable list hides cost and the register
+  await as(stf);
+  const lo = await q(`select * from public.list_loanable_assets($1)`, [org]);
+  ok(lo.length === 1 && lo[0].asset_code === ast.asset_code && !('cost' in lo[0]), 'staff can list what is loanable without seeing costs');
+  await as(out);
+  ok((await fails(`select * from public.list_loanable_assets($1)`, [org])) !== null, 'another organisation cannot list loanable assets');
+
+  // any staff can request
+  await as(stf);
+  const l1 = (await q(`select * from public.request_asset_loan($1,'',$2,null,1,'Field assignment','Lagos','2026-12-10','2026-12-14','Good')`, [org, ast.asset_id]))[0];
+  ok(/^ORG\/GEN\/\d{4}\/\d{4}$|^LOA\/GEN\/\d{4}\/\d{4}$|\/GEN\//.test(l1.loan_ref), 'a loan receives a reference');
+  await db.exec('reset role');
+  const row1 = (await q(`select * from public.asset_loans where id=$1`, [l1.loan_id]))[0];
+  ok(row1.item_name === 'Projector' && row1.serial === 'PJ-9' && row1.status === 'Requested', 'asset name and serial are taken from the register');
+  ok((await q(`select count(*)::int n from public.notifications where title='Equipment loan request'`))[0].n >= 1, 'approvers are notified of a request');
+  await as(stf2);
+  ok((await fails(`select * from public.request_asset_loan($1,'',$2)`, [org, ast.asset_id]))?.includes('already requested'), 'the same asset cannot be requested twice');
+  ok((await fails(`select * from public.request_asset_loan($1,'Drill',null,null,0)`, [org])) !== null, 'a zero quantity is refused');
+  ok((await fails(`select * from public.request_asset_loan($1,'Drill',null,null,1,'','','2026-12-10','2026-12-01')`, [org])) !== null, 'a return date before hand-off is refused');
+  ok((await fails(`select * from public.request_asset_loan($1,'Drill',null,null,1,'','',null,null,null,$2)`, [org, stf])) !== null, 'staff cannot request on behalf of someone else');
+  ok((await q(`select id from public.asset_loans where id=$1`, [l1.loan_id])).length === 0, 'other staff cannot see someone else\'s loan');
+  await as(aud);
+  ok((await q(`select id from public.asset_loans where id=$1`, [l1.loan_id])).length === 1, 'an auditor can read loans');
+  ok((await fails(`select * from public.request_asset_loan($1,'x')`, [org])) === null, 'every member can request');
+  await as(stf);
+  ok((await q(`select id from public.asset_loans where id=$1`, [l1.loan_id])).length === 1, 'the borrower sees their own loan');
+
+  // approval
+  ok((await fails(`select public.decide_asset_loan($1,$2,true)`, [l1.loan_id, await rvl(l1.loan_id)])) !== null, 'the borrower cannot approve');
+  await as(stf);
+  ok((await fails(`select public.hand_over_asset_loan($1,$2)`, [l1.loan_id, await rvl(l1.loan_id)])) !== null, 'staff cannot hand over');
+  await as(sec);
+  ok((await fails(`select public.decide_asset_loan($1,99,true)`, [l1.loan_id]))?.includes('changed by someone else'), 'a stale loan version is refused');
+  ok((await fails(`select public.hand_over_asset_loan($1,$2)`, [l1.loan_id, await rvl(l1.loan_id)])) !== null, 'a loan cannot be handed over before approval');
+  await as(sec); await q(`select public.decide_asset_loan($1,$2,true,'Approved for the field trip')`, [l1.loan_id, await rvl(l1.loan_id)]);
+  await as(sec);
+  ok((await fails(`select public.decide_asset_loan($1,$2,true)`, [l1.loan_id, await rvl(l1.loan_id)])) !== null, 'a decided loan cannot be decided again');
+  await as(stf);
+  ok((await q(`select count(*)::int n from public.notifications where title='Your equipment loan was approved'`))[0].n === 1, 'the borrower is told of approval');
+
+  // an asset on loan cannot be reassigned from the register
+  await as(own);
+  ok((await fails(`select public.set_asset_status($1,$2,'Retired')`, [ast.asset_id, await rvasset(ast.asset_id)]))?.includes('on a loan'), 'an approved loan blocks register changes');
+
+  // hand over
+  await as(sec); await q(`select public.hand_over_asset_loan($1,$2,'Good, with case','2026-12-10')`, [l1.loan_id, await rvl(l1.loan_id)]);
+  await db.exec('reset role');
+  const a1 = (await q(`select status, assigned_to from public.assets where id=$1`, [ast.asset_id]))[0];
+  ok(a1.status === 'Assigned' && a1.assigned_to === stf, 'handing over marks the asset as assigned to the borrower');
+  ok((await q(`select status, condition_out, handed_over_by from public.asset_loans where id=$1`, [l1.loan_id]))[0].status === 'Out', 'the loan is out');
+  await as(stf2);
+  ok((await q(`select * from public.list_loanable_assets($1)`, [org])).length === 0, 'an asset that is out is no longer loanable');
+
+  // edit
+  await as(stf);
+  ok((await fails(`select public.edit_asset_loan($1,$2,'x','',1,'','',null,null,'')`, [l1.loan_id, await rvl(l1.loan_id)])) !== null, 'staff cannot edit a loan');
+  await as(sec); await q(`select public.edit_asset_loan($1,$2,'Projector','PJ-9',1,'Extended field work','Lagos',$3,$4,'Good, with case')`, [l1.loan_id, await rvl(l1.loan_id), '2026-12-10', '2026-12-20']);
+  await db.exec('reset role');
+  ok(String((await q(`select expected_return::text d from public.asset_loans where id=$1`, [l1.loan_id]))[0].d).startsWith('2026-12-20'), 'an administrator or secretary can edit the return date');
+
+  // return with condition
+  await as(sec);
+  ok((await fails(`select public.return_asset_loan($1,$2,'')`, [l1.loan_id, await rvl(l1.loan_id)]))?.includes('condition'), 'a return needs a recorded condition');
+  ok((await fails(`select public.return_asset_loan($1,$2,'Good',2)`, [l1.loan_id, await rvl(l1.loan_id)])) !== null, 'returning more than was lent is refused');
+  await as(sec); await q(`select public.return_asset_loan($1,$2,'Lens scratched',null,'Needs cleaning','2026-12-15',true)`, [l1.loan_id, await rvl(l1.loan_id)]);
+  await db.exec('reset role');
+  const r1 = (await q(`select status, condition_in, returned_quantity from public.asset_loans where id=$1`, [l1.loan_id]))[0];
+  ok(r1.status === 'Returned' && r1.condition_in === 'Lens scratched' && r1.returned_quantity === 1, 'the return is recorded with its condition');
+  const a2 = (await q(`select status, assigned_to, condition from public.assets where id=$1`, [ast.asset_id]))[0];
+  ok(a2.status === 'Under Repair' && a2.assigned_to === null && a2.condition === 'Lens scratched', 'a damaged return sends the asset to repair and updates its condition');
+  await as(sec);
+  ok((await fails(`select public.edit_asset_loan($1,$2,'x','',1,'','',null,null,'')`, [l1.loan_id, await rvl(l1.loan_id)])) !== null, 'a closed loan cannot be edited');
+
+  // quantity based items with partial return, overdue reminder, lost
+  await as(stf2);
+  const l2 = (await q(`select * from public.request_asset_loan($1,'Extension cables',null,'',10,'Workshop','Kano','2026-11-01','2026-11-05','New')`, [org]))[0];
+  await as(sec); await q(`select public.decide_asset_loan($1,$2,true)`, [l2.loan_id, await rvl(l2.loan_id)]);
+  await as(sec); await q(`select public.hand_over_asset_loan($1,$2,null,'2026-11-01')`, [l2.loan_id, await rvl(l2.loan_id)]);
+  await as(sec); await q(`select public.return_asset_loan($1,$2,'Good',6)`, [l2.loan_id, await rvl(l2.loan_id)]);
+  await db.exec('reset role');
+  const p2 = (await q(`select status, returned_quantity from public.asset_loans where id=$1`, [l2.loan_id]))[0];
+  ok(p2.status === 'Out' && p2.returned_quantity === 6, 'a partial return keeps the loan open');
+  await db.exec('update public.asset_loans set expected_return = current_date - 3 where id = \'' + l2.loan_id + '\'');
+  ok((await q(`select private.remind_overdue_loans() n`))[0].n === 1, 'one overdue loan is reminded');
+  ok((await q(`select private.remind_overdue_loans() n`))[0].n === 0, 'an overdue loan is reminded only once a day');
+  ok((await q(`select count(*)::int n from public.notifications where title='Equipment is overdue for return'`))[0].n === 1, 'the borrower receives the overdue reminder');
+  await as(sec);
+  ok((await fails(`select public.mark_asset_loan_lost($1,$2,'')`, [l2.loan_id, await rvl(l2.loan_id)])) !== null, 'marking lost needs an explanation');
+  await as(sec); await q(`select public.mark_asset_loan_lost($1,$2,'Stolen on site')`, [l2.loan_id, await rvl(l2.loan_id)]);
+  await db.exec('reset role');
+  ok((await q(`select status from public.asset_loans where id=$1`, [l2.loan_id]))[0].status === 'Lost', 'a loan can be marked lost');
+
+  // decline and cancel
+  await as(stf);
+  const l3 = (await q(`select * from public.request_asset_loan($1,'Laptop bag')`, [org]))[0];
+  await as(sec);
+  ok((await fails(`select public.decide_asset_loan($1,$2,false)`, [l3.loan_id, await rvl(l3.loan_id)]))?.includes('reason'), 'declining needs a reason');
+  await as(sec); await q(`select public.decide_asset_loan($1,$2,false,'Not available this week')`, [l3.loan_id, await rvl(l3.loan_id)]);
+  await as(stf);
+  const l4 = (await q(`select * from public.request_asset_loan($1,'Camera tripod')`, [org]))[0];
+  await as(stf2);
+  ok((await fails(`select public.cancel_asset_loan($1,$2)`, [l4.loan_id, await rvl(l4.loan_id)])) !== null, 'someone else cannot cancel a request');
+  await as(stf); await q(`select public.cancel_asset_loan($1,$2)`, [l4.loan_id, await rvl(l4.loan_id)]);
+  await db.exec('reset role');
+  ok((await q(`select status from public.asset_loans where id=$1`, [l4.loan_id]))[0].status === 'Cancelled', 'a borrower can cancel their own request');
+
+  // on behalf and isolation
+  await as(sec);
+  const l5 = (await q(`select * from public.request_asset_loan($1,'Printer',null,'',1,'','',null,null,'Good',$2)`, [org, stf]))[0];
+  await db.exec('reset role');
+  ok((await q(`select borrower_id, requested_by from public.asset_loans where id=$1`, [l5.loan_id]))[0].borrower_id === stf, 'a secretary can log a loan on behalf of a colleague');
+  await as(out);
+  ok((await q(`select id from public.asset_loans`)).length === 0, 'another organisation sees no loans');
+  ok((await fails(`select public.cancel_asset_loan($1,1)`, [l5.loan_id])) !== null, 'another organisation cannot touch a loan');
+  await as(stf);
+  ok((await fails(`insert into public.asset_loans (org_id,loan_ref,item_name,borrower_id,requested_by) values ($1,'X','y',$2,$2)`, [org, stf])) !== null, 'clients cannot write loans directly');
+  await db.exec('reset role');
+  const au = (await q(`select action from public.audit_log where org_id=$1`, [org])).map((r) => r.action);
+  ok(['asset_loan.requested','asset_loan.approved','asset_loan.rejected','asset_loan.handed_over','asset_loan.returned','asset_loan.edited','asset_loan.lost','asset_loan.cancelled'].every((a) => au.includes(a)), 'every loan action is audited');
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

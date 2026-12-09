@@ -3,6 +3,7 @@ import { useStore, canSee } from '../lib/store';
 import { PageHead, Chip, EmptyState, Modal, Field, Seg, Avatar, Reveal } from '../components/ui';
 import { cx, daysUntil, dueLabel, fmtDate, dateOnly } from '../lib/utils';
 import { ASSET_STATUSES, type Asset, type AssetStatus } from '../lib/types';
+import { LoansPanel } from './Loans';
 import { IcClock, IcPlus, IcSeal, IcColumns, IcAlert, IcCheckSquare, IcEnvelope, IcCalendar, IcStamp, IcFile } from '../components/icons';
 
 /* ── Deadline Centre ── */
@@ -157,6 +158,7 @@ export function AssetsView() {
   const { db, me, users, departments, canUser, addAsset, setAssetStatus } = useStore();
   const [q, setQ] = useState(''); const [status, setStatus] = useState('');
   const [open, setOpen] = useState(false);
+  const [tab, setTab] = useState<'register' | 'loans'>(canUser('finance') ? 'register' : 'loans');
   const [name, setName] = useState(''); const [cat, setCat] = useState('Computer'); const [cost, setCost] = useState(''); const [dept, setDept] = useState(''); const [loc, setLoc] = useState('');
   const list = useMemo(() => db.assets.filter((a) => a.orgId === me?.orgId)
     .filter((a) => (!status || a.status === status) && (!q || [a.name, a.assetCode, a.category, a.serial ?? ''].some((s) => s.toLowerCase().includes(q.toLowerCase())))), [db.assets, me, q, status]);
@@ -173,9 +175,11 @@ export function AssetsView() {
   return (
     <div>
       <PageHead kicker="Asset register" title="What the organisation owns"
-        sub="Equipment, vehicles and furniture — with custody, condition and value on record.">
-        {canUser('finance') && <button className="btn-primary" onClick={() => setOpen(true)}><IcPlus size={14} /> Register asset</button>}
+        sub="Equipment, vehicles and furniture, with custody, condition and value on record, and a record of what staff take out.">
+        {tab === 'register' && canUser('finance') && <button className="btn-primary" onClick={() => setOpen(true)}><IcPlus size={14} /> Register asset</button>}
       </PageHead>
+      <div className="mb-4"><Seg value={tab} onChange={setTab} options={[{ v: 'register', label: 'Register' }, { v: 'loans', label: 'Loans and custody' }]} /></div>
+      {tab === 'loans' ? <LoansPanel /> : <>
       <div className="card p-3 mb-4 flex flex-wrap items-center gap-2">
         <input className="input !w-auto flex-1 min-w-[180px]" placeholder="Search assets…" value={q} onChange={(e) => setQ(e.target.value)} />
         <select className="input !w-auto" value={status} onChange={(e) => setStatus(e.target.value)}>
@@ -209,6 +213,7 @@ export function AssetsView() {
           );
         })}
       </div>
+      </>}
       {open && (
         <Modal open onClose={() => setOpen(false)} title="Register asset" w="max-w-lg"
           footer={<><button className="btn-ghost" onClick={() => setOpen(false)}>Cancel</button>

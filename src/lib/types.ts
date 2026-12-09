@@ -376,6 +376,40 @@ export interface Asset {
   createdAt: string;  rowVersion?: number;        // server copies only: used to detect edits made by someone else
 }
 
+export type LoanStatus = 'Requested' | 'Approved' | 'Rejected' | 'Out' | 'Returned' | 'Lost' | 'Cancelled';
+
+/* An office item taken out (home, to site, to a meeting) and the record of its hand-off and hand-in. */
+export interface AssetLoan {
+  id: string;
+  orgId: string;
+  loanRef: string;
+  assetId?: string;           // set when the item is on the asset register
+  itemName: string;
+  serial?: string;
+  quantity: number;
+  returnedQuantity: number;
+  purpose: string;
+  destination?: string;
+  borrowerId: string;
+  requestedBy: string;
+  handOffDate?: string;       // yyyy-mm-dd
+  expectedReturn?: string;
+  returnedOn?: string;
+  conditionOut?: string;
+  conditionIn?: string;
+  status: LoanStatus;
+  decidedBy?: string;
+  decisionNote?: string;
+  handedOverBy?: string;
+  receivedBy?: string;
+  returnNotes?: string;
+  createdAt: string;
+  rowVersion?: number;
+}
+
+/* An item that can be requested: a register entry that is free to lend. */
+export interface LoanableAsset { id: string; assetCode: string; name: string; category: string; serial?: string; condition?: string; location?: string }
+
 /* ── security domain ─────────────────────────────────────────────────── */
 
 export interface PendingSignup {
@@ -777,6 +811,7 @@ export interface DB {
   invoices: Invoice[];
   announcements: Announcement[];
   assets: Asset[];
+  assetLoans?: AssetLoan[];
   /* executive authority domain */
   offices: Office[];
   executives: ExecutiveProfile[];
