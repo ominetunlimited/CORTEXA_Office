@@ -1630,5 +1630,126 @@ ok((await fails(`select public.update_billing_profile($1,'a@b.org')`, [delta])) 
   ok(['asset_loan.requested','asset_loan.approved','asset_loan.rejected','asset_loan.handed_over','asset_loan.returned','asset_loan.edited','asset_loan.lost','asset_loan.cancelled'].every((a) => au.includes(a)), 'every loan action is audited');
 }
 
+// ---------------------------------------------------------------------------
+// Stage 6B: finance on the server
+// ---------------------------------------------------------------------------
+{
+  await db.exec('reset role');
+  const [own, fin, fin2, exe, aud, stf, out] = [await mk('own@fin.test'), await mk('fin@fin.test'), await mk('fin2@fin.test'), await mk('exe@fin.test'), await mk('aud@fin.test'), await mk('stf@fin.test'), await mk('out@fin.test')];
+  await as(own); const org = (await q(`select public.create_organisation('Fin Org','business') id`))[0].id;
+  await as(out); await q(`select public.create_organisation('Other Fin Org','business') id`);
+  await as(own);
+  for (const [email, role] of [['fin@fin.test', 'finance'], ['fin2@fin.test', 'finance'], ['exe@fin.test', 'executive'], ['aud@fin.test', 'auditor'], ['stf@fin.test', 'staff']]) await q(`select public.invite_staff($1,$2,$3)`, [org, email, role]);
+  for (const u of [fin, fin2, exe, aud, stf]) { await as(u); await q(`select public.accept_invitations()`); }
+  await db.exec('reset role');
+  const dept = (await q(`insert into public.departments (org_id, name, code) values ($1,'Programmes','PRG') returning id`, [org]))[0].id;
+  const rv = async (tbl, id) => { await db.exec('reset role'); return (await q(`select row_version from public.${tbl} where id=$1`, [id]))[0].row_version; };
+
+  // budgets
+  await as(stf);
+  ok((await fails(`select public.create_budget_line($1,2026,null,'Travel',500000)`, [org])) !== null, 'staff cannot create a budget line');
+  await as(aud);
+  ok((await fails(`select public.create_budget_line($1,2026,null,'Travel',500000)`, [org])) !== null, 'an auditor cannot create a budget line');
+  await as(fin);
+  const bud = (await q(`select public.create_budget_line($1,2026,$2,'Travel',500000) id`, [org, dept]))[0].id;
+  ok((await fails(`select public.create_budget_line($1,2026,$2,'travel',100)`, [org, dept]))?.includes('already exists'), 'a duplicate budget line is refused');
+  ok((await fails(`select public.create_budget_line($1,2026,null,'Bad',-5)`, [org])) !== null, 'a negative allocation is refused');
+
+  // recording
+  await as(stf);
+  ok((await fails(`select * from public.record_finance_txn($1,'expenditure','2026-12-01','Vendor','Fuel',1000)`, [org])) !== null, 'staff cannot record a transaction');
+  await as(fin);
+  ok((await fails(`select * from public.record_finance_txn($1,'expenditure','2026-12-01','Vendor','Fuel',0)`, [org])) !== null, 'a zero amount is refused');
+  ok((await fails(`select * from public.record_finance_txn($1,'income','2026-12-01','Donor','Grant',1000,null,'Grants',$2)`, [org, bud]))?.includes('only expenditure'), 'income cannot be charged to a budget');
+  const e1 = (await q(`select * from public.record_finance_txn($1,'expenditure','2026-12-01','Fuel Co','Generator fuel',300000,$2,'Travel',$3,'Transfer')`, [org, dept, bud]))[0];
+  ok(/\/PRG\/\d{4}\/\d{4}$/.test(e1.txn_ref), 'a transaction receives a reference with its department code');
+  await db.exec('reset role');
+  const t1 = (await q(`select status, currency, requested_by from public.finance_txns where id=$1`, [e1.txn_id]))[0];
+  ok(t1.status === 'Submitted' && t1.requested_by === fin && t1.currency === 'USD', 'an expense starts as Submitted with the organisation currency');
+  ok((await q(`select count(*)::int n from public.notifications where title='Expense awaiting approval'`))[0].n >= 1, 'approvers are told an expense is waiting');
+
+  // visibility
+  await as(aud);
+  ok((await q(`select id from public.finance_txns where id=$1`, [e1.txn_id])).length === 1, 'an auditor can read finance records');
+  await as(stf);
+  ok((await q(`select id from public.finance_txns`)).length === 0 && (await q(`select id from public.budget_lines`)).length === 0, 'staff see no finance records');
+  await as(out);
+  ok((await q(`select id from public.finance_txns`)).length === 0, 'another organisation sees no finance records');
+  ok((await fails(`select public.set_finance_status($1,1,'Approved')`, [e1.txn_id])) !== null, 'another organisation cannot act on a transaction');
+  await as(fin);
+  ok((await fails(`insert into public.finance_txns (org_id,ref,kind,txn_date,party,description,amount,currency,category,requested_by) values ($1,'X','income','2026-01-01','a','b',1,'USD','c',$2)`, [org, fin])) !== null, 'clients cannot write transactions directly');
+
+  // approval and four eyes
+  await as(fin);
+  ok((await fails(`select public.set_finance_status($1,$2,'Approved')`, [e1.txn_id, await rv('finance_txns', e1.txn_id)])) !== null, 'a finance officer cannot approve');
+  await as(exe);
+  ok((await fails(`select * from public.record_finance_txn($1,'expenditure','2026-12-01','x','y',5)`, [org])) !== null, 'an executive cannot record');
+  ok((await fails(`select public.set_finance_status($1,99,'Approved')`, [e1.txn_id]))?.includes('changed by someone else'), 'a stale version is refused');
+  ok((await fails(`select public.set_finance_status($1,$2,'Paid')`, [e1.txn_id, await rv('finance_txns', e1.txn_id)])) !== null, 'an unapproved expense cannot be paid');
+  ok((await fails(`select public.set_finance_status($1,$2,'Rejected')`, [e1.txn_id, await rv('finance_txns', e1.txn_id)]))?.includes('reason'), 'rejecting needs a reason');
+  await as(exe); await q(`select public.set_finance_status($1,$2,'Approved')`, [e1.txn_id, await rv('finance_txns', e1.txn_id)]);
+  await as(fin);
+  ok((await q(`select count(*)::int n from public.notifications where title='Your transaction was approved'`))[0].n === 1, 'the recorder is told of approval');
+  await as(exe);
+  ok((await fails(`select public.set_finance_status($1,$2,'Paid')`, [e1.txn_id, await rv('finance_txns', e1.txn_id)])) !== null, 'an approver without finance.manage cannot mark paid');
+  await as(fin); await q(`select public.set_finance_status($1,$2,'Paid')`, [e1.txn_id, await rv('finance_txns', e1.txn_id)]);
+  await db.exec('reset role');
+  const p1 = (await q(`select status, approved_by, paid_by from public.finance_txns where id=$1`, [e1.txn_id]))[0];
+  ok(p1.status === 'Paid' && p1.approved_by === exe && p1.paid_by === fin, 'an approved expense is paid by someone other than the approver');
+  await as(fin);
+  ok((await fails(`select public.set_finance_status($1,$2,'Cancelled')`, [e1.txn_id, await rv('finance_txns', e1.txn_id)])) !== null, 'a paid expense cannot be cancelled');
+
+  // owner holds every permission, so four-eyes must still bite
+  await as(own);
+  const e2 = (await q(`select * from public.record_finance_txn($1,'expenditure','2026-12-02','Printer Co','Toner',20000)`, [org]))[0];
+  ok((await fails(`select public.set_finance_status($1,$2,'Approved')`, [e2.txn_id, await rv('finance_txns', e2.txn_id)]))?.includes('you recorded'), 'nobody approves a transaction they recorded, even the owner');
+  await as(exe); await q(`select public.set_finance_status($1,$2,'Approved')`, [e2.txn_id, await rv('finance_txns', e2.txn_id)]);
+  await as(exe);
+  ok((await fails(`select public.set_finance_status($1,$2,'Paid')`, [e2.txn_id, await rv('finance_txns', e2.txn_id)])) !== null, 'the approver cannot also pay');
+  await as(own); await q(`select public.set_finance_status($1,$2,'Paid')`, [e2.txn_id, await rv('finance_txns', e2.txn_id)]);
+
+  // budget limit
+  await as(fin);
+  const e3 = (await q(`select * from public.record_finance_txn($1,'expenditure','2026-12-03','Hotel','Workshop',250000,$2,'Travel',$3)`, [org, dept, bud]))[0];
+  await as(exe);
+  ok((await fails(`select public.set_finance_status($1,$2,'Approved')`, [e3.txn_id, await rv('finance_txns', e3.txn_id)]))?.includes('exceed'), 'approval is refused when it would exceed the budget line');
+  await as(fin); await q(`select public.set_finance_status($1,$2,'Cancelled')`, [e3.txn_id, await rv('finance_txns', e3.txn_id)]);
+
+  // income follows the same rules
+  const i1 = (await q(`select * from public.record_finance_txn($1,'income','2026-12-04','Donor','Grant instalment',900000,null,'Grants')`, [org]))[0];
+  await as(fin);
+  ok((await fails(`select public.set_finance_status($1,$2,'Approved')`, [i1.txn_id, await rv('finance_txns', i1.txn_id)])) !== null, 'income cannot be approved by its recorder');
+  await as(exe); await q(`select public.set_finance_status($1,$2,'Rejected','Unverified source')`, [i1.txn_id, await rv('finance_txns', i1.txn_id)]);
+
+  // vendors
+  await as(stf);
+  ok((await fails(`select public.create_vendor($1,'Acme')`, [org])) !== null, 'staff cannot add a vendor');
+  await as(fin);
+  const v1 = (await q(`select public.create_vendor($1,'Acme Supplies','Ada','a@acme.test','0800','Lagos','Stationery') id`, [org]))[0].id;
+  ok((await fails(`select public.create_vendor($1,' acme supplies ')`, [org]))?.includes('already exists'), 'a duplicate vendor is refused');
+  await q(`select public.update_vendor($1,$2,'Acme Supplies Ltd','Ada','a@acme.test','0800','Lagos','Stationery','Inactive','Slow delivery')`, [v1, await rv('vendors', v1)]);
+  await as(aud);
+  ok((await q(`select status from public.vendors where id=$1`, [v1]))[0].status === 'Inactive', 'a vendor can be deactivated and an auditor can read it');
+  ok((await fails(`select public.update_vendor($1,$2,'X','','','','','','Active','')`, [v1, await rv('vendors', v1)])) !== null, 'an auditor cannot change a vendor');
+
+  // invoices
+  await as(fin);
+  ok((await fails(`select * from public.register_invoice($1,$2,'2026-12-01','2026-11-01',5000)`, [org, v1]))?.includes('due date'), 'a due date before the invoice date is refused');
+  const n1 = (await q(`select * from public.register_invoice($1,$2,'2026-12-01','2026-12-31',75000)`, [org, v1]))[0];
+  ok(/^INV\/[A-Z]+\/GEN\/\d{4}\/\d{4}$/.test(n1.invoice_ref), 'an invoice receives a reference');
+  ok((await fails(`select public.set_invoice_status($1,$2,'Paid')`, [n1.invoice_id, await rv('invoices', n1.invoice_id)]))?.includes('does not apply'), 'a received invoice cannot jump to paid');
+  ok((await fails(`select public.set_invoice_status($1,$2,'Approved')`, [n1.invoice_id, await rv('invoices', n1.invoice_id)])) !== null, 'the registrant cannot approve an invoice');
+  await as(fin); await q(`select public.set_invoice_status($1,$2,'Under Review')`, [n1.invoice_id, await rv('invoices', n1.invoice_id)]);
+  await as(exe); await q(`select public.set_invoice_status($1,$2,'Approved')`, [n1.invoice_id, await rv('invoices', n1.invoice_id)]);
+  ok((await fails(`select public.set_invoice_status($1,$2,'Paid')`, [n1.invoice_id, await rv('invoices', n1.invoice_id)])) !== null, 'the approver of an invoice cannot pay it');
+  await as(fin2); await q(`select public.set_invoice_status($1,$2,'Partially Paid')`, [n1.invoice_id, await rv('invoices', n1.invoice_id)]);
+  await as(fin); await q(`select public.set_invoice_status($1,$2,'Paid')`, [n1.invoice_id, await rv('invoices', n1.invoice_id)]);
+  ok((await fails(`select public.set_invoice_status($1,$2,'Cancelled')`, [n1.invoice_id, await rv('invoices', n1.invoice_id)])) !== null, 'a paid invoice cannot be cancelled');
+
+  await db.exec('reset role');
+  const au = (await q(`select action from public.audit_log where org_id=$1`, [org])).map((r) => r.action);
+  ok(['finance.recorded','finance.approved','finance.paid','finance.rejected','finance.cancelled','finance.budget_created','finance.vendor_added','finance.vendor_updated','finance.invoice_registered','finance.invoice_approved','finance.invoice_paid'].every((a) => au.includes(a)), 'every finance action is audited');
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
