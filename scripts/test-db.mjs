@@ -1751,5 +1751,60 @@ ok((await fails(`select public.update_billing_profile($1,'a@b.org')`, [delta])) 
   ok(['finance.recorded','finance.approved','finance.paid','finance.rejected','finance.cancelled','finance.budget_created','finance.vendor_added','finance.vendor_updated','finance.invoice_registered','finance.invoice_approved','finance.invoice_paid'].every((a) => au.includes(a)), 'every finance action is audited');
 }
 
+
+// ---------------------------------------------------------------------------
+// Stage 6C: executive decisions register
+// ---------------------------------------------------------------------------
+{
+  await db.exec('reset role');
+  const [own, exe, off, aud, stf, stf2, out] = [await mk('own@dec.test'), await mk('exe@dec.test'), await mk('off@dec.test'), await mk('aud@dec.test'), await mk('stf@dec.test'), await mk('stf2@dec.test'), await mk('out@dec.test')];
+  await as(own); const org = (await q(`select public.create_organisation('Dec Org','business') id`))[0].id;
+  await as(out); await q(`select public.create_organisation('Other Dec Org','business') id`);
+  await as(own);
+  for (const [email, role] of [['exe@dec.test', 'executive'], ['off@dec.test', 'staff'], ['aud@dec.test', 'auditor'], ['stf@dec.test', 'staff'], ['stf2@dec.test', 'staff']]) await q(`select public.invite_staff($1,$2,$3)`, [org, email, role]);
+  for (const u of [exe, off, aud, stf, stf2]) { await as(u); await q(`select public.accept_invitations()`); }
+
+  await as(stf);
+  ok((await fails(`select * from public.record_exec_decision($1,'Approve the budget')`, [org])) !== null, 'staff cannot record a decision');
+  await as(aud);
+  ok((await fails(`select * from public.record_exec_decision($1,'Approve the budget')`, [org])) !== null, 'an auditor cannot record a decision');
+  await as(exe);
+  ok((await fails(`select * from public.record_exec_decision($1,'   ')`, [org]))?.includes('state the decision'), 'an empty decision is refused');
+  ok((await fails(`select * from public.record_exec_decision($1,'X','2026-12-10',null,'2026-12-01')`, [org])) !== null, 'a deadline before the decision date is refused');
+  ok((await fails(`select * from public.record_exec_decision($1,'X','2026-12-10',$2)`, [org, out])) !== null, 'a responsible officer outside the organisation is refused');
+  const d1 = (await q(`select * from public.record_exec_decision($1,'Finance to prepare the grant pack','2026-12-10',$2,'2026-12-20')`, [org, off]))[0];
+  ok(/^DEC\/[A-Z]+\/GEN\/\d{4}\/\d{4}$/.test(d1.decision_ref), 'a decision receives a reference');
+  await db.exec('reset role');
+  ok((await q(`select count(*)::int n from public.notifications where title='A decision needs your action'`))[0].n === 1, 'the responsible officer is told');
+
+  // visibility
+  await as(off); ok((await q(`select id from public.exec_decisions`)).length === 1, 'the responsible officer can see their decision');
+  await as(aud); ok((await q(`select id from public.exec_decisions`)).length === 1, 'an auditor can read decisions');
+  await as(stf); ok((await q(`select id from public.exec_decisions`)).length === 0, 'unrelated staff see no decisions');
+  await as(out); ok((await q(`select id from public.exec_decisions`)).length === 0, 'another organisation sees no decisions');
+  await as(off); ok((await fails(`insert into public.exec_decisions (org_id, ref, decided_on, decision, decided_by) values ($1,'X',current_date,'x',$2)`, [org, off])) !== null, 'direct writes are refused');
+
+  const rv = async () => { await db.exec('reset role'); return (await q(`select row_version from public.exec_decisions where id=$1`, [d1.decision_id]))[0].row_version; };
+  // progress
+  await as(stf);
+  ok((await fails(`select public.set_exec_decision_status($1,1,'In Progress')`, [d1.decision_id])) !== null, 'unrelated staff cannot progress a decision');
+  await as(off);
+  ok((await fails(`select public.set_exec_decision_status($1,99,'In Progress')`, [d1.decision_id]))?.includes('changed by someone'), 'a stale version is refused');
+  ok((await fails(`select public.set_exec_decision_status($1,1,'Cancelled','no')`, [d1.decision_id])) !== null, 'the responsible officer cannot cancel');
+  await q(`select public.set_exec_decision_status($1,1,'In Progress')`, [d1.decision_id]);
+  ok((await fails(`select public.set_exec_decision_status($1,2,'Completed')`, [d1.decision_id]))?.includes('say what was done'), 'completion needs an outcome note');
+  await q(`select public.set_exec_decision_status($1,2,'Completed','Pack sent to donor')`, [d1.decision_id]);
+  await db.exec('reset role');
+  ok((await q(`select status, outcome_note from public.exec_decisions where id=$1`, [d1.decision_id]))[0].status === 'Completed', 'the officer completes with an outcome');
+  ok((await q(`select count(*)::int n from public.notifications where title='Decision completed'`))[0].n === 1, 'the decision maker is told it is complete');
+  await as(exe);
+  ok((await fails(`select public.set_exec_decision_status($1,3,'Cancelled','changed mind')`, [d1.decision_id]))?.includes('already closed'), 'a closed decision cannot be changed');
+  const d2 = (await q(`select * from public.record_exec_decision($1,'Review the lease')`, [org]))[0];
+  ok((await fails(`select public.set_exec_decision_status($1,1,'Cancelled')`, [d2.decision_id]))?.includes('reason'), 'cancelling needs a reason');
+  await q(`select public.set_exec_decision_status($1,1,'Cancelled','Superseded')`, [d2.decision_id]);
+  await db.exec('reset role');
+  ok((await q(`select count(*)::int n from public.audit_log where org_id=$1 and action like 'decision.%'`, [org]))[0].n === 5, 'every record and status change is audited');
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

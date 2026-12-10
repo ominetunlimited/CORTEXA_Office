@@ -4,7 +4,7 @@ import type {
   Meeting, TaskItem, ApprovalRecord, Contact, NotificationItem, AuditEntry, CommentItem,
   EmailRecord, Role, SecurityLevel, CorrStatus, TaskStatus, ResponseOption, DocCategory,
   Priority, MatterEvent, ApprovalState, SessionInfo, PendingSignup, OrgType,
-  FinanceTxn, BudgetLine, Vendor, Invoice, Announcement, Asset, AssetLoan, LoanableAsset, LoanStatus, FeatureFlags, OrgBrand, FlagKey,
+  FinanceTxn, ExecutiveDecision, BudgetLine, Vendor, Invoice, Announcement, Asset, AssetLoan, LoanableAsset, LoanStatus, FeatureFlags, OrgBrand, FlagKey,
   MinuteEntry, MinuteKind, MinuteAttachment, NoteItem, NoteVisibility, ExecGrant,
 } from './types';
 import { buildSeed, SEED_VERSION } from './seed';
@@ -24,6 +24,7 @@ import * as aprsvc from './approvals-service';
 import * as matsvc from './matters-service';
 import * as opssvc from './ops-service';
 import * as finsvc from './fin-service';
+import * as decsvc from './dec-service';
 import * as xedit from './external-edit';
 import * as idn from './identity';
 import { bundledSector, sectorForOrgType, type SectorConfig } from './sectors';
@@ -230,6 +231,8 @@ interface StoreCtx {
   /* finance & operations */
   addFinanceTxn: (input: Partial<FinanceTxn> & Pick<FinanceTxn, 'kind' | 'party' | 'description' | 'amount' | 'category'>) => FinanceTxn | null;
   setFinanceStatus: (id: string, status: FinanceTxn['status'], note?: string) => void;
+  recordDecision: (input: { decision: string; date?: string; responsibleId?: string; deadline?: string }) => void;
+  setDecisionStatus: (id: string, status: 'In Progress' | 'Completed' | 'Cancelled', note?: string) => void;
   addBudgetLine: (input: Omit<BudgetLine, 'id' | 'orgId'>) => void;
   addVendor: (input: Omit<Vendor, 'id' | 'orgId' | 'createdAt'>) => void;
   updateVendor: (id: string, patch: Partial<Vendor>) => void;
@@ -564,8 +567,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     const orgId = dbRef.current.orgs[0]?.id;
     const uid_ = dbRef.current.session.userId;
     if (!orgId || !uid_) return;
-    const [t, tc, n, nt, co, cc, au, dl, mt, mg, ct, an, as_, al, fx, bg, vd, iv] = await Promise.all([tsk.listTasks(orgId), tsk.listTaskComments(orgId), tsk.listNotes(orgId), tsk.listNotifications(orgId, uid_),
-      corrsvc.listCorrespondence(orgId), corrsvc.listCorrComments(orgId), aprsvc.myAuthority(orgId), aprsvc.listDelegations(orgId), matsvc.listMatters(orgId), matsvc.listMeetings(orgId), opssvc.listContacts(orgId), opssvc.listAnnouncements(orgId), opssvc.listAssets(orgId), opssvc.listAssetLoans(orgId), finsvc.listFinance(orgId), finsvc.listBudgets(orgId), finsvc.listVendors(orgId), finsvc.listInvoices(orgId)]);
+    const [t, tc, n, nt, co, cc, au, dl, mt, mg, ct, an, as_, al, fx, bg, vd, iv, dc] = await Promise.all([tsk.listTasks(orgId), tsk.listTaskComments(orgId), tsk.listNotes(orgId), tsk.listNotifications(orgId, uid_),
+      corrsvc.listCorrespondence(orgId), corrsvc.listCorrComments(orgId), aprsvc.myAuthority(orgId), aprsvc.listDelegations(orgId), matsvc.listMatters(orgId), matsvc.listMeetings(orgId), opssvc.listContacts(orgId), opssvc.listAnnouncements(orgId), opssvc.listAssets(orgId), opssvc.listAssetLoans(orgId), finsvc.listFinance(orgId), finsvc.listBudgets(orgId), finsvc.listVendors(orgId), finsvc.listInvoices(orgId), decsvc.listDecisions(orgId)]);
     /* approvals depend on who I can act for, so they are read after the authority answer */
     const ap = await aprsvc.listApprovals(orgId, uid_, au.ok && au.data ? au.data : []);
     if (dbRef.current.orgs[0]?.id !== orgId) return;
@@ -588,6 +591,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       if (bg.ok && bg.data) dd.budgets = bg.data;
       if (vd.ok && vd.data) dd.vendors = vd.data;
       if (iv.ok && iv.data) dd.invoices = iv.data;
+      if (dc.ok && dc.data) dd.decisions = dc.data;
     });
   }, [mutate]);
   useEffect(() => {
@@ -2588,6 +2592,43 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     toast(`${status === 'Approved' || status === 'Paid' ? status : 'Status'} recorded`, status === 'Rejected' ? 'error' : 'success');
   }, [mutate, me, toast, workAction]);
 
+  const recordDecision = useCallback((input: { decision: string; date?: string; responsibleId?: string; deadline?: string }) => {
+    if (!me) return;
+    if (!canUser('approve')) { toast('Only an authorised approver can record a decision.', 'error'); return; }
+    if (BACKEND_MODE) { void workAction(() => decsvc.recordDecision(me.orgId, input), 'Decision recorded'); return; }
+    mutate((dd) => {
+      const yr = new Date().getFullYear();
+      const n = dd.decisions.filter((x) => x.orgId === me.orgId && x.ref.startsWith(`DEC/${yr}/`)).length + 1;
+      const ex = dd.executives.find((e) => e.orgId === me.orgId && e.userId === me.id) ?? dd.executives.find((e) => e.orgId === me.orgId);
+      const rec: ExecutiveDecision = { id: uid('dec'), orgId: me.orgId, ref: `DEC/${yr}/${String(n).padStart(3, '0')}`, date: input.date ?? dateOnly(0), executiveId: ex?.id ?? '',
+        decision: input.decision, responsibleId: input.responsibleId, deadline: input.deadline, status: 'Pending', supportingDocIds: [], createdAt: new Date().toISOString(), decidedById: me.id };
+      dd.decisions.unshift(rec);
+      audit(dd, 'Recorded a decision', 'decision', `${rec.ref} · ${rec.decision.slice(0, 80)}`, rec.id);
+      if (input.responsibleId) notify(dd, input.responsibleId, 'Tasks', 'A decision needs your action', `${rec.ref}: ${rec.decision.slice(0, 120)}`, { name: 'desk-executive' });
+    });
+    toast('Decision recorded');
+  }, [me, canUser, mutate, toast, workAction]);
+
+  const setDecisionStatus = useCallback((id: string, status: 'In Progress' | 'Completed' | 'Cancelled', note?: string) => {
+    if (!me) return;
+    if (BACKEND_MODE) {
+      const cur = dbRef.current.decisions.find((x) => x.id === id);
+      if (!cur) { toast('That decision is not available to you.', 'error'); return; }
+      void workAction(() => decsvc.setDecisionStatus(cur, status, note), status === 'Completed' ? 'Decision completed' : status === 'Cancelled' ? 'Decision cancelled' : 'Decision in progress');
+      return;
+    }
+    mutate((dd) => {
+      const d = own(dd, dd.decisions, id);
+      if (!d || ['Completed', 'Cancelled'].includes(d.status)) return;
+      const isOwner = d.decidedById === me.id || canUser('manageUsers');
+      const isResp = d.responsibleId === me.id;
+      if (status === 'Cancelled' ? !isOwner : !(isOwner || isResp)) { toast('You cannot make that change to this decision.', 'error'); return; }
+      if (status !== 'In Progress' && !note?.trim()) { toast(status === 'Completed' ? 'Say what was done before completing the decision.' : 'Give a reason for cancelling the decision.', 'error'); return; }
+      d.status = status; if (note?.trim()) d.outcomeNote = note.trim();
+      audit(dd, `Decision ${status.toLowerCase()}`, 'decision', d.ref, d.id);
+    });
+  }, [me, canUser, mutate, toast, workAction]);
+
   const addBudgetLine = useCallback((input: Omit<BudgetLine, 'id' | 'orgId'>) => {
     if (!canUser('finance')) { toast('Your role cannot manage budgets.', 'error'); return; }
     if (BACKEND_MODE) { void workAction(() => finsvc.createBudget(me!.orgId, input), 'Budget line added'); return; }
@@ -2940,7 +2981,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     addUser, updateUser, updateOrg, setNotificationPrefs,
     markNotificationRead, markAllNotificationsRead,
     resetDemo,
-    addFinanceTxn, setFinanceStatus, addBudgetLine, addVendor, updateVendor,
+    addFinanceTxn, setFinanceStatus, recordDecision, setDecisionStatus, addBudgetLine, addVendor, updateVendor,
     addInvoice, setInvoiceStatus, addAnnouncement, addAsset, setAssetStatus,
     requestLoan, decideLoan, handOverLoan, returnLoan, markLoanLost, cancelLoan, editLoan, loanableAssets,
     fmtMoney, budgetSpent, pettyCashBalance,
