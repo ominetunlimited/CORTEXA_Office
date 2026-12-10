@@ -240,6 +240,9 @@ export interface ExecutiveDecision {
   supportingDocIds: string[];
   taskId?: string;            // linked action (§23)
   createdAt: string;
+  decidedById?: string;       // who recorded the decision (server-backed)
+  outcomeNote?: string;       // what was done, or why it was cancelled
+  rowVersion?: number;
 }
 
 export type ReportPeriodKind = 'Monthly' | 'Quarterly' | 'Biannual' | 'Annual' | 'Custom';

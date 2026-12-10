@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { useStore, canSee } from '../lib/store';
 import { PageHead, Stat, Chip, EmptyState, Avatar, Reveal, CountUp } from '../components/ui';
+import { DecisionRegister } from '../components/DecisionRegister';
 import { QAHost, type QAKey } from '../components/quick';
 import {
   CORR_STATUS_META, TASK_STATUS_META, MEETING_STATUS_META, APPROVAL_META, PRIORITY_META,
@@ -197,6 +198,8 @@ export function ExecutiveDesk() {
               </div>
             )}
           </section>
+
+          <DecisionRegister />
 
           <section className="card">
             <header className="px-4 pt-3.5 pb-2.5 border-b border-line-soft flex items-center gap-2">
