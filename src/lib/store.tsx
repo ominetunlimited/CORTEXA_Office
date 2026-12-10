@@ -23,6 +23,7 @@ import * as corrsvc from './corr-service';
 import * as aprsvc from './approvals-service';
 import * as matsvc from './matters-service';
 import * as opssvc from './ops-service';
+import * as finsvc from './fin-service';
 import * as xedit from './external-edit';
 import * as idn from './identity';
 import { bundledSector, sectorForOrgType, type SectorConfig } from './sectors';
@@ -228,7 +229,7 @@ interface StoreCtx {
   resetDemo: () => void;
   /* finance & operations */
   addFinanceTxn: (input: Partial<FinanceTxn> & Pick<FinanceTxn, 'kind' | 'party' | 'description' | 'amount' | 'category'>) => FinanceTxn | null;
-  setFinanceStatus: (id: string, status: FinanceTxn['status']) => void;
+  setFinanceStatus: (id: string, status: FinanceTxn['status'], note?: string) => void;
   addBudgetLine: (input: Omit<BudgetLine, 'id' | 'orgId'>) => void;
   addVendor: (input: Omit<Vendor, 'id' | 'orgId' | 'createdAt'>) => void;
   updateVendor: (id: string, patch: Partial<Vendor>) => void;
@@ -563,8 +564,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     const orgId = dbRef.current.orgs[0]?.id;
     const uid_ = dbRef.current.session.userId;
     if (!orgId || !uid_) return;
-    const [t, tc, n, nt, co, cc, au, dl, mt, mg, ct, an, as_, al] = await Promise.all([tsk.listTasks(orgId), tsk.listTaskComments(orgId), tsk.listNotes(orgId), tsk.listNotifications(orgId, uid_),
-      corrsvc.listCorrespondence(orgId), corrsvc.listCorrComments(orgId), aprsvc.myAuthority(orgId), aprsvc.listDelegations(orgId), matsvc.listMatters(orgId), matsvc.listMeetings(orgId), opssvc.listContacts(orgId), opssvc.listAnnouncements(orgId), opssvc.listAssets(orgId), opssvc.listAssetLoans(orgId)]);
+    const [t, tc, n, nt, co, cc, au, dl, mt, mg, ct, an, as_, al, fx, bg, vd, iv] = await Promise.all([tsk.listTasks(orgId), tsk.listTaskComments(orgId), tsk.listNotes(orgId), tsk.listNotifications(orgId, uid_),
+      corrsvc.listCorrespondence(orgId), corrsvc.listCorrComments(orgId), aprsvc.myAuthority(orgId), aprsvc.listDelegations(orgId), matsvc.listMatters(orgId), matsvc.listMeetings(orgId), opssvc.listContacts(orgId), opssvc.listAnnouncements(orgId), opssvc.listAssets(orgId), opssvc.listAssetLoans(orgId), finsvc.listFinance(orgId), finsvc.listBudgets(orgId), finsvc.listVendors(orgId), finsvc.listInvoices(orgId)]);
     /* approvals depend on who I can act for, so they are read after the authority answer */
     const ap = await aprsvc.listApprovals(orgId, uid_, au.ok && au.data ? au.data : []);
     if (dbRef.current.orgs[0]?.id !== orgId) return;
@@ -583,6 +584,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       if (an.ok && an.data) dd.announcements = an.data;
       if (as_.ok && as_.data) dd.assets = as_.data;
       if (al.ok && al.data) dd.assetLoans = al.data;
+      if (fx.ok && fx.data) dd.finance = fx.data;
+      if (bg.ok && bg.data) dd.budgets = bg.data;
+      if (vd.ok && vd.data) dd.vendors = vd.data;
+      if (iv.ok && iv.data) dd.invoices = iv.data;
     });
   }, [mutate]);
   useEffect(() => {
@@ -2537,6 +2542,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const addFinanceTxn = useCallback((input: Partial<FinanceTxn> & Pick<FinanceTxn, 'kind' | 'party' | 'description' | 'amount' | 'category'>): FinanceTxn | null => {
     if (!canUser('finance')) { toast('Your role cannot record financial transactions.', 'error'); return null; }
+    if (BACKEND_MODE) {
+      void workAction(() => finsvc.recordTxn(me!.orgId, { kind: input.kind, date: input.date, party: input.party, description: input.description, amount: input.amount, departmentId: input.departmentId,
+        category: input.category, budgetId: input.budgetId, paymentMethod: input.paymentMethod, notes: input.notes }), input.kind === 'income' ? 'Income recorded' : 'Expenditure recorded');
+      return null;
+    }
     let created: FinanceTxn | null = null;
     mutate((dd) => {
       const t: FinanceTxn = {
@@ -2556,71 +2566,96 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     });
     if (created) toast(`${input.kind === 'income' ? 'Income' : 'Expenditure'} recorded · ${(created as FinanceTxn).ref}`);
     return created;
-  }, [canUser, mutate, me, org, finRef, fmtMoney, toast]);
+  }, [canUser, mutate, me, org, finRef, fmtMoney, toast, workAction]);
 
-  const setFinanceStatus = useCallback((id: string, status: FinanceTxn['status']) => {
+  const setFinanceStatus = useCallback((id: string, status: FinanceTxn['status'], note?: string) => {
+    if (BACKEND_MODE) {
+      const cur = dbRef.current.finance.find((x) => x.id === id);
+      if (!cur) { toast('That record is not available to you.', 'error'); return; }
+      void workAction(() => finsvc.setTxnStatus(cur, status, note), status === 'Approved' ? 'Approved' : status === 'Paid' ? 'Payment recorded' : status === 'Rejected' ? 'Rejected' : 'Cancelled');
+      return;
+    }
     mutate((dd) => {
       const t = own(dd, dd.finance, id);
       if (!t) return;
+      if ((status === 'Approved' || status === 'Rejected') && t.requestedById === me!.id) { toast('You cannot decide a transaction you recorded. Another authorised officer must approve it.', 'error'); return; }
+      if (status === 'Paid' && t.approvedById === me!.id) { toast('You cannot mark paid what you approved. Another finance officer must record the payment.', 'error'); return; }
       t.status = status;
       if (status === 'Approved') t.approvedById = me!.id;
       if (status === 'Paid') t.paidById = me!.id;
       audit(dd, `Marked ${t.kind} ${status.toLowerCase()}`, 'finance', `${t.ref} · ${t.party}`, t.id);
     });
     toast(`${status === 'Approved' || status === 'Paid' ? status : 'Status'} recorded`, status === 'Rejected' ? 'error' : 'success');
-  }, [mutate, me, toast]);
+  }, [mutate, me, toast, workAction]);
 
   const addBudgetLine = useCallback((input: Omit<BudgetLine, 'id' | 'orgId'>) => {
     if (!canUser('finance')) { toast('Your role cannot manage budgets.', 'error'); return; }
+    if (BACKEND_MODE) { void workAction(() => finsvc.createBudget(me!.orgId, input), 'Budget line added'); return; }
     mutate((dd) => {
       dd.budgets.push({ id: uid('bdg'), orgId: me!.orgId, ...input });
       audit(dd, 'Created budget line', 'finance', `${input.category} · ${fmtMoney(input.allocated)}`);
     });
     toast('Budget line added');
-  }, [canUser, mutate, me, fmtMoney, toast]);
+  }, [canUser, mutate, me, fmtMoney, toast, workAction]);
 
   const addVendor = useCallback((input: Omit<Vendor, 'id' | 'orgId' | 'createdAt'>) => {
     if (!canUser('finance')) { toast('Your role cannot manage vendors.', 'error'); return; }
+    if (BACKEND_MODE) { void workAction(() => finsvc.createVendor(me!.orgId, input), 'Vendor added to the directory'); return; }
     mutate((dd) => {
       dd.vendors.unshift({ id: uid('vnd'), orgId: me!.orgId, createdAt: new Date().toISOString(), ...input });
       audit(dd, 'Added vendor', 'finance', input.name);
     });
     toast('Vendor added to the directory');
-  }, [canUser, mutate, me, toast]);
+  }, [canUser, mutate, me, toast, workAction]);
 
   const updateVendor = useCallback((id: string, patch: Partial<Vendor>) => {
+    if (BACKEND_MODE) {
+      const cur = dbRef.current.vendors.find((x) => x.id === id);
+      if (cur) void workAction(() => finsvc.updateVendorRow(cur, patch), 'Vendor updated');
+      return;
+    }
     mutate((dd) => {
       const v = own(dd, dd.vendors, id);
       if (v) { Object.assign(v, patch); audit(dd, 'Updated vendor', 'finance', v.name, v.id); }
     });
-  }, [mutate]);
+  }, [mutate, workAction]);
 
   const addInvoice = useCallback((input: Omit<Invoice, 'id' | 'orgId' | 'ref' | 'createdAt'>): Invoice | null => {
     if (!canUser('finance')) { toast('Your role cannot register invoices.', 'error'); return null; }
+    if (BACKEND_MODE) { void workAction(() => finsvc.registerInvoiceRow(me!.orgId, { vendorId: input.vendorId, date: input.date, dueDate: input.dueDate, amount: input.amount, expenseId: input.expenseId }), 'Invoice registered'); return null; }
     let created: Invoice | null = null;
     mutate((dd) => {
       const year = new Date().getFullYear();
       const key = `${me?.orgId}:INV:${year}`;
       const n = (dd.counters[key] || 0) + 1;
       dd.counters[key] = n;
-      const inv: Invoice = { id: uid('inv'), orgId: me!.orgId, ref: `INV/${year}/${pad(n, 3)}`, createdAt: new Date().toISOString(), ...input };
+      const inv: Invoice = { id: uid('inv'), orgId: me!.orgId, ref: `INV/${year}/${pad(n, 3)}`, createdAt: new Date().toISOString(), registeredById: me!.id, ...input };
       dd.invoices.unshift(inv);
       created = inv;
       audit(dd, 'Registered invoice', 'finance', `${inv.ref} · ${fmtMoney(inv.amount)}`, inv.id);
     });
     if (created) toast(`Invoice ${(created as Invoice).ref} registered`);
     return created;
-  }, [canUser, mutate, me, fmtMoney, toast]);
+  }, [canUser, mutate, me, fmtMoney, toast, workAction]);
 
   const setInvoiceStatus = useCallback((id: string, status: Invoice['status']) => {
+    if (BACKEND_MODE) {
+      const cur = dbRef.current.invoices.find((x) => x.id === id);
+      if (!cur) { toast('That record is not available to you.', 'error'); return; }
+      void workAction(() => finsvc.setInvoiceStatusRow(cur, status), `Invoice marked ${status.toLowerCase()}`);
+      return;
+    }
     mutate((dd) => {
       const inv = own(dd, dd.invoices, id);
       if (!inv) return;
+      if (status === 'Approved' && inv.registeredById === me!.id) { toast('You cannot approve an invoice you registered.', 'error'); return; }
+      if ((status === 'Paid' || status === 'Partially Paid') && inv.approvedById === me!.id) { toast('You cannot pay an invoice you approved.', 'error'); return; }
+      if (status === 'Approved') inv.approvedById = me!.id;
       inv.status = status;
       audit(dd, `Invoice marked ${status.toLowerCase()}`, 'finance', inv.ref, inv.id);
     });
     toast(`Invoice marked ${status}`, status === 'Disputed' || status === 'Cancelled' ? 'error' : 'success');
-  }, [mutate, toast]);
+  }, [mutate, toast, me, workAction]);
 
   const addAnnouncement = useCallback((input: Omit<Announcement, 'id' | 'orgId' | 'createdBy' | 'createdAt'>) => {
     if (!canUser('announce')) { toast('Your role cannot publish announcements.', 'error'); return; }

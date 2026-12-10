@@ -299,7 +299,9 @@ export interface FinanceTxn {
   paidById?: string;
   receiptDocId?: string;
   notes?: string;
+  decisionNote?: string;
   createdAt: string;
+  rowVersion?: number;
 }
 
 export interface BudgetLine {
@@ -309,6 +311,7 @@ export interface BudgetLine {
   departmentId?: string;
   category: string;
   allocated: number;
+  rowVersion?: number;
 }
 
 export interface Vendor {
@@ -323,6 +326,7 @@ export interface Vendor {
   status: 'Active' | 'Inactive';
   notes?: string;
   createdAt: string;
+  rowVersion?: number;
 }
 
 export type InvoiceStatus = 'Received' | 'Under Review' | 'Approved' | 'Partially Paid' | 'Paid' | 'Disputed' | 'Cancelled';
@@ -340,7 +344,10 @@ export interface Invoice {
   status: InvoiceStatus;
   expenseId?: string;
   receiptDocId?: string;
+  registeredById?: string;
+  approvedById?: string;
   createdAt: string;
+  rowVersion?: number;
 }
 
 /* ── announcements, assets ─────────────────────────────────────────── */

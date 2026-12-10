@@ -221,6 +221,8 @@ function TxnTable({ kind, rows, fmtMoney, deptName, userName }: {
   const [q, setQ] = useState('');
   const [status, setStatus] = useState('');
   const [open, setOpen] = useState(false);
+  const [rejecting, setRejecting] = useState<FinanceTxn | null>(null);
+  const [reason, setReason] = useState('');
   const can = canUser('finance');
   const canApprove = canUser('approve');
 
@@ -256,13 +258,15 @@ function TxnTable({ kind, rows, fmtMoney, deptName, userName }: {
                 <td className={cx('td ref text-right font-bold whitespace-nowrap', t.kind === 'income' ? 'text-pine-700' : 'text-clay-600')}>{fmtMoney(t.amount)}</td>
                 <td className="td"><Chip meta={{ label: t.status, chip: EXP_META[t.status].chip, dot: EXP_META[t.status].dot }} /></td>
                 <td className="td whitespace-nowrap">
-                  {canApprove && ['Submitted', 'Pending Approval'].includes(t.status) && (
+                  {canApprove && ['Submitted', 'Pending Approval'].includes(t.status) && t.requestedById !== me?.id && (
                     <span className="flex gap-1">
                       <button className="btn-ghost btn-sm" onClick={() => setFinanceStatus(t.id, 'Approved')}>Approve</button>
-                      <button className="btn-ghost btn-sm !text-clay-600" onClick={() => setFinanceStatus(t.id, 'Rejected')}>Reject</button>
+                      <button className="btn-ghost btn-sm !text-clay-600" onClick={() => { setReason(''); setRejecting(t); }}>Reject</button>
                     </span>
                   )}
-                  {can && t.status === 'Approved' && <button className="btn-ghost btn-sm" onClick={() => setFinanceStatus(t.id, 'Paid')}>Mark paid</button>}
+                  {['Submitted', 'Pending Approval'].includes(t.status) && t.requestedById === me?.id && <span className="text-[11px] text-ink-faint">Awaiting another approver</span>}
+                  {can && t.status === 'Approved' && t.approvedById !== me?.id && <button className="btn-ghost btn-sm" onClick={() => setFinanceStatus(t.id, 'Paid')}>Mark paid</button>}
+                  {t.status === 'Approved' && t.approvedById === me?.id && <span className="text-[11px] text-ink-faint">Another officer records payment</span>}
                 </td>
               </tr>
             ))}
@@ -270,6 +274,13 @@ function TxnTable({ kind, rows, fmtMoney, deptName, userName }: {
         </table>
       </div>
 
+      {rejecting && (
+        <Modal open onClose={() => setRejecting(null)} title="Reject transaction" subtitle={`${rejecting.ref} · ${rejecting.party}`} w="max-w-md"
+          footer={<><button className="btn-ghost" onClick={() => setRejecting(null)}>Cancel</button>
+            <button className="btn-primary" disabled={!reason.trim()} onClick={() => { setFinanceStatus(rejecting.id, 'Rejected', reason.trim()); setRejecting(null); }}>Reject</button></>}>
+          <Field label="Reason" req><textarea className="input" rows={3} value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
+        </Modal>
+      )}
       {open && <TxnModal kind={kind} departments={departments} budgets={budgets} onClose={() => setOpen(false)} onSave={(inp) => { addFinanceTxn({ ...inp, kind }); setOpen(false); }} />}
     </div>
   );
@@ -445,7 +456,8 @@ function VendorsTab({ vendors, invoices, fmtMoney }: { vendors: { id: string; na
 
 /* ── invoices ── */
 function InvoicesTab({ invoices, vendors, fmtMoney }: { invoices: { id: string; ref: string; vendorId?: string; date: string; dueDate?: string; amount: number; status: InvoiceStatus }[]; vendors: { id: string; name: string }[]; fmtMoney: (n: number) => string }) {
-  const { canUser, addInvoice, setInvoiceStatus, org } = useStore();
+  const { canUser, addInvoice, setInvoiceStatus, org, me, db } = useStore();
+  const full = (id: string) => db.invoices.find((x) => x.id === id);
   const [open, setOpen] = useState(false);
   const [vendor, setVendor] = useState(''); const [amt, setAmt] = useState(''); const [date, setDate] = useState(dateOnly(0)); const [due, setDue] = useState('');
   const vName = (id?: string) => vendors.find((v) => v.id === id)?.name ?? '—';
@@ -466,10 +478,10 @@ function InvoicesTab({ invoices, vendors, fmtMoney }: { invoices: { id: string; 
                 <td className="td ref text-right font-bold whitespace-nowrap">{fmtMoney(i.amount)}</td>
                 <td className="td"><Chip meta={{ label: i.status, chip: INV_META[i.status].chip, dot: INV_META[i.status].dot }} /></td>
                 <td className="td whitespace-nowrap">
-                  {canUser('finance') && i.status !== 'Paid' && i.status !== 'Cancelled' && (
+                  {i.status !== 'Paid' && i.status !== 'Cancelled' && (
                     <span className="flex gap-1">
-                      {i.status !== 'Approved' && <button className="btn-ghost btn-sm" onClick={() => setInvoiceStatus(i.id, 'Approved')}>Approve</button>}
-                      <button className="btn-ghost btn-sm" onClick={() => setInvoiceStatus(i.id, 'Paid')}>Mark paid</button>
+                      {['Received', 'Under Review'].includes(i.status) && canUser('approve') && full(i.id)?.registeredById !== me?.id && <button className="btn-ghost btn-sm" onClick={() => setInvoiceStatus(i.id, 'Approved')}>Approve</button>}
+                      {['Approved', 'Partially Paid'].includes(i.status) && canUser('finance') && full(i.id)?.approvedById !== me?.id && <button className="btn-ghost btn-sm" onClick={() => setInvoiceStatus(i.id, 'Paid')}>Mark paid</button>}
                     </span>
                   )}
                 </td>
