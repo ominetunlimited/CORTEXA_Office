@@ -1806,5 +1806,94 @@ ok((await fails(`select public.update_billing_profile($1,'a@b.org')`, [delta])) 
   ok((await q(`select count(*)::int n from public.audit_log where org_id=$1 and action like 'decision.%'`, [org]))[0].n === 5, 'every record and status change is audited');
 }
 
+
+// ---------------------------------------------------------------------------
+// Stage 6D: decision reminders, offices, executive reports
+// ---------------------------------------------------------------------------
+{
+  await db.exec('reset role');
+  const [own, exe, off, aud, stf, out] = [await mk('own@6d.test'), await mk('exe@6d.test'), await mk('off@6d.test'), await mk('aud@6d.test'), await mk('stf@6d.test'), await mk('out@6d.test')];
+  await as(own); const org = (await q(`select public.create_organisation('Six D Org','business') id`))[0].id;
+  await as(out); await q(`select public.create_organisation('Other 6D Org','business') id`);
+  await as(own);
+  for (const [email, role] of [['exe@6d.test', 'executive'], ['off@6d.test', 'staff'], ['aud@6d.test', 'auditor'], ['stf@6d.test', 'staff']]) await q(`select public.invite_staff($1,$2,$3)`, [org, email, role]);
+  for (const u of [exe, off, aud, stf]) { await as(u); await q(`select public.accept_invitations()`); }
+
+  // ---- reminders
+  await as(exe);
+  const dueSoon = (await q(`select * from public.record_exec_decision($1,'Soon','2026-01-01',$2,current_date + 2)`, [org, off]))[0];
+  const dueToday = (await q(`select * from public.record_exec_decision($1,'Today','2026-01-01',$2,current_date)`, [org, off]))[0];
+  const late = (await q(`select * from public.record_exec_decision($1,'Late','2026-01-01',$2,current_date - 1)`, [org, off]))[0];
+  const far = (await q(`select * from public.record_exec_decision($1,'Far','2026-01-01',$2,current_date + 30)`, [org, off]))[0];
+  await db.exec('reset role');
+  await db.exec(`select set_config('request.jwt.claim.sub', '', false)`);
+  ok((await q(`select private.remind_decisions() n`))[0].n === 3, 'reminders cover only decisions that are due soon, today or late');
+  ok((await q(`select count(*)::int n from public.notifications where user_id=$1 and category='Deadlines'`, [off]))[0].n === 3, 'the responsible officer receives three reminders');
+  ok((await q(`select count(*)::int n from public.notifications where user_id=$1 and title='A decision is overdue'`, [exe]))[0].n === 1, 'the decision maker is also told about an overdue decision');
+  ok((await q(`select private.remind_decisions() n`))[0].n === 0, 'running the reminders again sends nothing new');
+  await q(`update public.exec_decisions set deadline = current_date - 3 where id=$1`, [dueSoon.decision_id]);
+  ok((await q(`select private.remind_decisions() n`))[0].n === 1, 'a decision that later becomes overdue is reminded once more');
+  await as(off); await q(`select public.set_exec_decision_status($1,1,'Completed','done')`, [far.decision_id]);
+  await db.exec('reset role'); await q(`update public.exec_decisions set deadline = current_date - 1 where id=$1`, [far.decision_id]);
+  ok((await q(`select private.remind_decisions() n`))[0].n === 0, 'closed decisions are never reminded');
+
+  // ---- offices
+  await as(stf);
+  ok((await fails(`select public.create_office($1,'VC','Office of the Vice Chancellor')`, [org])) !== null, 'staff cannot create an office');
+  await as(own);
+  ok((await fails(`select public.create_office($1,'!!','Bad code')`, [org])) !== null, 'an office code must be short and plain');
+  const o1 = (await q(`select public.create_office($1,'vc','Office of the Vice Chancellor','Executive','Top office',null,$2) id`, [org, exe]))[0].id;
+  ok((await fails(`select public.create_office($1,'VC','Duplicate')`, [org]))?.includes('already used'), 'an office code is unique within the organisation');
+  const o2 = (await q(`select public.create_office($1,'REG','Registry Office','Administrative',null,$2) id`, [org, o1]))[0].id;
+  await as(stf);
+  ok((await q(`select id from public.offices`)).length === 2, 'any member can read the office list');
+  ok((await q(`select user_id from public.office_members where office_id=$1`, [o1])).length === 1, 'the head is recorded as a member');
+  await as(out); ok((await q(`select id from public.offices`)).length === 0, 'another organisation sees no offices');
+  await as(own);
+  ok((await fails(`select public.update_office($1,1,'Loop','Executive',null,$2,null,'Active')`, [o1, o2]))?.includes('own sub-office'), 'an office cannot be placed under its own sub-office');
+  ok((await fails(`select public.update_office($1,9,'X','Executive',null,null,null,'Active')`, [o1]))?.includes('changed by someone'), 'a stale office edit is refused');
+  await q(`select public.set_office_member($1,$2,'Executive Secretary')`, [o1, off]);
+  ok((await fails(`select public.set_office_member($1,$2,'Chair')`, [o1, off])) !== null, 'an unknown office role is refused');
+  ok((await fails(`select public.set_office_member($1,$2,'Member')`, [o1, out])) !== null, 'someone outside the organisation cannot join an office');
+  await q(`select public.remove_office_member($1,$2)`, [o1, exe]);
+  await db.exec('reset role');
+  ok((await q(`select head_user_id from public.offices where id=$1`, [o1]))[0].head_user_id === null, 'removing the head clears the office head');
+  ok((await q(`select count(*)::int n from public.audit_log where org_id=$1 and action like 'office.%'`, [org]))[0].n >= 4, 'office changes are audited');
+
+  // ---- executive reports
+  await as(stf);
+  ok((await fails(`select * from public.compile_exec_report($1,'Q4','Quarterly','2026-10-01','2026-12-31')`, [org])) !== null, 'staff cannot compile a report');
+  await as(aud);
+  ok((await fails(`select * from public.compile_exec_report($1,'Q4','Quarterly','2026-10-01','2026-12-31')`, [org])) !== null, 'an auditor cannot compile a report');
+  await as(exe);
+  ok((await fails(`select * from public.compile_exec_report($1,'Q4','Quarterly','2026-12-31','2026-10-01')`, [org])) !== null, 'a period that ends before it starts is refused');
+  const rp = (await q(`select * from public.compile_exec_report($1,'Q4 2026 report','Annual','2026-01-01','2026-12-31','FY 2026')`, [org]))[0];
+  ok(/^REP\/[A-Z]+\/GEN\/\d{4}\/\d{4}$/.test(rp.report_ref), 'a report receives a reference');
+  await db.exec('reset role');
+  const rr = (await q(`select sections, counts, status from public.exec_reports where id=$1`, [rp.report_id]))[0];
+  ok(rr.status === 'Draft' && rr.counts.decisions_recorded === 4 && rr.sections.length >= 8, 'the draft is compiled from real records (4 decisions recorded)');
+  ok(rr.sections.some((x) => x.key === 'finance') === true, 'finance counts are included for someone who can view finance');
+  await as(aud); ok((await q(`select id from public.exec_reports`)).length === 1, 'an auditor can read reports');
+  await as(stf); ok((await q(`select id from public.exec_reports`)).length === 0, 'staff cannot read reports');
+  await as(out); ok((await q(`select id from public.exec_reports`)).length === 0, 'another organisation cannot read reports');
+  await as(exe);
+  const secs = rr.sections.map((x) => (x.key === 'highlights' ? { ...x, body: 'A steady quarter.' } : x));
+  await q(`select public.update_exec_report($1,1,'Q4 2026 report',$2::jsonb)`, [rp.report_id, JSON.stringify(secs)]);
+  ok((await fails(`select public.approve_exec_report($1,2)`, [rp.report_id]))?.includes('you prepared'), 'the author cannot approve their own report');
+  await as(own);
+  await q(`select public.approve_exec_report($1,2)`, [rp.report_id]);
+  await db.exec('reset role');
+  const ap = (await q(`select status, approved_by, snapshot from public.exec_reports where id=$1`, [rp.report_id]))[0];
+  ok(ap.status === 'Approved' && ap.approved_by === own && ap.snapshot.counts.decisions_recorded === 4, 'approval freezes a snapshot of the counts');
+  await as(exe);
+  ok((await fails(`select public.update_exec_report($1,3,'Changed',$2::jsonb)`, [rp.report_id, JSON.stringify(secs)]))?.includes('cannot be changed'), 'an approved report cannot be edited');
+  await db.exec('reset role');
+  ok((await fails(`update public.exec_reports set title='Tampered' where id=$1`, [rp.report_id])) !== null, 'the database itself refuses to alter an approved report');
+  await as(own); await q(`select public.archive_exec_report($1,3)`, [rp.report_id]);
+  await db.exec('reset role');
+  ok((await q(`select status from public.exec_reports where id=$1`, [rp.report_id]))[0].status === 'Archived', 'an approved report can be archived');
+  ok((await q(`select count(*)::int n from public.audit_log where org_id=$1 and action like 'report.%'`, [org]))[0].n === 4, 'compile, edit, approve and archive are audited');
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

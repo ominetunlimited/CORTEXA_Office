@@ -7,7 +7,7 @@ import type { ExecutiveDecision } from '../lib/types';
 
 /* Executive decisions register: what was decided, who is accountable, by when, and what came of it. */
 export function DecisionRegister() {
-  const { db, me, users, canUser, recordDecision, setDecisionStatus } = useStore();
+  const { db, me, users, canUser, recordDecision, setDecisionStatus, nav } = useStore();
   const [adding, setAdding] = useState(false);
   const [closing, setClosing] = useState<{ d: ExecutiveDecision; status: 'Completed' | 'Cancelled' } | null>(null);
   const [show, setShow] = useState<'open' | 'all'>('open');
@@ -45,6 +45,12 @@ export function DecisionRegister() {
               </div>
               <p className="text-[13.5px] text-ink mt-1">{d.decision}</p>
               <p className="text-[11.5px] text-ink-faint mt-0.5">Responsible: {name(d.responsibleId)}{d.deadline ? ` · due ${fmtDate(d.deadline)}` : ''}</p>
+              {(d.matterId || d.taskId) && (
+                <p className="text-[11.5px] text-ink-faint mt-0.5 flex flex-wrap gap-x-3">
+                  {d.matterId && (() => { const m = db.matters.find((x) => x.id === d.matterId); return m ? <button className="text-pine-700 hover:underline cursor-pointer" onClick={() => nav({ name: 'matter', id: m.id })}>Matter {m.fileNumber}</button> : null; })()}
+                  {d.taskId && (() => { const t = db.tasks.find((x) => x.id === d.taskId); return t ? <button className="text-pine-700 hover:underline cursor-pointer" onClick={() => nav({ name: 'tasks', id: t.id })}>Task: {t.title}</button> : null; })()}
+                </p>
+              )}
               {d.outcomeNote && <p className="text-[12px] text-ink-soft mt-1">Outcome: {d.outcomeNote}</p>}
               {!['Completed', 'Cancelled'].includes(d.status) && (
                 <div className="flex gap-2 mt-2">
@@ -63,18 +69,24 @@ export function DecisionRegister() {
   );
 }
 
-function RecordModal({ onClose, onSave }: { onClose: () => void; onSave: (v: { decision: string; responsibleId?: string; deadline?: string }) => void }) {
-  const { users, me } = useStore();
-  const [text, setText] = useState(''); const [who, setWho] = useState(''); const [due, setDue] = useState('');
+function RecordModal({ onClose, onSave }: { onClose: () => void; onSave: (v: { decision: string; responsibleId?: string; deadline?: string; matterId?: string; taskId?: string }) => void }) {
+  const { users, me, db } = useStore();
+  const [text, setText] = useState(''); const [who, setWho] = useState(''); const [due, setDue] = useState(''); const [matter, setMatter] = useState(''); const [task, setTask] = useState('');
+  const matters = db.matters.filter((m) => m.orgId === me?.orgId && !m.archived && m.status === 'Active');
+  const tasks = db.tasks.filter((t) => t.orgId === me?.orgId && !t.archived && !['Completed', 'Cancelled'].includes(t.status));
   return (
     <Modal open onClose={onClose} title="Record a decision" subtitle="The responsible officer is told straight away and reports back when it is done."
       footer={<><button className="btn-ghost" onClick={onClose}>Cancel</button>
-        <button className="btn-primary" disabled={!text.trim()} onClick={() => onSave({ decision: text.trim(), responsibleId: who || undefined, deadline: due || undefined })}>Record decision</button></>}>
+        <button className="btn-primary" disabled={!text.trim()} onClick={() => onSave({ decision: text.trim(), responsibleId: who || undefined, deadline: due || undefined, matterId: matter || undefined, taskId: task || undefined })}>Record decision</button></>}>
       <div className="space-y-3">
         <Field label="Decision" req><textarea className="input" rows={4} value={text} onChange={(e) => setText(e.target.value)} placeholder="What has been decided?" /></Field>
         <Field label="Responsible officer"><select className="input" value={who} onChange={(e) => setWho(e.target.value)}><option value="">Not assigned</option>
           {users.filter((u) => u.active && u.orgId === me?.orgId).map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</select></Field>
-        <Field label="Deadline"><input type="date" className="input" value={due} onChange={(e) => setDue(e.target.value)} /></Field>
+        <Field label="Deadline" hint="The officer is reminded two days before, on the day, and once it is overdue."><input type="date" className="input" value={due} onChange={(e) => setDue(e.target.value)} /></Field>
+        <Field label="Related matter"><select className="input" value={matter} onChange={(e) => setMatter(e.target.value)}><option value="">None</option>
+          {matters.map((m) => <option key={m.id} value={m.id}>{m.fileNumber} · {m.title}</option>)}</select></Field>
+        <Field label="Related task"><select className="input" value={task} onChange={(e) => setTask(e.target.value)}><option value="">None</option>
+          {tasks.map((t) => <option key={t.id} value={t.id}>{t.title}</option>)}</select></Field>
       </div>
     </Modal>
   );

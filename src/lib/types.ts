@@ -193,6 +193,9 @@ export const EXEC_GRANTS: ExecGrant[] = [
 ];
 
 export type OfficeRole = 'Executive' | 'Chief of Staff' | 'Executive Secretary' | 'Special Assistant' | 'Personal Assistant';
+/** Roles an office member can hold on the server. */
+export type OfficeMemberRole = 'Head' | 'Chief of Staff' | 'Executive Secretary' | 'Special Assistant' | 'Personal Assistant' | 'Member';
+export const OFFICE_MEMBER_ROLES: OfficeMemberRole[] = ['Head', 'Chief of Staff', 'Executive Secretary', 'Special Assistant', 'Personal Assistant', 'Member'];
 
 /** Executive inbox states (§19). */
 export type ExecInboxState = 'New' | 'Read' | 'Under Review' | 'Action Required' | 'Delegated' | 'Responded' | 'Archived';
@@ -275,6 +278,7 @@ export interface ExecutiveReport {
   };
   createdAt: string;
   updatedAt: string;
+  rowVersion?: number;
 }
 
 /* ── finance domain ────────────────────────────────────────────────── */
@@ -479,6 +483,8 @@ export interface Office {
   executiveProfileId?: string;// link to the ExecutiveProfile when it is an executive office
   status: 'Active' | 'Inactive';
   createdAt: string;
+  rowVersion?: number;
+  members?: { userId: string; officeRole: OfficeMemberRole }[];
 }
 
 export interface Department {

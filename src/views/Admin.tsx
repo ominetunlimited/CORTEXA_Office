@@ -6,10 +6,11 @@ import { PageHead, Tabs, RoleBadge, Avatar, Toggle, Field, Modal, Confirm, Chip 
 import { ROLES, type Role, ALL_FLAGS, type FlagKey } from '../lib/types';
 import { cx, fmtDateTime, pad, relTime } from '../lib/utils';
 import { WorkspaceTab, ServerModulesTab, PlanTab } from './WorkspaceSettings';
+import { OfficesTab } from './OfficesAdmin';
 import { BACKEND_MODE } from '../lib/supabase';
 import { IcShield, IcPlus, IcSearch, IcCheck, IcX, IcAlert, IcStamp, IcUsers, IcSpark, IcLogout, IcLock } from '../components/icons';
 
-type AdminTab = 'users' | 'access' | 'roles' | 'aiseats' | 'modules' | 'workspace' | 'plan' | 'org' | 'workflow' | 'notifications' | 'audit' | 'security' | 'danger';
+type AdminTab = 'users' | 'offices' | 'access' | 'roles' | 'aiseats' | 'modules' | 'workspace' | 'plan' | 'org' | 'workflow' | 'notifications' | 'audit' | 'security' | 'danger';
 
 const MATRIX: { cap: _C; label: string }[] = [
   { cap: 'register', label: 'Register correspondence' },
@@ -33,6 +34,7 @@ export function Admin() {
   available.push({ id: 'roles', label: 'Roles & Permissions' });
   if (canUser('manageUsers')) available.push({ id: 'aiseats', label: 'AI Assistant' });
   if (canUser('manageOrg') && BACKEND_MODE) available.push({ id: 'workspace', label: 'Workspace' });
+  if (canUser('manageOrg')) available.push({ id: 'offices', label: 'Offices' });
   if (canUser('manageOrg')) available.push({ id: 'modules', label: 'Modules' });
   if (canUser('manageOrg') && BACKEND_MODE) available.push({ id: 'plan', label: 'Plan' });
   if (canUser('manageOrg')) available.push({ id: 'org', label: 'Organisation' }, { id: 'workflow', label: 'Workflows' }, { id: 'notifications', label: 'Notifications' });
@@ -49,6 +51,7 @@ export function Admin() {
       <div className="mt-4">
         {tab === 'users' && <UsersTab />}
         {tab === 'access' && <DelegationTab />}
+        {tab === 'offices' && <OfficesTab />}
         {tab === 'roles' && <RolesTab />}
         {tab === 'aiseats' && <AISeatsTab />}
         {tab === 'modules' && (BACKEND_MODE ? <ServerModulesTab /> : <ModulesTab />)}

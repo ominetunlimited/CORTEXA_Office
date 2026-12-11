@@ -191,7 +191,7 @@ const ok = (c, m) => { c ? pass++ : fail++; console.log(`${c ? 'PASS' : 'FAIL'} 
 
   await page.getByRole('button', { name: /Record decision/ }).first().click();
   await page.locator('.fixed textarea').fill('Appoint an auditor');
-  await page.locator('.fixed select').selectOption({ index: 1 });
+  await page.locator('.fixed select').first().selectOption({ index: 1 });
   await page.locator('.fixed input[type=date]').fill('2026-12-28');
   await page.locator('.fixed').getByRole('button', { name: 'Record decision' }).click();
   await page.waitForTimeout(700);
