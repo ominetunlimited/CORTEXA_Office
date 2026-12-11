@@ -1,11 +1,12 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import { useStore, canSee } from '../lib/store';
-import { PageHead, Reveal, Avatar } from '../components/ui';
+import { PageHead, Reveal, Avatar, Tabs } from '../components/ui';
+import { ExecReports } from './ExecReports';
 import { cx, download, toCSV, lastNMonthKeys, monthKey, monthLabel, daysUntil, fmtDate } from '../lib/utils';
 import { IcDownload, IcChart } from '../components/icons';
 import { TASK_STATUSES } from '../lib/types';
 
-export function Reports() {
+function Analytics() {
   const { db, me, users, departments, toast, nav } = useStore();
 
   const data = useMemo(() => {
@@ -222,5 +223,18 @@ function Donut({ data }: { data: { label: string; value: number }[] }) {
       <text x="60" y="60" textAnchor="middle" dominantBaseline="central" transform="rotate(90 60 60)"
         className="font-display" style={{ fontSize: 20, fontWeight: 800, fill: 'var(--color-ink)' }}>{total}</text>
     </svg>
+  );
+}
+
+export function Reports() {
+  const { canUser } = useStore();
+  const canExec = canUser('approve') || canUser('manageOrg') || canUser('viewAudit');
+  const [tab, setTab] = useState<'analytics' | 'exec'>('analytics');
+  if (!canExec) return <Analytics />;
+  return (
+    <div>
+      <Tabs active={tab} onChange={(t) => setTab(t as 'analytics' | 'exec')} tabs={[{ id: 'analytics', label: 'Analytics' }, { id: 'exec', label: 'Executive reports' }]} />
+      <div className="pt-4">{tab === 'analytics' ? <Analytics /> : <><PageHead kicker="Reports" title="Executive reports" sub="Periodic reports compiled from your records and approved by an authorised officer." /><ExecReports /></>}</div>
+    </div>
   );
 }

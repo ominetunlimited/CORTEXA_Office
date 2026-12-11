@@ -39,8 +39,8 @@ export async function listDecisions(orgId: string): Promise<Result<ExecutiveDeci
   })) };
 }
 
-export async function recordDecision(orgId: string, d: { decision: string; date?: string; responsibleId?: string; deadline?: string; matterId?: string }): Promise<Result<{ id: string; ref: string }>> {
-  const { data, error } = await supabase().rpc('record_exec_decision', { p_org: orgId, p_decision: d.decision, p_date: d.date || null, p_responsible: d.responsibleId ?? null, p_deadline: d.deadline || null, p_matter: d.matterId ?? null, p_task: null });
+export async function recordDecision(orgId: string, d: { decision: string; date?: string; responsibleId?: string; deadline?: string; matterId?: string; taskId?: string }): Promise<Result<{ id: string; ref: string }>> {
+  const { data, error } = await supabase().rpc('record_exec_decision', { p_org: orgId, p_decision: d.decision, p_date: d.date || null, p_responsible: d.responsibleId ?? null, p_deadline: d.deadline || null, p_matter: d.matterId ?? null, p_task: d.taskId ?? null });
   if (error) return fail(error);
   const r = (data as Row[])?.[0];
   if (!r) return { ok: false, error: 'The decision could not be recorded.' };

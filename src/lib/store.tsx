@@ -4,7 +4,7 @@ import type {
   Meeting, TaskItem, ApprovalRecord, Contact, NotificationItem, AuditEntry, CommentItem,
   EmailRecord, Role, SecurityLevel, CorrStatus, TaskStatus, ResponseOption, DocCategory,
   Priority, MatterEvent, ApprovalState, SessionInfo, PendingSignup, OrgType,
-  FinanceTxn, ExecutiveDecision, BudgetLine, Vendor, Invoice, Announcement, Asset, AssetLoan, LoanableAsset, LoanStatus, FeatureFlags, OrgBrand, FlagKey,
+  FinanceTxn, ExecutiveDecision, ExecutiveReport, ReportSection, ReportPeriodKind, Office, OfficeMemberRole, BudgetLine, Vendor, Invoice, Announcement, Asset, AssetLoan, LoanableAsset, LoanStatus, FeatureFlags, OrgBrand, FlagKey,
   MinuteEntry, MinuteKind, MinuteAttachment, NoteItem, NoteVisibility, ExecGrant,
 } from './types';
 import { buildSeed, SEED_VERSION } from './seed';
@@ -25,6 +25,7 @@ import * as matsvc from './matters-service';
 import * as opssvc from './ops-service';
 import * as finsvc from './fin-service';
 import * as decsvc from './dec-service';
+import * as execsvc from './exec-service';
 import * as xedit from './external-edit';
 import * as idn from './identity';
 import { bundledSector, sectorForOrgType, type SectorConfig } from './sectors';
@@ -231,7 +232,14 @@ interface StoreCtx {
   /* finance & operations */
   addFinanceTxn: (input: Partial<FinanceTxn> & Pick<FinanceTxn, 'kind' | 'party' | 'description' | 'amount' | 'category'>) => FinanceTxn | null;
   setFinanceStatus: (id: string, status: FinanceTxn['status'], note?: string) => void;
-  recordDecision: (input: { decision: string; date?: string; responsibleId?: string; deadline?: string }) => void;
+  recordDecision: (input: { decision: string; date?: string; responsibleId?: string; deadline?: string; matterId?: string; taskId?: string }) => void;
+  saveOffice: (input: { id?: string; code: string; name: string; officeType: Office['officeType']; description?: string; parentId?: string; headUserId?: string; status?: 'Active' | 'Inactive' }) => void;
+  setOfficeMember: (officeId: string, userId: string, role: OfficeMemberRole) => void;
+  removeOfficeMember: (officeId: string, userId: string) => void;
+  compileReport: (input: { title: string; kind: ReportPeriodKind; from: string; to: string; label?: string }) => void;
+  saveReport: (id: string, title: string, sections: ReportSection[]) => void;
+  approveReport: (id: string) => void;
+  archiveReport: (id: string) => void;
   setDecisionStatus: (id: string, status: 'In Progress' | 'Completed' | 'Cancelled', note?: string) => void;
   addBudgetLine: (input: Omit<BudgetLine, 'id' | 'orgId'>) => void;
   addVendor: (input: Omit<Vendor, 'id' | 'orgId' | 'createdAt'>) => void;
@@ -567,8 +575,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     const orgId = dbRef.current.orgs[0]?.id;
     const uid_ = dbRef.current.session.userId;
     if (!orgId || !uid_) return;
-    const [t, tc, n, nt, co, cc, au, dl, mt, mg, ct, an, as_, al, fx, bg, vd, iv, dc] = await Promise.all([tsk.listTasks(orgId), tsk.listTaskComments(orgId), tsk.listNotes(orgId), tsk.listNotifications(orgId, uid_),
-      corrsvc.listCorrespondence(orgId), corrsvc.listCorrComments(orgId), aprsvc.myAuthority(orgId), aprsvc.listDelegations(orgId), matsvc.listMatters(orgId), matsvc.listMeetings(orgId), opssvc.listContacts(orgId), opssvc.listAnnouncements(orgId), opssvc.listAssets(orgId), opssvc.listAssetLoans(orgId), finsvc.listFinance(orgId), finsvc.listBudgets(orgId), finsvc.listVendors(orgId), finsvc.listInvoices(orgId), decsvc.listDecisions(orgId)]);
+    const [t, tc, n, nt, co, cc, au, dl, mt, mg, ct, an, as_, al, fx, bg, vd, iv, dc, ofs, rps] = await Promise.all([tsk.listTasks(orgId), tsk.listTaskComments(orgId), tsk.listNotes(orgId), tsk.listNotifications(orgId, uid_),
+      corrsvc.listCorrespondence(orgId), corrsvc.listCorrComments(orgId), aprsvc.myAuthority(orgId), aprsvc.listDelegations(orgId), matsvc.listMatters(orgId), matsvc.listMeetings(orgId), opssvc.listContacts(orgId), opssvc.listAnnouncements(orgId), opssvc.listAssets(orgId), opssvc.listAssetLoans(orgId), finsvc.listFinance(orgId), finsvc.listBudgets(orgId), finsvc.listVendors(orgId), finsvc.listInvoices(orgId), decsvc.listDecisions(orgId), execsvc.listOffices(orgId), execsvc.listReports(orgId)]);
     /* approvals depend on who I can act for, so they are read after the authority answer */
     const ap = await aprsvc.listApprovals(orgId, uid_, au.ok && au.data ? au.data : []);
     if (dbRef.current.orgs[0]?.id !== orgId) return;
@@ -592,6 +600,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       if (vd.ok && vd.data) dd.vendors = vd.data;
       if (iv.ok && iv.data) dd.invoices = iv.data;
       if (dc.ok && dc.data) dd.decisions = dc.data;
+      if (ofs.ok && ofs.data) dd.offices = ofs.data;
+      if (rps.ok && rps.data) dd.reports = rps.data;
     });
   }, [mutate]);
   useEffect(() => {
@@ -2592,7 +2602,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     toast(`${status === 'Approved' || status === 'Paid' ? status : 'Status'} recorded`, status === 'Rejected' ? 'error' : 'success');
   }, [mutate, me, toast, workAction]);
 
-  const recordDecision = useCallback((input: { decision: string; date?: string; responsibleId?: string; deadline?: string }) => {
+  const recordDecision = useCallback((input: { decision: string; date?: string; responsibleId?: string; deadline?: string; matterId?: string; taskId?: string }) => {
     if (!me) return;
     if (!canUser('approve')) { toast('Only an authorised approver can record a decision.', 'error'); return; }
     if (BACKEND_MODE) { void workAction(() => decsvc.recordDecision(me.orgId, input), 'Decision recorded'); return; }
@@ -2601,7 +2611,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       const n = dd.decisions.filter((x) => x.orgId === me.orgId && x.ref.startsWith(`DEC/${yr}/`)).length + 1;
       const ex = dd.executives.find((e) => e.orgId === me.orgId && e.userId === me.id) ?? dd.executives.find((e) => e.orgId === me.orgId);
       const rec: ExecutiveDecision = { id: uid('dec'), orgId: me.orgId, ref: `DEC/${yr}/${String(n).padStart(3, '0')}`, date: input.date ?? dateOnly(0), executiveId: ex?.id ?? '',
-        decision: input.decision, responsibleId: input.responsibleId, deadline: input.deadline, status: 'Pending', supportingDocIds: [], createdAt: new Date().toISOString(), decidedById: me.id };
+        decision: input.decision, responsibleId: input.responsibleId, deadline: input.deadline, matterId: input.matterId, taskId: input.taskId, status: 'Pending', supportingDocIds: [], createdAt: new Date().toISOString(), decidedById: me.id };
       dd.decisions.unshift(rec);
       audit(dd, 'Recorded a decision', 'decision', `${rec.ref} · ${rec.decision.slice(0, 80)}`, rec.id);
       if (input.responsibleId) notify(dd, input.responsibleId, 'Tasks', 'A decision needs your action', `${rec.ref}: ${rec.decision.slice(0, 120)}`, { name: 'desk-executive' });
@@ -2628,6 +2638,127 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       audit(dd, `Decision ${status.toLowerCase()}`, 'decision', d.ref, d.id);
     });
   }, [me, canUser, mutate, toast, workAction]);
+
+  const saveOffice = useCallback((input: { id?: string; code: string; name: string; officeType: Office['officeType']; description?: string; parentId?: string; headUserId?: string; status?: 'Active' | 'Inactive' }) => {
+    if (!me) return;
+    if (!canUser('manageOrg')) { toast('Only an administrator can manage offices.', 'error'); return; }
+    if (BACKEND_MODE) {
+      const cur = input.id ? dbRef.current.offices.find((x) => x.id === input.id) : undefined;
+      void workAction(() => cur
+        ? execsvc.updateOffice(cur, { name: input.name, officeType: input.officeType, description: input.description, parentId: input.parentId, headUserId: input.headUserId, status: input.status ?? cur.status })
+        : execsvc.createOffice(me.orgId, { code: input.code, name: input.name, officeType: input.officeType, description: input.description, parentId: input.parentId, headUserId: input.headUserId }), input.id ? 'Office updated' : 'Office created');
+      return;
+    }
+    mutate((dd) => {
+      if (input.id) {
+        const x = own(dd, dd.offices, input.id); if (!x) return;
+        x.name = input.name; x.officeType = input.officeType; x.description = input.description ?? ''; x.parentOfficeId = input.parentId; x.headUserId = input.headUserId; x.status = input.status ?? x.status;
+        audit(dd, 'Updated an office', 'office', x.name, x.id);
+      } else {
+        if (dd.offices.some((x) => x.orgId === me.orgId && x.code.toUpperCase() === input.code.trim().toUpperCase())) { toast('That office code is already in use. Choose another.', 'error'); return; }
+        const rec: Office = { id: uid('off'), orgId: me.orgId, name: input.name, code: input.code.trim().toUpperCase(), description: input.description ?? '', officeType: input.officeType, parentOfficeId: input.parentId, headUserId: input.headUserId, status: 'Active', createdAt: new Date().toISOString(), members: input.headUserId ? [{ userId: input.headUserId, officeRole: 'Head' }] : [] };
+        dd.offices.unshift(rec); audit(dd, 'Created an office', 'office', rec.name, rec.id);
+      }
+    });
+    toast(input.id ? 'Office updated' : 'Office created');
+  }, [me, canUser, mutate, toast, workAction]);
+
+  const setOfficeMember = useCallback((officeId: string, userId: string, role: OfficeMemberRole) => {
+    if (!me) return;
+    if (!canUser('manageOrg')) { toast('Only an administrator can manage offices.', 'error'); return; }
+    if (BACKEND_MODE) { void workAction(() => execsvc.setOfficeMember(officeId, userId, role), 'Office team updated'); return; }
+    mutate((dd) => {
+      const x = own(dd, dd.offices, officeId); if (!x) return;
+      x.members = [...(x.members ?? []).filter((m) => m.userId !== userId), { userId, officeRole: role }];
+      audit(dd, 'Changed an office team', 'office', x.name, x.id);
+    });
+    toast('Office team updated');
+  }, [me, canUser, mutate, toast, workAction]);
+
+  const removeOfficeMember = useCallback((officeId: string, userId: string) => {
+    if (!me) return;
+    if (!canUser('manageOrg')) { toast('Only an administrator can manage offices.', 'error'); return; }
+    if (BACKEND_MODE) { void workAction(() => execsvc.removeOfficeMember(officeId, userId), 'Removed from the office team'); return; }
+    mutate((dd) => {
+      const x = own(dd, dd.offices, officeId); if (!x) return;
+      x.members = (x.members ?? []).filter((m) => m.userId !== userId);
+      if (x.headUserId === userId) x.headUserId = undefined;
+      audit(dd, 'Changed an office team', 'office', x.name, x.id);
+    });
+    toast('Removed from the office team');
+  }, [me, canUser, mutate, toast, workAction]);
+
+  const compileReport = useCallback((input: { title: string; kind: ReportPeriodKind; from: string; to: string; label?: string }) => {
+    if (!me) return;
+    if (!canUser('approve') && !canUser('manageOrg')) { toast('Only an executive or administrator can compile a report.', 'error'); return; }
+    if (!input.title.trim() || !input.from || !input.to || input.to < input.from) { toast('Give the report a title and a period that ends after it starts.', 'error'); return; }
+    if (BACKEND_MODE) { void workAction(() => execsvc.compileReport(me.orgId, input), 'Draft report compiled from your records'); return; }
+    mutate((dd) => {
+      const inP = (iso?: string) => !!iso && iso.slice(0, 10) >= input.from && iso.slice(0, 10) <= input.to;
+      const corr = dd.correspondence.filter((c) => c.orgId === me.orgId && inP(c.dateReceived));
+      const cIn = corr.filter((c) => c.direction === 'incoming').length, cOut = corr.filter((c) => c.direction === 'outgoing').length;
+      const docs = dd.documents.filter((d) => d.orgId === me.orgId && inP(d.createdAt)).length;
+      const tasks = dd.tasks.filter((t) => t.orgId === me.orgId);
+      const tNew = tasks.filter((t) => inP(t.createdAt)).length, tDone = tasks.filter((t) => inP(t.completedAt)).length;
+      const tOver = tasks.filter((t) => !t.archived && !['Completed', 'Cancelled'].includes(t.status) && t.dueDate && t.dueDate.slice(0, 10) <= input.to).length;
+      const meet = dd.meetings.filter((m) => m.orgId === me.orgId && m.status === 'Completed' && m.date >= input.from && m.date <= input.to).length;
+      const decs = dd.decisions.filter((x) => x.orgId === me.orgId);
+      const dNew = decs.filter((x) => x.date >= input.from && x.date <= input.to).length, dDone = decs.filter((x) => x.status === 'Completed').length;
+      const dOver = decs.filter((x) => ['Pending', 'In Progress'].includes(x.status) && x.deadline && x.deadline <= input.to).length;
+      const counts: Record<string, number> = { correspondence_in: cIn, correspondence_out: cOut, documents_created: docs, tasks_created: tNew, tasks_completed: tDone, tasks_overdue: tOver, meetings_held: meet, decisions_recorded: dNew, decisions_completed: dDone, decisions_overdue: dOver };
+      const yr = new Date().getFullYear(); const n = dd.reports.filter((x) => x.orgId === me.orgId).length + 1;
+      const now = new Date().toISOString();
+      dd.reports.unshift({ id: uid('rep'), orgId: me.orgId, ref: `REP/${yr}/${String(n).padStart(3, '0')}`, title: input.title.trim(), periodKind: input.kind, periodFrom: input.from, periodTo: input.to,
+        periodLabel: input.label?.trim() || `${input.from} to ${input.to}`, status: 'Draft', autoCompiled: true, createdBy: me.id, createdAt: now, updatedAt: now, sections: [
+          { key: 'highlights', label: 'Highlights and commentary', body: '' },
+          { key: 'correspondence', label: 'Correspondence', body: `${cIn} incoming and ${cOut} outgoing items were registered in the period.` },
+          { key: 'documents', label: 'Documents', body: `${docs} documents were created in the period.` },
+          { key: 'tasks', label: 'Tasks', body: `${tNew} tasks were created and ${tDone} were completed. ${tOver} open tasks were past their due date at the end of the period.` },
+          { key: 'meetings', label: 'Meetings', body: `${meet} meetings were held and closed with minutes.` },
+          { key: 'decisions', label: 'Executive decisions', body: `${dNew} decisions were recorded and ${dDone} were completed. ${dOver} open decisions were past their deadline at the end of the period.` }] });
+      (dd.reports[0] as ExecutiveReport & { counts?: Record<string, number> }).counts = counts;
+      audit(dd, 'Compiled a report', 'report', input.title.trim(), dd.reports[0].id);
+    });
+    toast('Draft report compiled from your records');
+  }, [me, canUser, mutate, toast, workAction]);
+
+  const saveReport = useCallback((id: string, title: string, sections: ReportSection[]) => {
+    if (BACKEND_MODE) {
+      const cur = dbRef.current.reports.find((x) => x.id === id);
+      if (!cur) { toast('That report is not available to you.', 'error'); return; }
+      void workAction(() => execsvc.saveReport(cur, title, sections), 'Report saved'); return;
+    }
+    mutate((dd) => { const r = own(dd, dd.reports, id); if (!r || r.status !== 'Draft') return; r.title = title; r.sections = sections; r.updatedAt = new Date().toISOString(); audit(dd, 'Edited a report', 'report', r.ref, r.id); });
+    toast('Report saved');
+  }, [mutate, toast, workAction]);
+
+  const approveReport = useCallback((id: string) => {
+    if (!me) return;
+    if (BACKEND_MODE) {
+      const cur = dbRef.current.reports.find((x) => x.id === id);
+      if (!cur) { toast('That report is not available to you.', 'error'); return; }
+      void workAction(() => execsvc.approveReportRow(cur), 'Report approved and frozen'); return;
+    }
+    mutate((dd) => {
+      const r = own(dd, dd.reports, id); if (!r || r.status !== 'Draft') return;
+      if (r.createdBy === me.id) { toast('You cannot approve a report you prepared. Another authorised officer must approve it.', 'error'); return; }
+      if (!canUser('approve')) { toast('Only an authorised approver can approve a report.', 'error'); return; }
+      const now = new Date().toISOString();
+      r.status = 'Approved'; r.autoCompiled = false; r.approvedBy = me.id; r.approvedAt = now;
+      r.snapshot = { compiledAt: r.createdAt, approvedAt: now, approvedBy: me.id, sourceDataAt: r.createdAt, counts: (r as ExecutiveReport & { counts?: Record<string, number> }).counts ?? {} };
+      audit(dd, 'Approved a report', 'report', r.ref, r.id);
+    });
+  }, [me, canUser, mutate, toast, workAction]);
+
+  const archiveReport = useCallback((id: string) => {
+    if (BACKEND_MODE) {
+      const cur = dbRef.current.reports.find((x) => x.id === id);
+      if (!cur) { toast('That report is not available to you.', 'error'); return; }
+      void workAction(() => execsvc.archiveReportRow(cur), 'Report archived'); return;
+    }
+    mutate((dd) => { const r = own(dd, dd.reports, id); if (!r || r.status !== 'Approved') return; r.status = 'Archived'; audit(dd, 'Archived a report', 'report', r.ref, r.id); });
+    toast('Report archived');
+  }, [mutate, toast, workAction]);
 
   const addBudgetLine = useCallback((input: Omit<BudgetLine, 'id' | 'orgId'>) => {
     if (!canUser('finance')) { toast('Your role cannot manage budgets.', 'error'); return; }
@@ -2981,7 +3112,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     addUser, updateUser, updateOrg, setNotificationPrefs,
     markNotificationRead, markAllNotificationsRead,
     resetDemo,
-    addFinanceTxn, setFinanceStatus, recordDecision, setDecisionStatus, addBudgetLine, addVendor, updateVendor,
+    addFinanceTxn, setFinanceStatus, recordDecision, setDecisionStatus, saveOffice, setOfficeMember, removeOfficeMember, compileReport, saveReport, approveReport, archiveReport, addBudgetLine, addVendor, updateVendor,
     addInvoice, setInvoiceStatus, addAnnouncement, addAsset, setAssetStatus,
     requestLoan, decideLoan, handOverLoan, returnLoan, markLoanLost, cancelLoan, editLoan, loanableAssets,
     fmtMoney, budgetSpent, pettyCashBalance,
