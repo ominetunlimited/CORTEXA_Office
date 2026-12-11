@@ -114,6 +114,7 @@ function Router() {
     case 'documents': view = <View.documents />; break;
     case 'meetings': case 'meeting': view = <View.meetings />; break;
     case 'approvals': view = <View.approvals />; break;
+    case 'workflows': view = <View.workflows />; break;
     case 'notes': view = <View.notes />; break;
     case 'tasks': view = <View.tasks />; break;
     case 'calendar': view = <View.calendar />; break;
