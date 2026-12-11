@@ -6,7 +6,7 @@ import { useNetwork, queueSize } from '../lib/offline';
 import { Drawer, Avatar, RoleBadge, Chip, ToastHost } from './ui';
 import { QAHost, type QAKey } from './quick';
 import {
-  IcGrid, IcInbox, IcStamp, IcEnvelope, IcSeal, IcFile, IcUsers, IcCheckSquare,
+  IcGrid, IcInbox, IcStamp, IcBranch, IcEnvelope, IcSeal, IcFile, IcUsers, IcCheckSquare,
   IcCalendar, IcBook, IcColumns, IcChart, IcArchive, IcShield, IcBell, IcSearch,
   IcSpark, IcPlus, IcLogout, IcMenu, IcSidebar, IcX, IcSend, CortexaSeal, IcChevD, IcMail,
   IcPaperclip, IcEdit, IcRegistry, IcClock, IcCheck,
@@ -25,7 +25,7 @@ const TITLES: Record<string, string> = {
   departments: 'Departments', reports: 'Reports & Analytics', archive: 'Institutional Archive',
   admin: 'Administration', search: 'Registry Search', account: 'Profile & Security',
   finance: 'Finance & Bookkeeping', deadlines: 'Deadline Centre',
-  announcements: 'Announcements', assets: 'Asset Register', approvals: 'Approvals', notes: 'Notes & Reminders',
+  announcements: 'Announcements', assets: 'Asset Register', approvals: 'Approvals', workflows: 'Pipelines', notes: 'Notes & Reminders',
 };
 
 function useClock() {
@@ -189,6 +189,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
         { name: 'documents', label: 'Documents', icon: IcFile },
         { name: 'meetings', label: 'Meetings', icon: IcUsers },
         { name: 'approvals', label: 'Approvals', icon: IcStamp, badge: pendingApprovals, badgeTone: 'bg-brass-500' },
+        { name: 'workflows', label: 'Pipelines', icon: IcBranch },
         { name: 'tasks', label: 'Tasks', icon: IcCheckSquare, badge: overdueTasks, badgeTone: 'bg-clay-500' },
         { name: 'calendar', label: 'Calendar', icon: IcCalendar },
         { name: 'notes', label: 'Notes', icon: IcBook },

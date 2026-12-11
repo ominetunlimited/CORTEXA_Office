@@ -843,7 +843,7 @@ export type RouteName =
   | 'correspondence' | 'matters' | 'matter' | 'documents' | 'meetings' | 'meeting'
   | 'tasks' | 'calendar' | 'contacts' | 'departments' | 'reports' | 'archive'
   | 'admin' | 'search' | 'account'
-  | 'finance' | 'assets' | 'announcements' | 'deadlines' | 'approvals' | 'notes';
+  | 'finance' | 'assets' | 'announcements' | 'deadlines' | 'approvals' | 'notes' | 'workflows';
 
 export interface Route {
   name: RouteName;

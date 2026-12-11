@@ -1895,5 +1895,179 @@ ok((await fails(`select public.update_billing_profile($1,'a@b.org')`, [delta])) 
   ok((await q(`select count(*)::int n from public.audit_log where org_id=$1 and action like 'report.%'`, [org]))[0].n === 4, 'compile, edit, approve and archive are audited');
 }
 
+// ---------------------------------------------------------------------------
+// Stage 7A: workflow engine (pipelines)
+// ---------------------------------------------------------------------------
+{
+  await db.exec('reset role');
+  const [own, sec, exe, o1, o2, stf, out] = [await mk('own@7a.test'), await mk('sec@7a.test'), await mk('exe@7a.test'), await mk('o1@7a.test'), await mk('o2@7a.test'), await mk('stf@7a.test'), await mk('out@7a.test')];
+  await as(own); const org = (await q(`select public.create_organisation('Seven A Org','business') id`))[0].id;
+  await as(out); const org2 = (await q(`select public.create_organisation('Other 7A Org','business') id`))[0].id;
+  await as(own);
+  for (const [email, role] of [['sec@7a.test', 'secretary'], ['exe@7a.test', 'executive'], ['o1@7a.test', 'staff'], ['o2@7a.test', 'staff'], ['stf@7a.test', 'staff']]) await q(`select public.invite_staff($1,$2,$3)`, [org, email, role]);
+  for (const u of [sec, exe, o1, o2, stf]) { await as(u); await q(`select public.accept_invitations()`); }
+  await as(own);
+  const office = (await q(`select public.create_office($1,'REG','Registry Office','Administrative') id`, [org]))[0].id;
+  await q(`select public.set_office_member($1,$2,'Member')`, [office, o1]);
+  await q(`select public.set_office_member($1,$2,'Member')`, [office, o2]);
+
+  const steps = [
+    { name: 'Registry check', kind: 'Review', assignee_kind: 'office', office_id: office, sla_days: 2 },
+    { name: 'Executive sign-off', kind: 'Sign-off', assignee_kind: 'role', role: 'executive' },
+    { name: 'Tell the sender', kind: 'Notify', assignee_kind: 'user', user_id: sec },
+  ];
+  // ---- definitions
+  await as(stf);
+  ok((await fails(`select public.save_workflow_definition($1,null,null,'X','',$2::jsonb)`, [org, JSON.stringify(steps)])) !== null, 'staff cannot design a pipeline');
+  await as(own);
+  ok((await fails(`select public.save_workflow_definition($1,null,null,'  ','',$2::jsonb)`, [org, JSON.stringify(steps)])) !== null, 'a pipeline needs a name');
+  ok((await fails(`select public.save_workflow_definition($1,null,null,'Empty','','[]'::jsonb)`, [org])) !== null, 'a pipeline needs at least one step');
+  ok((await fails(`select public.save_workflow_definition($1,null,null,'Bad role','',$2::jsonb)`, [org, JSON.stringify([{ name: 'x', kind: 'Review', assignee_kind: 'role', role: 'nonesuch' }])])) !== null, 'an unknown role is refused');
+  ok((await fails(`select public.save_workflow_definition($1,null,null,'Bad kind','',$2::jsonb)`, [org, JSON.stringify([{ name: 'x', kind: 'Dance', assignee_kind: 'role', role: 'staff' }])])) !== null, 'an unknown step kind is refused');
+  ok((await fails(`select public.save_workflow_definition($1,null,null,'Foreign office','',$2::jsonb)`, [org2, JSON.stringify(steps)])) !== null, 'cannot design in another organisation');
+  const def = (await q(`select public.save_workflow_definition($1,null,null,'Outgoing letter','Registry then executive',$2::jsonb) id`, [org, JSON.stringify(steps)]))[0].id;
+  ok((await fails(`select public.save_workflow_definition($1,null,null,'outgoing LETTER','',$2::jsonb)`, [org, JSON.stringify(steps)]))?.includes('already exists'), 'pipeline names are unique within an organisation');
+  await db.exec('reset role');
+  ok((await q(`select count(*)::int n from public.workflow_def_steps where definition_id=$1`, [def]))[0].n === 3, 'the three steps are stored in order');
+  await as(own);
+  ok((await fails(`select public.start_workflow($1,gen_random_uuid())`, [def])) !== null, 'a draft pipeline cannot be started');
+  await q(`select public.set_workflow_status($1,1,'Active')`, [def]);
+  ok((await q(`select status from public.workflow_definitions where id=$1`, [def]))[0].status === 'Active', 'a complete pipeline can be activated');
+  ok((await fails(`select public.save_workflow_definition($1,$2,1,'Outgoing letter','',$3::jsonb)`, [org, def, JSON.stringify(steps)]))?.includes('changed by someone else'), 'stale edits are refused (optimistic concurrency)');
+  const ghostOffice = (await q(`select public.create_office($1,'GHO','Empty Office','Unit') id`, [org]))[0].id;
+  const ghost = (await q(`select public.save_workflow_definition($1,null,null,'Needs people','',$2::jsonb) id`, [org, JSON.stringify([{ name: 'Nobody', kind: 'Action', assignee_kind: 'office', office_id: ghostOffice }])]))[0].id;
+  ok((await fails(`select public.set_workflow_status($1,1,'Active')`, [ghost]))?.includes('nobody'), 'a pipeline with a step nobody can act on cannot be activated');
+  await as(stf);
+  ok((await q(`select id from public.workflow_definitions`)).length === 3 - 1, 'every member can read their organisation\'s pipelines');
+  await as(out);
+  ok((await q(`select id from public.workflow_definitions`)).length === 0, 'another organisation cannot read pipelines');
+
+  // ---- starting
+  await as(sec);
+  const d1 = (await q(`select * from public.create_document($1,'Letter to the Ministry','Communication',null,'Internal')`, [org]))[0];
+  await as(stf);
+  ok((await fails(`select * from public.start_workflow($1,$2)`, [def, d1.document_id])) !== null, 'someone who is not the owner and has no routing right cannot start it');
+  await as(out);
+  ok((await fails(`select * from public.start_workflow($1,$2)`, [def, d1.document_id])) !== null, 'cross-tenant: cannot start another organisation\'s pipeline');
+  await as(sec);
+  const run = (await q(`select * from public.start_workflow($1,$2)`, [def, d1.document_id]))[0];
+  ok(/^[A-Z]+\/GEN\/\d{4}\/\d{4}$/.test(run.ref), 'a running pipeline receives a reference');
+  ok((await fails(`select * from public.start_workflow($1,$2)`, [def, d1.document_id]))?.includes('already in a running'), 'a document can be in only one running pipeline');
+  await db.exec('reset role');
+  await db.exec(`select set_config('request.jwt.claim.sub', '', false)`);
+  const t1 = (await q(`select id, state, due_at from public.workflow_tasks where instance_id=$1 and step_no=1`, [run.instance_id]))[0];
+  ok(t1.state === 'Pending' && t1.due_at !== null, 'step one is waiting and carries its deadline');
+  ok((await q(`select count(*)::int n from public.workflow_tasks where instance_id=$1 and state='Waiting'`, [run.instance_id]))[0].n === 2, 'later steps wait');
+  ok((await q(`select count(*)::int n from public.notifications where user_id in ($1,$2) and title like 'Review waiting%'`, [o1, o2]))[0].n === 2, 'every member of the office is told');
+  const t2 = (await q(`select id from public.workflow_tasks where instance_id=$1 and step_no=2`, [run.instance_id]))[0].id;
+
+  // ---- visibility
+  await as(o1); ok((await q(`select id from public.workflow_instances`)).length === 1, 'an office member sees the pipeline waiting on their office');
+  ok((await q(`select * from public.my_workflow_tasks($1)`, [org])).length === 1, 'it appears in their inbox');
+  await as(stf); ok((await q(`select id from public.workflow_instances`)).length === 0, 'an unrelated member cannot see the pipeline');
+  ok((await q(`select id from public.workflow_events`)).length === 0 && (await q(`select id from public.workflow_tasks`)).length === 0, 'nor its tasks or events');
+  await as(out); ok((await q(`select id from public.workflow_instances`)).length === 0, 'another organisation cannot see it');
+  await as(exe); ok((await q(`select * from public.my_workflow_tasks($1)`, [org])).length === 0, 'a later step is not in the inbox yet');
+
+  // ---- acting
+  await as(stf);
+  ok((await fails(`select public.act_workflow_task($1,2,'Complete')`, [t1.id])) !== null, 'someone outside the office cannot act on its step');
+  await as(exe);
+  ok((await fails(`select public.act_workflow_task($1,2,'Complete')`, [t2]))?.includes('no longer waiting'), 'a waiting step cannot be skipped to');
+  await as(o1);
+  ok((await fails(`select public.act_workflow_task($1,1,'Complete')`, [t1.id]))?.includes('changed by someone else'), 'a stale version is refused');
+  ok((await fails(`select public.act_workflow_task($1,2,'Reject','no')`, [t1.id])) !== null, 'only a sign-off can reject');
+  ok((await fails(`select public.act_workflow_task($1,2,'Return')`, [t1.id])) !== null, 'returning needs a reason');
+  const rv1 = (await q(`select public.act_workflow_task($1,2,'Complete','Registered as REG/2026/001') v`, [t1.id]))[0].v;
+  ok(rv1 > 2, 'completing a step moves the pipeline on');
+  await as(o2);
+  ok((await q(`select * from public.my_workflow_tasks($1)`, [org])).length === 0, 'the step leaves the other office member\'s inbox');
+  ok((await fails(`select public.act_workflow_task($1,$2,'Complete')`, [t1.id, rv1])) !== null, 'a finished step cannot be done twice');
+  await as(exe);
+  const mine = await q(`select * from public.my_workflow_tasks($1)`, [org]);
+  ok(mine.length === 1 && mine[0].kind === 'Sign-off', 'the executive now sees the sign-off');
+  ok((await q(`select count(*)::int n from public.notifications where user_id=$1 and title like 'Sign-off waiting%'`, [exe]))[0].n === 1, 'and was notified');
+
+  // ---- return, then sign off
+  const rv2 = (await q(`select public.act_workflow_task($1,$2,'Return','Please attach the annex') v`, [t2, rv1]))[0].v;
+  await db.exec('reset role');
+  ok((await q(`select state from public.workflow_tasks where id=$1`, [t1.id]))[0].state === 'Pending', 'returning reopens the previous step');
+  ok((await q(`select state from public.workflow_tasks where id=$1`, [t2]))[0].state === 'Waiting', 'and sets the sign-off back to waiting');
+  await as(o2);
+  const rv3 = (await q(`select public.act_workflow_task($1,$2,'Complete','Annex attached') v`, [t1.id, rv2]))[0].v;
+  await as(exe);
+  ok((await q(`select * from public.my_workflow_tasks($1)`, [org])).length === 1, 'the sign-off returns to the executive');
+  const rv4 = (await q(`select public.act_workflow_task($1,$2,'Complete','Signed') v`, [t2, rv3]))[0].v;
+  await db.exec('reset role');
+  const fin = (await q(`select status, completed_at from public.workflow_instances where id=$1`, [run.instance_id]))[0];
+  ok(fin.status === 'Completed' && fin.completed_at !== null, 'the pipeline completes after the sign-off and the automatic notification');
+  ok((await q(`select state from public.workflow_tasks where instance_id=$1 and step_no=3`, [run.instance_id]))[0].state === 'Completed', 'the Notify step passed on by itself');
+  ok((await q(`select count(*)::int n from public.notifications where user_id=$1 and title='Tell the sender'`, [sec]))[0].n === 1, 'the named officer was told');
+  ok((await q(`select status from public.documents where id=$1`, [d1.document_id]))[0].status === 'Draft', 'a pipeline sign-off does NOT mark the document Approved');
+  ok((await q(`select count(*)::int n from public.workflow_events where instance_id=$1`, [run.instance_id]))[0].n === 7, 'every action is in the history');
+  ok((await q(`select count(*)::int n from public.audit_log where org_id=$1 and action like 'workflow.%'`, [org]))[0].n >= 8, 'definitions, starts and decisions are audited');
+
+  // ---- four eyes, reject, cancel
+  await as(exe);
+  const d2 = (await q(`select * from public.create_document($1,'Memo for sign-off','Memo',null,'Internal')`, [org]))[0];
+  await as(own);
+  const selfDef = (await q(`select public.save_workflow_definition($1,null,null,'Exec only','',$2::jsonb) id`, [org, JSON.stringify([{ name: 'Sign', kind: 'Sign-off', assignee_kind: 'role', role: 'executive' }])]))[0].id;
+  await q(`select public.set_workflow_status($1,1,'Active')`, [selfDef]);
+  await as(exe);
+  ok((await fails(`select * from public.start_workflow($1,$2)`, [selfDef, d2.document_id]))?.includes('nobody'), 'a sign-off nobody else can give blocks the start (the starter cannot sign off their own pipeline)');
+  await as(own);
+  const twoStep = (await q(`select public.save_workflow_definition($1,null,null,'Two stage','',$2::jsonb) id`, [org, JSON.stringify([{ name: 'Check', kind: 'Action', assignee_kind: 'user', user_id: o1 }, { name: 'Sign', kind: 'Sign-off', assignee_kind: 'role', role: 'secretary' }])]))[0].id;
+  await as(own); await q(`select public.set_workflow_status($1,1,'Active')`, [twoStep]);
+  await as(exe);
+  const r2 = (await q(`select * from public.start_workflow($1,$2)`, [twoStep, d2.document_id]))[0];
+  await as(o1);
+  const tk = await q(`select task_id, row_version from public.my_workflow_tasks($1)`, [org]);
+  const v = (await q(`select public.act_workflow_task($1,$2,'Complete') v`, [tk[0].task_id, tk[0].row_version]))[0].v;
+  await as(sec);
+  const sg = (await q(`select task_id from public.my_workflow_tasks($1)`, [org]))[0].task_id;
+  ok((await fails(`select public.act_workflow_task($1,$2,'Reject')`, [sg, v]))?.includes('say why'), 'rejecting needs a reason');
+  await q(`select public.act_workflow_task($1,$2,'Reject','Not aligned with policy')`, [sg, v]);
+  await db.exec('reset role');
+  ok((await q(`select status from public.workflow_instances where id=$1`, [r2.instance_id]))[0].status === 'Rejected', 'a rejected sign-off ends the pipeline');
+  await as(exe);
+  const d3 = (await q(`select * from public.create_document($1,'Cancelled memo','Memo',null,'Internal')`, [org]))[0];
+  const r3 = (await q(`select * from public.start_workflow($1,$2)`, [twoStep, d3.document_id]))[0];
+  await as(stf);
+  ok((await fails(`select public.cancel_workflow($1)`, [r3.instance_id])) !== null, 'someone unrelated cannot cancel a pipeline');
+  await as(exe); await q(`select public.cancel_workflow($1)`, [r3.instance_id]);
+  await db.exec('reset role');
+  ok((await q(`select count(*)::int n from public.workflow_tasks where instance_id=$1 and state='Skipped'`, [r3.instance_id]))[0].n === 2, 'cancelling stops every open step');
+  const r4 = await (async () => { await as(exe); return (await q(`select * from public.start_workflow($1,$2)`, [twoStep, d3.document_id]))[0]; })();
+  ok(!!r4.instance_id, 'a document can enter a new pipeline after the earlier one has ended');
+
+  // ---- the definition can change without touching running work
+  await as(own);
+  const cur = (await q(`select row_version v from public.workflow_definitions where id=$1`, [twoStep]))[0].v;
+  await q(`select public.save_workflow_definition($1,$2,$3,'Two stage','',$4::jsonb)`, [org, twoStep, cur, JSON.stringify([{ name: 'Only one', kind: 'Action', assignee_kind: 'user', user_id: o2 }])]);
+  await db.exec('reset role');
+  ok((await q(`select count(*)::int n from public.workflow_tasks where instance_id=$1`, [r4.instance_id]))[0].n === 2, 'editing a pipeline does not change instances already running');
+
+  // ---- reminders
+  await q(`update public.workflow_tasks set due_at = now() - interval '1 day' where instance_id=$1 and state='Pending'`, [r4.instance_id]);
+  await db.exec(`select set_config('request.jwt.claim.sub', '', false)`);
+  const before = (await q(`select count(*)::int n from public.notifications where title like 'Pipeline step overdue%'`))[0].n;
+  ok((await q(`select private.remind_workflow_tasks() n`))[0].n === 1, 'an overdue step is reminded');
+  ok((await q(`select count(*)::int n from public.notifications where title like 'Pipeline step overdue%'`))[0].n === before + 1, 'the person who must act is told');
+  ok((await q(`select private.remind_workflow_tasks() n`))[0].n === 0, 'and only once');
+  // ---- documents reach only the people the pipeline names
+  await as(exe);
+  const dc = (await q(`select * from public.create_document($1,'Confidential brief','Memo',null,'Confidential')`, [org]))[0];
+  await as(own);
+  const seeDef = (await q(`select public.save_workflow_definition($1,null,null,'See brief','',$2::jsonb) id`, [org, JSON.stringify([{ name: 'Read', kind: 'Review', assignee_kind: 'user', user_id: sec }])]))[0].id;
+  await as(own); await q(`select public.set_workflow_status($1,1,'Active')`, [seeDef]);
+  await as(stf); ok((await q(`select id from public.documents where id=$1`, [dc.document_id])).length === 0, 'a confidential document is hidden from unrelated staff');
+  await as(sec); const preSee = (await q(`select id from public.documents where id=$1`, [dc.document_id])).length;
+  await as(exe); await q(`select * from public.start_workflow($1,$2)`, [seeDef, dc.document_id]);
+  await as(stf); ok((await q(`select id from public.documents where id=$1`, [dc.document_id])).length === 0, 'starting a pipeline does not open it to everyone');
+  await as(sec); ok((await q(`select id from public.documents where id=$1`, [dc.document_id])).length === 1, 'the named reviewer can open the document once the step is theirs (before: ' + preSee + ')');
+  await db.exec('reset role');
+  ok((await q(`select count(*)::int n from public.workflow_instances where org_id=$1`, [org2]))[0].n === 0, 'nothing leaked into the other organisation');
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
