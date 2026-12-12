@@ -276,7 +276,8 @@ function SignIn({ onRegister, onVerify, demoAccounts, demoLogin }: {
         <p className="label">Demo tenant — Cortexa Demo Foundation</p>
         <div className="grid grid-cols-2 gap-2">
           {demoAccounts.map((u) => (
-            <button key={u.id} onClick={() => demoLogin(u.id)}
+            <button key={u.id} onClick={() => demoLogin(u.id)} data-demo-account={u.email.split('@')[0]}
+              aria-label={`Sign in as ${u.name}, ${u.role} (demo account, no password)`}
               className="card px-3 py-2.5 text-left hover:border-pine-400 hover:-translate-y-px hover:shadow-md transition-all cursor-pointer">
               <span className="flex items-center gap-2">
                 <span className="inline-flex items-center justify-center rounded-full text-white font-display font-bold" style={{ width: 26, height: 26, background: u.color, fontSize: 10 }}>
@@ -290,6 +291,13 @@ function SignIn({ onRegister, onVerify, demoAccounts, demoLogin }: {
             </button>
           ))}
         </div>
+        <p className="text-[10.5px] text-ink-faint mt-2 leading-relaxed">
+          Demo accounts need no password. Direct links:{' '}
+          {demoAccounts.map((u, i) => {
+            const k = u.email.split('@')[0];
+            return <React.Fragment key={u.id}>{i > 0 && ' · '}<a className="underline" href={`/?demo=${k}`}>{k}</a></React.Fragment>;
+          })}
+        </p>
         <p className="text-[10.5px] text-ink-faint mt-2">Demonstration workspace: all data stays in this browser and is not sent to any server.</p>
       </div>
       )}
