@@ -466,3 +466,21 @@ body {
     font-size: 10.5px;
   }
 }
+
+/* Welcome hero photograph. Two crossed fades remove the hard rectangle; in the
+   light theme multiply lets the near-white wall take the page colour. */
+.hero-photo {
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 9%, #000 91%, transparent), linear-gradient(to bottom, transparent, #000 16%, #000 84%, transparent);
+  mask-image: linear-gradient(to right, transparent, #000 9%, #000 91%, transparent), linear-gradient(to bottom, transparent, #000 16%, #000 84%, transparent);
+  -webkit-mask-composite: source-in;
+  mask-composite: intersect;
+  mix-blend-mode: multiply;
+  filter: brightness(1.07);
+}
+:root[data-theme="dark"] .hero-photo { mix-blend-mode: normal; filter: brightness(0.78) saturate(0.95); }
+/* A bright wall on charcoal needs a longer, rounder fade than it does on light paper. */
+:root[data-theme="dark"] .hero-photo {
+  -webkit-mask-image: radial-gradient(ellipse 52% 56% at 50% 56%, #000 52%, rgba(0,0,0,0.6) 74%, transparent 96%);
+  mask-image: radial-gradient(ellipse 52% 56% at 50% 56%, #000 52%, rgba(0,0,0,0.6) 74%, transparent 96%);
+  filter: brightness(0.72) saturate(0.95);
+}

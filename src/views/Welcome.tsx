@@ -1,6 +1,8 @@
 import React from 'react';
 import { BrandHorizontalAuto } from '../components/brand';
 import { IcFile, IcStamp, IcCheckSquare, IcCalendar, IcScan, IcArchive, IcChart, IcBranch, IcArrowRightSafe } from '../components/welcome-icons';
+import officeWide from '../assets/hero-office-1800.webp';
+import officeSmall from '../assets/hero-office-900.webp';
 
 /* Public welcome page, shown before sign-in. Copy follows the approved
    Welcome-Onboarding-05 reference. Claims are limited to what the product
@@ -49,7 +51,7 @@ export function Welcome({ onSignIn, onGetStarted }: { onSignIn: () => void; onGe
         {/* hero */}
         <section id="home" className="relative overflow-hidden">
           <span aria-hidden className="pointer-events-none absolute -right-64 top-24 size-[620px] rounded-full border border-line shadow-[0_0_0_42px_rgba(11,140,208,0.04),0_0_0_90px_rgba(11,140,208,0.03)]" />
-          <div className="relative mx-auto max-w-[1180px] px-5 pt-14 pb-16 md:pt-20 md:pb-24 grid lg:grid-cols-[.9fr_1.1fr] gap-12 items-center">
+          <div className="relative mx-auto max-w-[1180px] px-5 pt-14 pb-6 md:pt-20 md:pb-8 grid lg:grid-cols-[.9fr_1.1fr] gap-12 items-center">
             <div>
               <p className="inline-flex items-center gap-2 text-[10px] font-extrabold uppercase tracking-[0.18em] text-[#0c7fb8]">
                 <span aria-hidden className="w-6 h-0.5 rounded bg-gradient-to-r from-[#05cde8] to-[#8e0fef]" />The connected office platform
@@ -98,6 +100,14 @@ export function Welcome({ onSignIn, onGetStarted }: { onSignIn: () => void; onGe
               </div>
               <figcaption className="text-[10px] text-ink-faint text-right mt-2">A product preview. Illustrative interface and sample figures.</figcaption>
             </figure>
+          </div>
+          {/* the team behind the product preview: feathered edges let the studio wall melt into the page */}
+          <div className="relative mx-auto max-w-[1180px] px-2 sm:px-5 pb-8">
+            <img
+              src={officeWide} srcSet={`${officeSmall} 900w, ${officeWide} 1800w`} sizes="(max-width: 1180px) 100vw, 1140px"
+              width={1800} height={927} decoding="async" className="hero-photo w-full h-auto"
+              alt="Three colleagues at work in a bright office, with computers, a printer and stacks of files on their desks"
+            />
           </div>
         </section>
 
