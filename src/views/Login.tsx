@@ -8,6 +8,7 @@ import { OtpInput, CountrySelect, PasswordMeter, PasswordField, Spinner, Alert }
 import { cx, pad } from '../lib/utils';
 import { maskEmail, OTP_RULES, isValidEmail, COUNTRIES, ORG_TYPE_LIST } from '../lib/security';
 import { Onboarding } from './Onboarding';
+import signinArt from '../assets/signin-office.webp';
 
 type AuthScreen = 'signin' | 'register' | 'verify';
 
@@ -81,10 +82,16 @@ export function Login({ initialScreen = 'signin', onHome, invite }: { initialScr
             <button type="button" className="btn-ghost btn-sm shrink-0" onClick={() => setBrandOpen(true)}>Branding</button>
           </section>
 
+          {/* small screens have no side panel, so the artwork sits on its own blue band under the organisation card */}
+          <div aria-hidden className="md:hidden rounded-2xl px-3 py-2 mb-5" style={{ background: PANEL_BG }}>
+            <img src={signinArt} alt="" width={1328} height={843} className="w-full h-auto max-h-[220px] object-contain" />
+          </div>
+
           {screen === 'signin' && <SignIn onRegister={() => setScreen('register')} onVerify={(em) => { setVerifyEmail(em); setScreen('verify'); }} demoAccounts={demoAccounts} demoLogin={demoLogin} />}
           {screen === 'verify' && <Verify email={verifyEmail} onChangeEmail={() => setScreen('register')} onDone={() => setScreen('signin')} />}
 
           <p className="text-center text-[10.5px] text-ink-faint mt-6">Access is managed by your organisation administrator. · Powered by CORTEXA Office</p>
+          <p className="md:hidden text-center text-[10px] text-ink-faint mt-1.5">Illustration by <a className="underline" href="http://www.vige.co/" target="_blank" rel="noopener noreferrer">Visual Generation</a></p>
         </div>
       </main>
       <BrandModal open={brandOpen} onClose={() => setBrandOpen(false)} brand={brand} onSave={saveBrand} />
@@ -108,11 +115,13 @@ function AuthTabs({ screen, onChange }: { screen: AuthScreen; onChange: (s: Auth
   );
 }
 
+const PANEL_BG = 'linear-gradient(145deg,#170f42,#25206b 65%,color-mix(in srgb,var(--accent) 55%,#087ca7))';
+
 /* ── sign-in aside (approved design): welcome, organisation identity, CORTEXA lockup ── */
 function BrandPanel({ brand, orgName, orgDesc, onBranding }: { brand: SigninBrand; orgName: string; orgDesc: string; onBranding: () => void }) {
   return (
-    <aside className="hidden md:flex flex-col relative overflow-hidden rounded-[22px] text-white p-10 min-h-[calc(100vh-40px)]"
-      style={{ background: 'linear-gradient(145deg,#170f42,#25206b 65%,color-mix(in srgb,var(--accent) 55%,#087ca7))' }}>
+    <aside className="hidden md:flex flex-col relative overflow-hidden rounded-[22px] text-white p-7 lg:p-10 min-h-[calc(100vh-40px)]"
+      style={{ background: PANEL_BG }}>
       <span aria-hidden className="pointer-events-none absolute -right-[190px] -bottom-[200px] size-[480px] rounded-full border border-white/10 shadow-[0_0_0_32px_rgba(255,255,255,0.03),0_0_0_68px_rgba(255,255,255,0.02)]" />
       <span aria-hidden className="pointer-events-none absolute -right-[135px] -bottom-[145px] size-[370px] rounded-full border border-white/10" />
       <div className="relative mt-3 mb-6">
@@ -131,9 +140,14 @@ function BrandPanel({ brand, orgName, orgDesc, onBranding }: { brand: SigninBran
         </div>
         <button type="button" onClick={onBranding} className="shrink-0 rounded-lg border border-white/25 bg-white/10 hover:bg-white/20 px-2.5 py-2 text-[10px] font-bold cursor-pointer">Branding</button>
       </section>
-      <div className="relative mt-auto pt-9 flex flex-col items-start gap-2">
+      {/* fills whatever height is left between the organisation card and the CORTEXA lockup */}
+      <div aria-hidden className="relative flex-1 min-h-[190px] my-4 -mx-4 lg:-mx-5">
+        <img src={signinArt} alt="" width={1328} height={843} className="absolute inset-0 w-full h-full object-contain" />
+      </div>
+      <div className="relative flex flex-col items-start gap-2">
         <BrandHorizontal surface="onDark" height={62} />
         <span className="text-[8px] tracking-[0.17em] text-[#aaa9cb]">THE CONNECTED OFFICE PLATFORM</span>
+        <span className="text-[9px] text-[#c4c4df]">Illustration by <a className="underline hover:text-white" href="http://www.vige.co/" target="_blank" rel="noopener noreferrer">Visual Generation</a></span>
       </div>
     </aside>
   );

@@ -7,6 +7,7 @@ import { cx } from '../lib/utils';
 import { isValidEmail, ORG_TYPE_LIST } from '../lib/security';
 import type { OrgType } from '../lib/types';
 import { SECTORS, sectorForOrgType, type SectorKey } from '../lib/sectors';
+import deskArt from '../assets/signup-desk.webp';
 
 /* Three-step organisation onboarding (approved Welcome-Onboarding-05 design).
    "Create" runs the existing registration and email verification.
@@ -190,9 +191,11 @@ export function Onboarding({ onSignIn, onHome, onVerify, invite }: { onSignIn: (
           <p className="text-[10.5px] text-ink-faint text-center mt-3"><strong className="text-ink-soft">CORTEXA Office</strong> · Built by Ominet Digital.</p>
         </div>
 
-        <aside className="hidden md:flex relative overflow-hidden text-white px-9 py-12 flex-col justify-center isolate" style={{ background: 'linear-gradient(150deg,#171044 0%,#26206a 54%,#087da8 100%)' }}>
+        <aside className="hidden md:flex relative overflow-hidden text-white px-9 pb-8 flex-col isolate" style={{ background: 'linear-gradient(150deg,#171044 0%,#26206a 54%,#087da8 100%)' }}>
           <span aria-hidden className="absolute -right-[250px] -top-[180px] size-[490px] rounded-full border border-white/10 shadow-[0_0_0_30px_rgba(255,255,255,0.03),0_0_0_65px_rgba(255,255,255,0.02)] -z-10" />
           <span aria-hidden className="absolute -right-[170px] -top-[100px] size-[330px] rounded-full border border-white/10 -z-10" />
+          {/* flush with the top edge so the pendant lamps hang from the panel itself */}
+          <img aria-hidden src={deskArt} alt="" width={773} height={875} className="w-full h-[250px] object-contain object-top mb-6 shrink-0" />
           <p className="flex items-center gap-2 text-[9px] font-extrabold tracking-[0.18em] text-[#a7eefa]"><span className="w-[18px] h-0.5 bg-gradient-to-r from-[#05cde8] to-[#8e0fef]" />BUILT FOR YOUR KIND OF WORK</p>
           <h2 className="font-display font-extrabold text-[clamp(26px,2.8vw,35px)] leading-[1.13] tracking-[-0.03em] mt-4 mb-3">One platform.<br /><em className="not-italic text-[#78e4f1]">Every kind of office.</em></h2>
           <p className="text-[12px] leading-[1.75] text-[#d2d1e8] max-w-[20rem] mb-6">From a growing business to a public institution, shape a workspace around the way your people work.</p>
@@ -209,6 +212,7 @@ export function Onboarding({ onSignIn, onHome, onVerify, invite }: { onSignIn: (
             <div><strong className="block text-[10.5px]">Designed for organisations worldwide</strong><small className="block text-[9.5px] leading-snug text-[#c4c4df] mt-1">Choose your country, office type and local workspace details.</small></div>
           </div>
           <p className="flex justify-between text-[8px] tracking-[0.14em] text-[#a8a6c8] mt-7"><span>0{step} / 03</span><span>YOUR ORGANISATION. YOUR WORKSPACE.</span></p>
+          <p className="text-[9px] text-[#c4c4df] mt-2">Illustration designed by <a className="underline hover:text-white" href="https://www.freepik.com" target="_blank" rel="noopener noreferrer">Freepik</a></p>
         </aside>
       </main>
     </div>
