@@ -19,6 +19,7 @@ const loaders = {
   meetings: L(() => import('../views/Meetings'), 'Meetings'),
   approvals: L(() => import('../views/Approvals'), 'ApprovalsView'),
   workflows: L(() => import('../views/Workflows'), 'WorkflowsView'),
+  account: L(() => import('../views/Account'), 'Account'),
   notes: L(() => import('../views/Notes'), 'NotesView'),
   tasks: L(() => import('../views/TasksView'), 'TasksView'),
   calendar: L(() => import('../views/CalendarView'), 'CalendarView'),

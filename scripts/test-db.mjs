@@ -2069,5 +2069,83 @@ ok((await fails(`select public.update_billing_profile($1,'a@b.org')`, [delta])) 
   ok((await q(`select count(*)::int n from public.workflow_instances where org_id=$1`, [org2]))[0].n === 0, 'nothing leaked into the other organisation');
 }
 
+// ---------------------------------------------------------------------------
+// Stage 7B: cloud storage connections
+// ---------------------------------------------------------------------------
+{
+  await db.exec('reset role');
+  const [own, sec, stf, out] = [await mk('own@7b.test'), await mk('sec@7b.test'), await mk('stf@7b.test'), await mk('out@7b.test')];
+  await as(own); const org = (await q(`select public.create_organisation('Seven B Org','business') id`))[0].id;
+  await as(out); const org2 = (await q(`select public.create_organisation('Other 7B Org','business') id`))[0].id;
+  await as(own);
+  for (const [email, role] of [['sec@7b.test', 'secretary'], ['stf@7b.test', 'staff']]) await q(`select public.invite_staff($1,$2,$3)`, [org, email, role]);
+  for (const u of [sec, stf]) { await as(u); await q(`select public.accept_invitations()`); }
+
+  await as(stf);
+  ok((await q(`select count(*)::int n from public.storage_providers`))[0].n === 12, 'twelve providers are listed');
+  ok((await fails(`insert into public.storage_providers (key,name,adapter) values ('x','x','s3')`)) !== null, 'clients cannot edit the provider list');
+  // organisation connections
+  ok((await fails(`select public.create_storage_connection($1,'organisation','aws_s3','Org bucket',$2::jsonb)`, [org, JSON.stringify({ bucket: 'b', region: 'eu-west-1' })])) !== null, 'staff cannot connect organisation storage');
+  await as(own);
+  ok((await fails(`select public.create_storage_connection($1,'organisation','nope','X','{}'::jsonb)`, [org]))?.includes('unknown provider'), 'an unknown provider is refused');
+  ok((await fails(`select public.create_storage_connection($1,'organisation','aws_s3','  ','{}'::jsonb)`, [org])) !== null, 'a connection needs a name');
+  ok((await fails(`select public.create_storage_connection($1,'organisation','aws_s3','X',$2::jsonb)`, [org, JSON.stringify({ secretAccessKey: 'oops' })]))?.includes('invalid setting'), 'secrets cannot be placed in the plain settings');
+  ok((await fails(`select public.create_storage_connection($1,'organisation','aws_s3','X',$2::jsonb)`, [org, JSON.stringify({ bucket: 5 })])) !== null, 'settings must be text');
+  ok((await fails(`select public.create_storage_connection($1,'organisation','aws_s3','X','[]'::jsonb)`, [org])) !== null, 'settings must be an object');
+  const oc = (await q(`select public.create_storage_connection($1,'organisation','aws_s3','Main bucket',$2::jsonb) id`, [org, JSON.stringify({ bucket: 'b', region: 'eu-west-1' })]))[0].id;
+  ok((await fails(`select public.create_storage_connection($1,'organisation','aws_s3','main BUCKET','{}'::jsonb)`, [org]))?.includes('already exists'), 'names are unique within the organisation');
+  ok((await q(`select status from public.storage_connections where id=$1`, [oc]))[0].status === 'Pending', 'a new connection is Pending until it has been tested');
+  // everyone in the organisation can use it, nobody outside can see it
+  await as(stf); ok((await q(`select id from public.storage_connections where id=$1`, [oc])).length === 1, 'every member can see and use an organisation connection');
+  ok((await q(`select config from public.storage_connections where id=$1`, [oc]))[0].config.bucket === 'b', 'the plain settings are visible');
+  await as(out); ok((await q(`select id from public.storage_connections`)).length === 0, 'another organisation cannot see it');
+  ok((await fails(`select public.set_storage_connection_status($1,'Connected')`, [oc])) !== null, 'cross-tenant: cannot change its status');
+  ok((await fails(`select public.remove_storage_connection($1)`, [oc])) !== null, 'cross-tenant: cannot remove it');
+  // secrets are unreachable
+  await as(own);
+  ok((await fails(`select * from public.storage_connection_secrets`)) !== null, 'the secrets table is not readable by signed-in users');
+  ok((await fails(`insert into public.storage_connection_secrets (connection_id, ciphertext) values ($1,'x')`, [oc])) !== null, 'nor writable');
+  await db.exec('reset role'); await q(`insert into public.storage_connection_secrets (connection_id, ciphertext) values ($1,'v1.a.b')`, [oc]);
+  await as(own); ok((await fails(`select ciphertext from public.storage_connection_secrets`)) !== null, 'even an administrator cannot read stored secrets');
+  // personal connections
+  await as(stf);
+  const pc = (await q(`select public.create_storage_connection($1,'personal','dropbox','My Dropbox','{"folder":"CORTEXA"}'::jsonb) id`, [org]))[0].id;
+  await as(own); ok((await q(`select id from public.storage_connections where id=$1`, [pc])).length === 0, 'an administrator cannot see someone else\'s personal connection');
+  ok((await fails(`select public.remove_storage_connection($1)`, [pc])) !== null, 'nor remove it');
+  await as(sec); ok((await q(`select id from public.storage_connections where id=$1`, [pc])).length === 0, 'colleagues cannot see it either');
+  await as(stf);
+  await q(`select public.set_storage_connection_status($1,'Connected')`, [pc]);
+  ok((await q(`select status, last_checked_at from public.storage_connections where id=$1`, [pc]))[0].status === 'Connected', 'the owner can mark it connected');
+  await q(`select public.set_storage_connection_status($1,'Needs attention','Token expired')`, [pc]);
+  ok((await q(`select last_error from public.storage_connections where id=$1`, [pc]))[0].last_error === 'Token expired', 'a failure message is recorded');
+  ok((await fails(`select public.set_storage_connection_status($1,'Weird')`, [pc])) !== null, 'an invalid status is refused');
+  // policy
+  await as(stf); ok((await fails(`select public.set_storage_policy($1,false,false)`, [org])) !== null, 'staff cannot change the storage policy');
+  await as(own); await q(`select public.set_storage_policy($1,true,false)`, [org]);
+  await as(sec); ok((await fails(`select public.create_storage_connection($1,'personal','box','Mine','{}'::jsonb)`, [org]))?.includes('switched off'), 'when personal connections are switched off nobody can add one');
+  await as(own); await q(`select public.set_storage_policy($1,false,true)`, [org]);
+  ok((await fails(`select public.create_storage_connection($1,'organisation','box','Another','{}'::jsonb)`, [org]))?.includes('switched off'), 'when organisation connections are switched off none can be added');
+  await q(`select public.set_storage_policy($1,true,true)`, [org]);
+  // transfers
+  await as(own);
+  const doc = (await q(`select * from public.create_document($1,'Annual letter','Memo',null,'Confidential')`, [org]))[0];
+  ok((await fails(`select public.record_storage_transfer($1,$2,'export','a.docx')`, [pc, doc.document_id])) !== null, 'a transfer cannot use someone else\'s personal connection');
+  await q(`select public.record_storage_transfer($1,$2,'export','Annual letter.docx')`, [oc, doc.document_id]);
+  await q(`select public.record_storage_transfer($1,$2,'import','Annual letter.docx')`, [oc, doc.document_id]);
+  ok((await fails(`select public.record_storage_transfer($1,$2,'sideways','x')`, [oc, doc.document_id])) !== null, 'an unknown direction is refused');
+  await as(stf);
+  ok((await fails(`select public.record_storage_transfer($1,$2,'export','x')`, [oc, doc.document_id])) !== null, 'someone who cannot see the document cannot export it');
+  await db.exec('reset role');
+  ok((await q(`select count(*)::int n from public.audit_log where org_id=$1 and action in ('storage.exported','storage.imported')`, [org]))[0].n === 2, 'exports and imports are audited');
+  ok((await q(`select detail->>'provider' p from public.audit_log where org_id=$1 and action='storage.exported'`, [org]))[0].p === 'aws_s3', 'the audit row names the provider');
+  // removal
+  await as(stf); await q(`select public.remove_storage_connection($1)`, [pc]);
+  await as(own); await q(`select public.remove_storage_connection($1)`, [oc]);
+  await db.exec('reset role');
+  ok((await q(`select count(*)::int n from public.storage_connection_secrets`))[0].n === 0, 'removing a connection removes its stored secret');
+  ok((await q(`select count(*)::int n from public.audit_log where org_id=$1 and action like 'storage.%'`, [org]))[0].n >= 8, 'connection changes are audited');
+  ok((await q(`select count(*)::int n from public.storage_connections where org_id=$1`, [org2]))[0].n === 0, 'nothing leaked into the other organisation');
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
