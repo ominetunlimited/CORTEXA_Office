@@ -13,6 +13,7 @@ import { EmptyState, Chip } from './components/ui';
 import { IcSearch, IcEnvelope, IcFile, IcSeal, IcUsers, IcCheckSquare, IcBook } from './components/icons';
 import type { Route } from './lib/types';
 import { View, prefetchAllWhenIdle } from './lib/views';
+import { DEMO_MODE } from './lib/config';
 
 function SearchView() {
   const { route, searchAll, nav } = useStore();
@@ -97,9 +98,22 @@ function PublicGate() {
 }
 
 function Router() {
-  const { me, route, authState, org, canUser, backend } = useStore();
+  const { me, route, authState, org, canUser, backend, db, demoLogin } = useStore();
   const signedIn = !!me;
   useEffect(() => { if (signedIn) prefetchAllWhenIdle(); }, [signedIn]);
+  /* Demo deployments only: /?demo=admin|secretary|executive|records signs straight in as that demo person, so a
+     shared link (or an AI assistant driving a browser) needs no clicking through the welcome screens.
+     Ignored entirely when the app runs against the real backend. */
+  const demoParam = React.useRef(typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('demo') : null);
+  useEffect(() => {
+    const want = demoParam.current;
+    if (!want) return;
+    demoParam.current = null;
+    try { const u = new URL(window.location.href); u.searchParams.delete('demo'); window.history.replaceState(null, '', u.pathname + (u.search || '') + u.hash); } catch { /* ignore */ }
+    if (backend || signedIn || !DEMO_MODE) return;
+    const hit = db.users.find((u) => u.orgId === 'org_demo' && ['u_1', 'u_2', 'u_3', 'u_4'].includes(u.id) && u.email.split('@')[0] === want.toLowerCase());
+    if (hit) demoLogin(hit.id);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   if (authState.status === 'booting') return <div className="min-h-screen grid place-items-center bg-paper" role="status" aria-live="polite"><span className="text-[13px] text-ink-faint">Opening your workspace…</span></div>;
   if (!me && authState.status === 'orphan') return <NoWorkspace />;
   if (!me) return <PublicGate />;
