@@ -55,6 +55,7 @@
         display: inline-block; background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.15);
         border-radius: 6px; padding: 6px 12px; font-size: 12px; max-width: 90vw; overflow: auto;
       }
+      #boot-error button.secondary { background: transparent; color: #F4F1E8; border: 1px solid rgba(255,255,255,0.3); font-weight: 600; }
       #boot-error button {
         background: #05E1F7; color: #170F42; border: 0; border-radius: 8px;
         padding: 10px 22px; font-weight: 700; font-size: 13px; cursor: pointer;
@@ -73,8 +74,10 @@
       <h1 id="boot-error-title">CORTEXA hit a startup error</h1>
       <p>Something prevented the application from starting. The details below can help diagnose it.</p>
       <code id="boot-error-detail"></code>
-      <p style="font-size:11px;opacity:0.6">A stale cached build is the most common cause — try a hard refresh (Ctrl/Cmd+Shift+R).</p>
-      <button id="boot-reload" type="button">Reload workspace</button>
+      <p style="font-size:11px;opacity:0.6">If this keeps happening, press Repair and reload. It clears this device's cached copy of the app.</p>
+      <button id="boot-reload" type="button">Repair and reload</button>
+      <button id="boot-reset" type="button" class="secondary">Clear saved demo data and reload</button>
+      <p style="font-size:11px;opacity:0.6;max-width:420px">Repair removes the cached copy of the app on this device. Clearing demo data also removes demo records saved in this browser. Real organisation data lives on the server and is never touched.</p>
     </div>
     <noscript>
       <div style="padding:40px;font-family:sans-serif">CORTEXA requires JavaScript to run. Please enable JavaScript and reload.</div>

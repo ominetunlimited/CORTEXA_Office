@@ -47,7 +47,7 @@
       var el = document.getElementById('boot-error');
       if (!el) return;
       document.getElementById('boot-error-title').textContent = title;
-      document.getElementById('boot-error-detail').textContent = detail || '';
+      document.getElementById('boot-error-detail').textContent = String(detail || '').slice(0, 160);
       el.style.display = 'flex';
       var splash = document.getElementById('boot-splash');
       if (splash) splash.style.display = 'none';
@@ -70,9 +70,32 @@
     }
   }, true);
 
+  /* Retry that really retries: drop the service worker and cached copies of the
+     app, optionally the demo data saved in this browser, then load a fresh copy. */
+  function repair(clearData) {
+    var jobs = [];
+    try {
+      if (navigator.serviceWorker && navigator.serviceWorker.getRegistrations) {
+        jobs.push(navigator.serviceWorker.getRegistrations().then(function (rs) { return Promise.all(rs.map(function (r) { return r.unregister(); })); }));
+      }
+      if (window.caches && caches.keys) {
+        jobs.push(caches.keys().then(function (ks) { return Promise.all(ks.map(function (k) { return caches.delete(k); })); }));
+      }
+    } catch (e) { /* ignore */ }
+    try {
+      sessionStorage.removeItem(GUARD); sessionStorage.removeItem('cortexa.chunk-reload');
+      if (clearData) {
+        Object.keys(localStorage).filter(function (k) { return /^cortexa\.db\./.test(k); }).forEach(function (k) { localStorage.removeItem(k); });
+      }
+    } catch (e) { /* storage blocked: nothing to clear */ }
+    var go = function () { try { var u = new URL(location.href); u.searchParams.set('r', String(Date.now())); location.replace(u.toString()); } catch (e) { location.reload(); } };
+    Promise.all(jobs).then(go, go);
+  }
   document.addEventListener('DOMContentLoaded', function () {
-    var btn = document.getElementById('boot-reload');
-    if (btn) btn.addEventListener('click', function () { location.reload(); });
+    var a = document.getElementById('boot-reload');
+    var b = document.getElementById('boot-reset');
+    if (a) a.addEventListener('click', function () { repair(false); });
+    if (b) b.addEventListener('click', function () { repair(true); });
   });
 
   window.addEventListener('error', function (e) {

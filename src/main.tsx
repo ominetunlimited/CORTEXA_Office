@@ -27,15 +27,23 @@ function dismissSplash() {
   if (diag) diag.style.display = "none";
 }
 
+/* Fires only after React has committed the first render. Rendering is
+   asynchronous, so marking the app as started right after render() was called
+   hid first-render crashes from the boot diagnostic. */
+function Started({ children }: { children: React.ReactNode }) {
+  React.useEffect(() => { dismissSplash(); }, []);
+  return <>{children}</>;
+}
+
 try {
   if (!rootEl) throw new Error("Missing #root mount node.");
   ReactDOM.createRoot(rootEl).render(
     <React.StrictMode>
-      <App />
+      <Started>
+        <App />
+      </Started>
     </React.StrictMode>
   );
-  /* React rendered without throwing — clear the boot splash. */
-  dismissSplash();
 } catch (err) {
   /* A synchronous render failure must never leave a blank page. */
   dismissSplash();

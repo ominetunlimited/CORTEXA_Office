@@ -8,7 +8,7 @@
    Everything resolves relative to the worker's own scope, so the worker is
    safe whether CORTEXA is hosted at a domain root or a sub-path.           */
 
-const CACHE = 'cortexa-shell-v6';
+const CACHE = 'cortexa-shell-v7';
 
 self.addEventListener('install', (event) => {
   const shell = ['./', './index.html', './manifest.webmanifest', './favicon.svg', './favicon.ico',
@@ -50,8 +50,13 @@ self.addEventListener('fetch', (event) => {
         new Promise((_, rej) => setTimeout(() => rej(new Error('slow')), 3500)),
       ])
         .then((res) => {
-          const copy = res.clone();
-          caches.open(CACHE).then((c) => c.put('./index.html', copy)).catch(() => undefined);
+          /* Remember the shell only if it is a genuine page. An error page served
+             while a deployment is switching over must never become the offline app. */
+          const type = res.headers.get('content-type') || '';
+          if (res.ok && res.status === 200 && type.includes('text/html')) {
+            const copy = res.clone();
+            caches.open(CACHE).then((c) => c.put('./index.html', copy)).catch(() => undefined);
+          }
           return res;
         })
         .catch(() =>

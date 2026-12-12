@@ -196,7 +196,7 @@ class ErrorBoundary extends React.Component<{ children: React.ReactNode }, { err
             Your institutional records are safe in this browser. Reloading usually resolves this;
             if it persists, a safe restart clears only the local application cache.
           </p>
-          <p className="text-[11px] font-mono text-ink-faint mt-3 break-words">{this.state.error.message}</p>
+          <p className="text-[11px] font-mono text-ink-faint mt-3 break-words">{String(this.state.error.message || 'Unknown error').slice(0, 140)}</p>
           <div className="flex gap-2 mt-5">
             <button className="btn-primary flex-1" onClick={() => window.location.reload()}>Reload workspace</button>
             <button className="btn-ghost flex-1" onClick={this.hardReset}>Safe restart</button>
