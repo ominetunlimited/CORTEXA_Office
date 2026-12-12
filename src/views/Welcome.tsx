@@ -108,6 +108,7 @@ export function Welcome({ onSignIn, onGetStarted }: { onSignIn: () => void; onGe
               width={1800} height={927} decoding="async" className="hero-photo w-full h-auto"
               alt="Three colleagues at work in a bright office, with computers, a printer and stacks of files on their desks"
             />
+            <p className="text-[10px] text-ink-faint text-right px-3">Photo by <a className="underline hover:text-ink" href="https://www.freepik.com" target="_blank" rel="noopener noreferrer">Freepik</a></p>
           </div>
         </section>
 

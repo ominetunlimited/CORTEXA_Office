@@ -477,10 +477,6 @@ body {
   mix-blend-mode: multiply;
   filter: brightness(1.07);
 }
-:root[data-theme="dark"] .hero-photo { mix-blend-mode: normal; filter: brightness(0.78) saturate(0.95); }
-/* A bright wall on charcoal needs a longer, rounder fade than it does on light paper. */
-:root[data-theme="dark"] .hero-photo {
-  -webkit-mask-image: radial-gradient(ellipse 52% 56% at 50% 56%, #000 52%, rgba(0,0,0,0.6) 74%, transparent 96%);
-  mask-image: radial-gradient(ellipse 52% 56% at 50% 56%, #000 52%, rgba(0,0,0,0.6) 74%, transparent 96%);
-  filter: brightness(0.72) saturate(0.95);
-}
+/* On charcoal a faded studio wall turns to grey haze, so dark theme shows the
+   photograph whole, as a clean square-edged rectangle. */
+:root[data-theme="dark"] .hero-photo { -webkit-mask-image: none; mask-image: none; mix-blend-mode: normal; filter: brightness(0.88); }
