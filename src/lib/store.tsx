@@ -291,6 +291,20 @@ export function useStore(): StoreCtx {
 
 /* ── persistence ──────────────────────────────────────────────────────── */
 
+/* A snapshot saved by an older release may lack collections that newer screens
+   read. Keep everything the person has, and fill only what is missing or the
+   wrong shape from a fresh seed, so one missing list can never crash startup. */
+export function healDb(saved: DB): DB {
+  const fresh = buildSeed() as unknown as Record<string, unknown>;
+  const out = saved as unknown as Record<string, unknown>;
+  for (const k of Object.keys(fresh)) {
+    const want = fresh[k]; const have = out[k];
+    const bad = have === undefined || have === null || Array.isArray(want) !== Array.isArray(have) || (typeof want === 'object' && typeof have !== 'object');
+    if (bad) out[k] = want;
+  }
+  return out as unknown as DB;
+}
+
 function loadDb(): DB {
   if (BACKEND_MODE) return emptyDb();
   try {
@@ -312,7 +326,7 @@ function loadDb(): DB {
         parsed.session &&
         parsed.counters &&
         parsed.security;
-      if (ok) return parsed;
+      if (ok) return healDb(parsed);
     }
   } catch { /* corrupted — reseed */ }
   return buildSeed();
