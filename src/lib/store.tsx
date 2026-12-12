@@ -173,6 +173,7 @@ interface StoreCtx {
   beginExternalEdit: (docId: string) => Promise<{ ok: boolean; error?: string; copy?: xedit.LocalCopy | null }>;
   /** Bring the edited file back as a new version, then release the lock. */
   finishExternalEdit: (docId: string, file: File, note: string) => Promise<{ ok: boolean; error?: string }>;
+  addServerVersion: (docId: string, file: File, note: string) => Promise<{ ok: boolean; error?: string }>;
   abandonExternalEdit: (docId: string) => Promise<void>;
   renewEditLock: (docId: string) => Promise<void>;
   addDocumentVersion: (docId: string, input: { fileName?: string; sizeKb?: number; note: string; body?: string; file?: File }) => void;
@@ -1218,6 +1219,17 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     await docsvc.unlock(docId);
     await reloadDocuments();
     toast('Your edited file is back in CORTEXA as a new version');
+    return { ok: true };
+  }, [reloadDocuments, toast]);
+
+  const addServerVersion = useCallback(async (docId: string, file: File, note: string) => {
+    await reloadDocuments();
+    const sd = srvDoc(docId);
+    if (!sd) return { ok: false, error: 'That document is no longer available to you.' };
+    const r = await docsvc.addVersion(sd, note, file);
+    await reloadDocuments();
+    if (!r.ok) return { ok: false, error: r.error };
+    toast('The file is now a new version of this document');
     return { ok: true };
   }, [reloadDocuments, toast]);
 
@@ -3101,7 +3113,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     toasts, toast, dismissToast,
     nextRef, canUser, searchAll, askAssistant,
     registerCorrespondence, updateCorrespondence, respondCorrespondence,
-    addDocument, docDownload, beginExternalEdit, finishExternalEdit, abandonExternalEdit, renewEditLock, addDocumentVersion, updateDocument, restoreVersion, addComment, minuteDocument, createDelegation, revokeDelegation, offboardPreview, offboardUser, saveNote, setNoteFlag, deleteNote,
+    addDocument, docDownload, beginExternalEdit, finishExternalEdit, addServerVersion, abandonExternalEdit, renewEditLock, addDocumentVersion, updateDocument, restoreVersion, addComment, minuteDocument, createDelegation, revokeDelegation, offboardPreview, offboardUser, saveNote, setNoteFlag, deleteNote,
     addDocTag, removeDocTag, lockDocument, unlockDocument, shareDocument, unshareDocument,
     compressDocument, secureDeleteDocument,
     createMatter, updateMatter, addMatterNote, linkToMatter,

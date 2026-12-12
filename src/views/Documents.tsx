@@ -1,4 +1,5 @@
 import { ExternalEdit } from '../components/ExternalEdit';
+import { DocumentCloud } from '../components/CloudStorage';
 import React, { useMemo, useState } from 'react';
 import { useStore, canSee } from '../lib/store';
 import { PageHead, Chip, EmptyState, Drawer, KV, Avatar, Field, Modal, Confirm, Hi, Seg } from '../components/ui';
@@ -114,6 +115,7 @@ function DocDetail({ d, onClose }: { d: DocumentRecord; onClose: () => void }) {
   const [verOpen, setVerOpen] = useState(false);
   const [sendingApr, setSendingApr] = useState(false);
   const [xeOpen, setXeOpen] = useState(false);
+  const [cloudOpen, setCloudOpen] = useState(false);
   const [decideOpen, setDecideOpen] = useState<Exclude<ApprovalState, 'Pending'> | null>(null);
   const [archiveAsk, setArchiveAsk] = useState(false);
   const [comment, setComment] = useState('');
@@ -181,6 +183,9 @@ function DocDetail({ d, onClose }: { d: DocumentRecord; onClose: () => void }) {
           {canUser('create') && <button className="btn-ghost btn-sm" disabled={backend && approval?.overall === 'Pending'} title={backend && approval?.overall === 'Pending' ? 'Waiting for approval. Withdraw the request to revise it.' : undefined} onClick={() => setVerOpen(true)}><IcHistory size={13} /> New version</button>}
           {backend && d.storageKey && canModify && !d.archived && !(approval && approval.overall === 'Pending') && (
             <button className="btn-ghost btn-sm" onClick={() => setXeOpen(true)} title="Open in Word, WPS Office or a PDF editor and bring it back"><IcEdit size={13} /> Edit in your own app</button>
+          )}
+          {backend && d.storageKey && (
+            <button className="btn-ghost btn-sm" onClick={() => setCloudOpen(true)} title="Save a copy to Google Drive, OneDrive, Dropbox or other storage, or bring an edited file back"><IcArchive size={13} /> Cloud storage</button>
           )}
           {d.status === 'Draft' && !d.archived && canUser('create') && (!approval || approval.overall !== 'Pending') && (
             <button className="btn-brass btn-sm" disabled={sendingApr} onClick={async () => { setSendingApr(true); await requestApproval(d.id); setSendingApr(false); }}><IcStamp size={13} /> Send for approval</button>
@@ -409,6 +414,7 @@ function DocDetail({ d, onClose }: { d: DocumentRecord; onClose: () => void }) {
 
       {/* new version modal */}
       {backend && <ExternalEdit open={xeOpen} onClose={() => setXeOpen(false)} docId={d.id} title={d.title} />}
+      {backend && <DocumentCloud open={cloudOpen} onClose={() => setCloudOpen(false)} docId={d.id} title={d.title} versionId={(d as { currentVersionId?: string }).currentVersionId} />}
       <VersionModal open={verOpen} onClose={() => setVerOpen(false)} onSave={(note, file) => { addDocumentVersion(d.id, { note, file, fileName: file?.name, sizeKb: file ? Math.max(1, Math.round(file.size / 1024)) : undefined }); setVerOpen(false); }} />
 
       {/* decide modal */}

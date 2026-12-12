@@ -123,6 +123,7 @@ function Router() {
     case 'reports': view = <View.reports />; break;
     case 'archive': view = <View.archive />; break;
     case 'admin': view = <View.admin />; break;
+    case 'account': view = <View.account />; break;
     case 'search': view = <SearchView />; break;
     case 'finance': view = <View.finance />; break;
     case 'deadlines': view = <View.deadlines />; break;
