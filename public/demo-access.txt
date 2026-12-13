@@ -1,0 +1,16 @@
+CORTEXA Office: demo access (for people and for AI assistants that can drive a web browser)
+
+The demo workspace needs no password. It runs entirely in the visitor's own browser and contains sample data only.
+
+Direct sign-in links (the app must be able to run JavaScript):
+  /?demo=admin       Adaeze Okonkwo, Organisation Admin (sees the Admin Console)
+  /?demo=secretary   Folake Adeyemi, Secretary
+  /?demo=executive   Dr. Emmanuel Eze, Executive
+  /?demo=records     Samuel Odum, Records Officer
+
+Or: open the site, choose "Sign in", then pick one of the four accounts under "Demo tenant".
+
+Notes
+- A tool that only downloads page text (no JavaScript) cannot sign in, because the demo session lives in the browser, not on a server.
+- Each browser keeps its own copy of the sample data. Nothing a visitor does in the demo affects anyone else.
+- Demo access exists only while the site runs in demo mode. A site connected to its real server has no demo accounts and ignores these links.
