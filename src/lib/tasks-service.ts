@@ -99,13 +99,20 @@ export const fireNoteReminders = (orgId: string) => rpc<number>('fire_note_remin
 export const deleteNote = (id: string) => rpc('delete_note', { p_id: id });
 
 /* ── notifications ── */
+export const mapNotification = (r: Row): NotificationItem => ({
+  id: s(r.id), orgId: s(r.org_id), userId: s(r.user_id), category: s(r.category) as NotificationItem['category'],
+  title: s(r.title), body: s(r.body), at: s(r.created_at), read: !!r.read_at, link: (r.link ?? undefined) as Route | undefined,
+});
 export async function listNotifications(orgId: string, userId: string): Promise<Result<NotificationItem[]>> {
   const { data, error } = await supabase().from('notifications').select('*').eq('org_id', orgId).eq('user_id', userId)
     .order('created_at', { ascending: false }).limit(200);
   if (error) return fail(error);
-  return { ok: true, data: (data as Row[]).map((r) => ({
-    id: s(r.id), orgId: s(r.org_id), userId: s(r.user_id), category: s(r.category) as NotificationItem['category'],
-    title: s(r.title), body: s(r.body), at: s(r.created_at), read: !!r.read_at, link: (r.link ?? undefined) as Route | undefined,
-  })) };
+  return { ok: true, data: (data as Row[]).map(mapNotification) };
+}
+/** One notification by id, for an emailed or pushed link. Row-level security means it is only returned to its recipient. */
+export async function getNotification(id: string): Promise<Result<NotificationItem | null>> {
+  const { data, error } = await supabase().from('notifications').select('*').eq('id', id).maybeSingle();
+  if (error) return fail(error);
+  return { ok: true, data: data ? mapNotification(data as Row) : null };
 }
 export const markNotificationsRead = (orgId: string, id?: string) => rpc<number>('mark_notifications_read', { p_org: orgId, p_id: id ?? null });

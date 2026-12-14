@@ -30,6 +30,20 @@ import * as xedit from './external-edit';
 import * as idn from './identity';
 import { bundledSector, sectorForOrgType, type SectorConfig } from './sectors';
 
+/* Remember a notification link (/?n=<id>) from an email or push alert until the person is signed in. */
+const PENDING_NOTIFICATION = 'cortexa.open-notification';
+if (BACKEND_MODE && typeof window !== 'undefined') {
+  try {
+    const u = new URL(window.location.href);
+    const n = u.searchParams.get('n');
+    if (n && /^[0-9a-f-]{36}$/i.test(n)) {
+      sessionStorage.setItem(PENDING_NOTIFICATION, n);
+      u.searchParams.delete('n');
+      window.history.replaceState(null, '', u.pathname + (u.search || '') + u.hash);
+    }
+  } catch { /* storage or history unavailable: the link simply opens the app */ }
+}
+
 type MaybeP<T> = T | Promise<T>;
 export type AuthState = { status: 'booting' | 'out' | 'in' | 'orphan'; email?: string };
 
@@ -627,6 +641,39 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     window.addEventListener('focus', onFocus);
     return () => { window.clearInterval(iv); window.removeEventListener('focus', onFocus); };
   }, [authState.status, activeOrgId, reloadWork]);
+  /* Real-time inbox (Stage 8): the database pushes each new notification the moment it is written. Row-level security decides who hears
+     what, so only my own rows arrive. The 30-second refresh above stays as a safety net for a dropped connection. */
+  useEffect(() => {
+    if (!BACKEND_MODE || authState.status !== 'in' || !activeOrgId) return;
+    const userId = dbRef.current.session.userId;
+    if (!userId) return;
+    const client = supabase();
+    const ch = client.channel(`inbox:${userId}`).on('postgres_changes',
+      { event: 'INSERT', schema: 'public', table: 'notifications', filter: `user_id=eq.${userId}` },
+      (payload) => {
+        const n = tsk.mapNotification(payload.new as Record<string, unknown>);
+        if (n.orgId !== activeOrgId) return;
+        let fresh = false;
+        mutate((dd) => { if (!dd.notifications.some((x) => x.id === n.id)) { dd.notifications.unshift(n); fresh = true; } });
+        if (fresh) toast(n.title, 'info');
+      }).subscribe();
+    return () => { void client.removeChannel(ch); };
+  }, [authState.status, activeOrgId, mutate, toast]);
+
+  /* A link from an email or a push alert (/?n=<id>) opens the item it was about once the person is signed in.
+     The server returns the notification only to its recipient, and the record opens through its own permission checks. */
+  useEffect(() => {
+    if (!BACKEND_MODE || authState.status !== 'in' || !activeOrgId) return;
+    let id: string | null = null;
+    try { id = sessionStorage.getItem(PENDING_NOTIFICATION); sessionStorage.removeItem(PENDING_NOTIFICATION); } catch { /* ignore */ }
+    if (!id) return;
+    void tsk.getNotification(id).then((r) => {
+      if (r.ok && r.data && r.data.userId === dbRef.current.session.userId) {
+        void tsk.markNotificationsRead(r.data.orgId, r.data.id);
+        if (r.data.link) nav(r.data.link);
+      } else toast('That item is no longer available to you.', 'info');
+    });
+  }, [authState.status, activeOrgId, nav, toast]);
   const workAction = useCallback(async (run: () => Promise<{ ok: boolean; error?: string }>, okMsg?: string) => {
     const r = await run();
     await reloadWork();

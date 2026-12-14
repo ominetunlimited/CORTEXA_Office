@@ -2147,5 +2147,178 @@ ok((await fails(`select public.update_billing_profile($1,'a@b.org')`, [delta])) 
   ok((await q(`select count(*)::int n from public.storage_connections where org_id=$1`, [org2]))[0].n === 0, 'nothing leaked into the other organisation');
 }
 
+// ---------------------------------------------------------------------------
+// Stage 8: notification delivery
+// ---------------------------------------------------------------------------
+{
+  await db.exec('reset role');
+  const [own, bob, cat, out] = [await mk('s8.owner@eight.org'), await mk('s8.bob@eight.org'), await mk('s8.cat@eight.org'), await mk('s8.out@nine.org')];
+  await as(own); const org = (await q(`select public.create_organisation('Stage Eight Org','ngo','Africa/Lagos') id`))[0].id;
+  await q(`select public.invite_staff($1,'s8.bob@eight.org','staff')`, [org]);
+  await q(`select public.invite_staff($1,'s8.cat@eight.org','staff')`, [org]);
+  await as(bob); await q(`select public.accept_invitations()`);
+  await as(cat); await q(`select public.accept_invitations()`);
+  await as(out); const org2 = (await q(`select public.create_organisation('Stage Nine Org','ngo') id`))[0].id;
+  const svc = async () => { await db.exec('reset role'); await db.exec('set role service_role'); };
+  const notify = async (user, cat_, title, body = 'secret body', link = null) => { await db.exec('reset role'); await db.exec(`select set_config('request.jwt.claim.sub','',false)`);
+    await q(`select private.notify($1,$2,$3,$4,$5,$6::jsonb)`, [org, user, cat_, title, body, link]); };
+  const deliveries = async (user, channel) => { await db.exec('reset role'); return q(`select d.* from public.notification_deliveries d where d.user_id=$1 and d.channel=$2 order by d.created_at`, [user, channel]); };
+
+  // ---- the funnel: a real task assignment reaches the queue
+  await as(own); await q(`select * from public.create_task($1,'Prepare the board pack','',$2)`, [org, bob]);
+  await db.exec('reset role');
+  ok((await q(`select count(*)::int n from public.notifications where user_id=$1 and title='Task assigned to you'`, [bob]))[0].n === 1, 'an existing module notification still reaches the inbox');
+  ok((await deliveries(bob, 'email')).length === 1, 'and the same event is queued for email');
+
+  // ---- duplicates
+  await notify(bob, 'Tasks', 'Dup check', 'same body');
+  await notify(bob, 'Tasks', 'Dup check', 'same body');
+  await db.exec('reset role');
+  ok((await q(`select count(*)::int n from public.notifications where user_id=$1 and title='Dup check'`, [bob]))[0].n === 1, 'an identical event within a minute is dropped');
+  ok((await q(`select count(*)::int n from public.notification_deliveries d join public.notifications n on n.id=d.notification_id where n.title='Dup check'`))[0].n === 1, 'and only one delivery exists for it');
+  await notify(bob, 'Tasks', 'Dup check', 'different body');
+  await db.exec('reset role');
+  ok((await q(`select count(*)::int n from public.notifications where user_id=$1 and title='Dup check'`, [bob]))[0].n === 2, 'a different event is not mistaken for a duplicate');
+
+  // ---- defaults, categories
+  await notify(bob, 'System', 'System notice');
+  ok((await q(`select count(*)::int n from public.notification_deliveries d join public.notifications n on n.id=d.notification_id where n.title='System notice'`))[0].n === 0, 'System notices are in-app only by default');
+  await notify(bob, 'Approvals', 'Approval waiting');
+  ok((await q(`select count(*)::int n from public.notification_deliveries d join public.notifications n on n.id=d.notification_id where n.title='Approval waiting' and d.channel='email'`))[0].n === 1, 'an approval is queued for email');
+
+  // ---- preferences
+  await as(bob);
+  ok((await fails(`select public.save_notification_settings($1,'sometimes',null,null,'UTC','[]')`, [org]))?.includes('frequency'), 'an unknown email frequency is refused');
+  ok((await fails(`select public.save_notification_settings($1,'immediate','22:00',null,'UTC','[]')`, [org]))?.includes('both ends'), 'quiet hours need both ends');
+  ok((await fails(`select public.save_notification_settings($1,'immediate',null,null,'Mars/Olympus','[]')`, [org]))?.includes('time zone'), 'an unknown time zone is refused');
+  ok((await fails(`select public.save_notification_settings($1,'immediate',null,null,'UTC','[{"category":"Gossip"}]')`, [org]))?.includes('category'), 'an unknown category is refused');
+  await q(`select public.save_notification_settings($1,'off',null,null,'UTC',$2::jsonb)`, [org, JSON.stringify([{ category: 'Meetings', email: false, push: false }])]);
+  await notify(bob, 'Tasks', 'Quiet task');
+  await notify(bob, 'Approvals', 'Critical approval');
+  await db.exec('reset role');
+  const has = async (title) => (await q(`select count(*)::int n from public.notification_deliveries d join public.notifications n on n.id=d.notification_id where n.title=$1 and d.channel='email'`, [title]))[0].n;
+  ok(await has('Quiet task') === 0, 'email turned off means no email for ordinary categories');
+  ok(await has('Critical approval') === 1, 'but a critical category still reaches the person');
+  await as(bob); await q(`select public.save_notification_settings($1,'immediate',null,null,'UTC',$2::jsonb)`, [org, JSON.stringify([{ category: 'Meetings', email: false, push: false }])]);
+  await notify(bob, 'Meetings', 'Muted meeting');
+  await notify(bob, 'Tasks', 'Allowed task');
+  await db.exec('reset role');
+  ok(await has('Muted meeting') === 0 && await has('Allowed task') === 1, 'a category switched off is not emailed and the others are');
+  const sets = (await (async () => { await as(bob); return q(`select public.my_notification_settings($1) s`, [org]); })())[0].s;
+  ok(sets.channels.find((c) => c.category === 'Meetings').email === false && sets.channels.find((c) => c.category === 'Approvals').critical === true, 'settings come back as saved, with critical categories marked');
+
+  // ---- quiet hours and digests
+  await db.exec('reset role');
+  const hh = (await q(`select to_char(now() - interval '1 hour','HH24:MI') a, to_char(now() + interval '1 hour','HH24:MI') b`))[0];
+  await as(bob); await q(`select public.save_notification_settings($1,'immediate',$2,$3,'UTC','[]')`, [org, hh.a, hh.b]);
+  await notify(bob, 'Tasks', 'Quiet hours task');
+  await notify(bob, 'Deadlines', 'Quiet hours deadline');
+  await db.exec('reset role');
+  const due = async (title) => (await q(`select (d.next_attempt_at > now() + interval '30 minutes') later from public.notification_deliveries d join public.notifications n on n.id=d.notification_id where n.title=$1 and d.channel='email'`, [title]))[0].later;
+  ok(await due('Quiet hours task') === true, 'an ordinary email waits until quiet hours end');
+  ok(await due('Quiet hours deadline') === false, 'a critical alert ignores quiet hours');
+  await as(bob); await q(`select public.save_notification_settings($1,'daily',null,null,'UTC','[]')`, [org]);
+  await notify(bob, 'Tasks', 'Digest task');
+  await db.exec('reset role');
+  const dg = (await q(`select d.digest, extract(hour from d.next_attempt_at at time zone 'UTC')::int h from public.notification_deliveries d join public.notifications n on n.id=d.notification_id where n.title='Digest task'`))[0];
+  ok(dg.digest === true && dg.h === 8, 'a daily digest is held until 08:00 in the person\'s time zone');
+  await as(bob); await q(`select public.save_notification_settings($1,'immediate',null,null,'UTC','[]')`, [org]);
+
+  // ---- organisation policy
+  await as(bob); ok((await fails(`select public.set_notification_policy($1,false,true,'{}')`, [org]))?.includes('not allowed'), 'staff cannot change the organisation policy');
+  await as(own); ok((await fails(`select public.set_notification_policy($1,true,true,'{Gossip}')`, [org])) !== null, 'an unknown critical category is refused');
+  await q(`select public.set_notification_policy($1,false,true,'{Approvals}')`, [org]);
+  await notify(bob, 'Approvals', 'Policy approval');
+  await db.exec('reset role');
+  ok(await has('Policy approval') === 0, 'when the organisation switches email off nothing is emailed, even critical items');
+  await as(own); await q(`select public.set_notification_policy($1,true,true,'{Approvals,Deadlines}')`, [org]);
+  await db.exec('reset role');
+  ok((await q(`select count(*)::int n from public.audit_log where org_id=$1 and action in ('notifications.policy_changed','notifications.preferences_saved')`, [org]))[0].n >= 3, 'preference and policy changes are audited');
+
+  // ---- push registration
+  await as(bob);
+  ok((await fails(`select public.save_push_subscription('http://insecure.example/x','p256dhp256dhp256dhp256dh','authauthauth')`)) !== null, 'a push endpoint must use https');
+  const dev = 'https://push.example.org/send/abc123';
+  await q(`select public.save_push_subscription($1,'BNcRdreALRFXTkOOUHK1EtK2wtaz5Ry4YfYCA','tBHItJI5svbpez7KI4CCXg','Firefox')`, [dev]);
+  ok((await fails(`select p256dh from public.push_subscriptions`))?.includes('permission'), 'the browser cannot read back the keys it registered');
+  ok((await q(`select count(*)::int n from public.push_subscriptions`))[0].n === 1, 'a person sees their own registered devices');
+  await as(cat); ok((await q(`select count(*)::int n from public.push_subscriptions`))[0].n === 0, 'and nobody else\'s');
+  await notify(bob, 'Tasks', 'Push task');
+  await notify(cat, 'Tasks', 'Push task for cat');
+  await db.exec('reset role');
+  ok((await q(`select count(*)::int n from public.notification_deliveries d join public.notifications n on n.id=d.notification_id where n.title='Push task' and d.channel='push'`))[0].n === 1, 'a registered device gets a push delivery');
+  ok((await q(`select count(*)::int n from public.notification_deliveries d join public.notifications n on n.id=d.notification_id where n.title='Push task for cat' and d.channel='push'`))[0].n === 0, 'someone with no device gets none');
+
+  // ---- the sender: only the service role, and never any content
+  await as(bob); ok((await fails(`select public.claim_deliveries(10)`))?.includes('permission'), 'a signed-in person cannot claim deliveries');
+  await as(null); ok((await fails(`select public.claim_deliveries(10)`))?.includes('permission'), 'nor can an anonymous caller');
+  await as(bob); ok((await fails(`select public.push_targets($1)`, [bob]))?.includes('permission'), 'push keys are not available to signed-in callers');
+  await svc();
+  const claimed = (await q(`select public.claim_deliveries(200) j`))[0].j;
+  const text = JSON.stringify(claimed);
+  ok(claimed.length >= 5 && claimed.every((r) => r.attempts === 1), 'the sender claims due deliveries and counts the attempt');
+  ok(!text.includes('secret body') && !text.includes('Prepare the board pack') && !text.includes('Dup check'), 'no title or body is ever handed to the sender');
+  ok(claimed.every((r) => r.category && (r.channel === 'push' || r.email)), 'it receives the category, the channel and an address');
+  ok((await q(`select public.claim_deliveries(200) j`))[0].j.length === 0, 'a claimed delivery is not handed out twice');
+  const pt = (await q(`select public.push_targets($1) j`, [bob]))[0].j;
+  ok(pt.length === 1 && pt[0].endpoint === dev, 'the sender can read a person\'s push registration');
+
+  // ---- retries, failure, flagging
+  const one = claimed.find((r) => r.channel === 'email' && r.user_id === bob);
+  ok((await q(`select public.complete_delivery($1,false,'mailbox busy',null,false) r`, [one.id]))[0].r === 'pending', 'a failed attempt is queued to try again');
+  await db.exec('reset role');
+  const bo = (await q(`select status, attempts, next_attempt_at > now() + interval '30 seconds' later from public.notification_deliveries where id=$1`, [one.id]))[0];
+  ok(bo.status === 'pending' && bo.later === true, 'with a waiting period before the next try');
+  await db.exec(`update public.notification_deliveries set next_attempt_at = now() - interval '1 second' where id='${one.id}'`);
+  for (let i = 2; i <= 5; i++) {
+    await svc(); const c = (await q(`select public.claim_deliveries(200) j`))[0].j.find((r) => r.id === one.id);
+    ok(c && c.attempts === i, `attempt ${i} is made`);
+    const res = (await q(`select public.complete_delivery($1,false,'mailbox busy') r`, [one.id]))[0].r;
+    if (i < 5) { await db.exec('reset role'); await db.exec(`update public.notification_deliveries set next_attempt_at = now() - interval '1 second' where id='${one.id}'`); }
+    else ok(res === 'failed', 'after five attempts the delivery is flagged as failed');
+  }
+  await as(own);
+  const failed = await q(`select * from public.list_failed_deliveries($1)`, [org]);
+  ok(failed.length === 1 && failed[0].category === 'Tasks' && !JSON.stringify(failed).includes('Prepare'), 'an administrator sees the failure and who it was for, without the content');
+  await as(bob); ok((await fails(`select * from public.list_failed_deliveries($1)`, [org]))?.includes('not allowed'), 'staff cannot see the failure queue');
+  await as(out); ok((await fails(`select * from public.list_failed_deliveries($1)`, [org]))?.includes('not allowed'), 'another organisation\'s administrator cannot either');
+  await as(own); await q(`select public.retry_delivery($1,$2)`, [org, one.id]);
+  await db.exec('reset role');
+  ok((await q(`select status, attempts from public.notification_deliveries where id=$1`, [one.id]))[0].status === 'pending', 'an administrator can send a failed delivery back to the queue');
+  ok((await q(`select count(*)::int n from public.audit_log where org_id=$1 and action='notifications.delivery_retried'`, [org]))[0].n === 1, 'and that is audited');
+  await svc(); const again = (await q(`select public.claim_deliveries(200) j`))[0].j.find((r) => r.id === one.id);
+  ok((await q(`select public.complete_delivery($1,true,null,'<mg-1@x>') r`, [again.id]))[0].r === 'sent', 'a delivery is marked sent when the provider accepts it');
+  ok((await q(`select public.complete_delivery($1,true) r`, [again.id]))[0].r === 'ignored', 'reporting twice changes nothing');
+  const perm = claimed.find((r) => r.channel === 'push');
+  ok((await q(`select public.complete_delivery($1,false,'subscription gone',null,true) r`, [perm.id]))[0].r === 'failed', 'a permanent error is flagged at once, not retried');
+  await q(`select public.drop_push_subscription($1)`, [dev]);
+  await db.exec('reset role');
+  ok((await q(`select count(*)::int n from public.push_subscriptions`))[0].n === 0, 'an expired push registration is removed');
+
+  // ---- read status and people who have left
+  await notify(bob, 'Tasks', 'Read before sending');
+  await notify(bob, 'Deadlines', 'Read but critical');
+  await notify(cat, 'Tasks', 'Cat task');
+  await as(bob); await q(`select public.mark_notifications_read($1)`, [org]);
+  await db.exec('reset role');
+  await db.exec(`update public.memberships set status='suspended' where org_id='${org}' and user_id='${cat}'`);
+  await svc(); const c2 = (await q(`select public.claim_deliveries(200) j`))[0].j;
+  await db.exec('reset role');
+  const st = async (title) => (await q(`select d.status, d.last_error from public.notification_deliveries d join public.notifications n on n.id=d.notification_id where n.title=$1 and d.channel='email'`, [title]))[0];
+  ok((await st('Read before sending')).status === 'suppressed', 'something already read is not emailed');
+  ok(c2.some((r) => r.user_id === bob && r.category === 'Deadlines'), 'a critical item is still delivered after being read');
+  ok((await st('Cat task')).status === 'suppressed' && !c2.some((r) => r.user_id === cat), 'a suspended person receives nothing');
+  await notify(cat, 'Tasks', 'After suspension');
+  await db.exec('reset role');
+  ok((await q(`select count(*)::int n from public.notifications where user_id=$1 and title='After suspension'`, [cat]))[0].n === 0, 'and no new item is created for them');
+
+  // ---- isolation
+  await as(bob); ok((await q(`select count(*)::int n from public.notification_deliveries where user_id<>$1`, [bob]))[0].n === 0, 'a person sees only their own delivery records');
+  ok((await fails(`select last_error from public.notification_deliveries`))?.includes('permission'), 'error details are not readable by the recipient');
+  await as(out); ok((await q(`select count(*)::int n from public.notification_deliveries`))[0].n === 0 && (await q(`select count(*)::int n from public.notification_settings`))[0].n === 0, 'another organisation sees no delivery or settings rows');
+  ok((await fails(`select public.my_notification_settings($1)`, [org]))?.includes('not allowed'), 'and cannot read this organisation\'s settings');
+  ok(!!org2, 'second organisation exists for the isolation checks');
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

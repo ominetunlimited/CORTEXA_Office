@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { CloudConnections } from '../components/CloudStorage';
+import { NotificationPreferences } from '../components/NotificationSettings';
 import { useStore } from '../lib/store';
 import { PageHead, Tabs, Field, Chip, Avatar, Confirm } from '../components/ui';
 import { PasswordField, PasswordMeter, CountrySelect, Spinner, Alert } from '../components/authbits';
@@ -35,6 +36,7 @@ export function Account() {
         { id: 'profile', label: 'Profile' },
         { id: 'security', label: 'Security' },
         { id: 'activity', label: 'Login activity' },
+        { id: 'notifications', label: 'Notifications' },
         { id: 'cloud', label: 'Cloud storage' },
         { id: 'offline', label: 'Offline files' },
       ]} />
@@ -42,6 +44,7 @@ export function Account() {
         {tab === 'profile' && <ProfileTab />}
         {tab === 'security' && <SecurityTab />}
         {tab === 'activity' && <ActivityTab />}
+        {tab === 'notifications' && <NotificationPreferences />}
         {tab === 'cloud' && <CloudConnections scope="personal" />}
         {tab === 'offline' && <OfflineTab />}
       </div>
