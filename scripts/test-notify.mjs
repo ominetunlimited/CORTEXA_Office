@@ -40,5 +40,24 @@ const rec = (status, body = '{"id":"<20261215.1@mg>"}') => { const calls = []; r
 { const res = await sendMailgun(async () => { throw new Error('down'); }, cfg, 'a@b.org', m); ok(!res.ok && !res.permanent && res.error === 'mail provider unreachable', 'an unreachable provider is retried'); }
 { const res = await sendMailgun(rec(200, 'not json').f, cfg, 'a@b.org', m); ok(res.ok && res.ref === undefined, 'an unreadable acknowledgement still counts as sent'); }
 
+
+// Mail provider selection (SMTP fallback)
+{
+  const { resolveMailer, smtpConfig } = await import('../supabase/functions/_shared/mailer.ts');
+  const env = (o) => (n) => o[n];
+  const never = async () => { throw new Error('smtp must not load'); };
+  ok(resolveMailer(env({}), fetch, never) === null, 'no provider configured gives no mailer');
+  ok(resolveMailer(env({ SMTP_HOST: 'smtp.gmail.com', SMTP_USER: 'a@b.c' }), fetch, never) === null, 'SMTP without a password is not configured');
+  ok(resolveMailer(env({ MAILGUN_API_KEY: 'k', MAILGUN_DOMAIN: 'd', MAILGUN_FROM: 'f' }), fetch, never)?.provider === 'mailgun', 'Mailgun is used when configured');
+  ok(resolveMailer(env({ MAILGUN_API_KEY: 'k', MAILGUN_DOMAIN: 'd', MAILGUN_FROM: 'f', SMTP_HOST: 'h', SMTP_USER: 'u', SMTP_PASS: 'p' }), fetch, never)?.provider === 'mailgun', 'Mailgun wins over SMTP when both are set');
+  const c = smtpConfig(env({ SMTP_HOST: 'smtp.gmail.com', SMTP_USER: 'cortexa@gmail.com', SMTP_PASS: 'x' }));
+  ok(c.port === 465 && c.from === 'cortexa@gmail.com', 'SMTP defaults to port 465 and the login as sender');
+  ok(smtpConfig(env({ SMTP_HOST: 'h', SMTP_USER: 'u', SMTP_PASS: 'p', SMTP_PORT: 'abc' })).port === 465, 'a bad port falls back to 465');
+  let sent = null;
+  const m = resolveMailer(env({ SMTP_HOST: 'h', SMTP_USER: 'u', SMTP_PASS: 'p', SMTP_FROM: 'CORTEXA <u>' }), fetch, async () => ({ sendSmtp: async (cfg, to) => { sent = { cfg, to }; return { ok: true }; } }));
+  const r = await m.send('x@y.z', { subject: 's', text: 't', html: 'h' });
+  ok(m.provider === 'smtp' && r.ok && sent.to === 'x@y.z' && sent.cfg.from === 'CORTEXA <u>', 'SMTP sends through the loaded sender with the configured From');
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

@@ -1,13 +1,15 @@
 // Edge Function: send-invitation
 // Records a staff invitation (as the calling administrator, so database permissions apply),
 // issues a single-use link token (only its SHA-256 hash is stored), and emails the link
-// through Mailgun. If Mailgun is not configured the invitation is still recorded and the
+// through Mailgun or SMTP (see _shared/mailer.ts). If neither is configured the invitation is still recorded and the
 // response says plainly that no email was sent.
 //
 // Secrets (Supabase > Edge Functions > Secrets, never in the repository):
-//   MAILGUN_API_KEY, MAILGUN_DOMAIN, MAILGUN_FROM, MAILGUN_REGION (eu | us), SITE_URL
+//   SITE_URL plus either MAILGUN_API_KEY, MAILGUN_DOMAIN, MAILGUN_FROM, MAILGUN_REGION (eu | us)
+//   or SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS, SMTP_FROM
 // Provided automatically: SUPABASE_URL, SUPABASE_ANON_KEY
 import { createClient } from 'npm:@supabase/supabase-js@2';
+import { resolveMailer } from '../_shared/mailer.ts';
 
 const cors = {
   'Access-Control-Allow-Origin': '*',
@@ -84,11 +86,9 @@ Deno.serve(async (req) => {
   const { error: tokErr } = await sb.rpc('set_invitation_token', { p_invitation: invitationId, p_token_hash: await sha256Hex(token) });
   if (tokErr) { const m = mapDbError(tokErr.message); return json({ error: m.error }, m.status); }
 
-  const key = Deno.env.get('MAILGUN_API_KEY');
-  const domain = Deno.env.get('MAILGUN_DOMAIN');
-  const from = Deno.env.get('MAILGUN_FROM');
   const site = (Deno.env.get('SITE_URL') ?? '').replace(/\/+$/, '');
-  if (!key || !domain || !from || !site) {
+  const mailer = site ? resolveMailer((n) => Deno.env.get(n), fetch, () => import('../_shared/smtp.ts')) : null;
+  if (!mailer) {
     await sb.rpc('record_invitation_email', { p_invitation: invitationId, p_sent: false, p_error: 'email delivery not configured' });
     return json({ invitation_id: invitationId, emailed: false, reason: 'email_not_configured' });
   }
@@ -116,21 +116,10 @@ CORTEXA Office. Your office never closes. Work never stops.`;
 <p style="font-size:13px;color:#66677A">Create your account with <strong>${esc(email)}</strong> and verify it. The link works for 14 days and only for this address. If you were not expecting this, ignore this message.</p>
 <p style="font-size:12px;color:#66677A">CORTEXA Office. Your office never closes. Work never stops.</p></div>`;
 
-  const host = (Deno.env.get('MAILGUN_REGION') ?? 'eu').toLowerCase() === 'us' ? 'api.mailgun.net' : 'api.eu.mailgun.net';
-  const form = new URLSearchParams({ from, to: email, subject: `You have been invited to ${orgName} on CORTEXA Office`, text, html });
-  try {
-    const r = await fetch(`https://${host}/v3/${domain}/messages`, {
-      method: 'POST',
-      headers: { Authorization: `Basic ${btoa(`api:${key}`)}`, 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: form,
-    });
-    if (!r.ok) {
-      await sb.rpc('record_invitation_email', { p_invitation: invitationId, p_sent: false, p_error: `mail provider returned ${r.status}` });
-      return json({ invitation_id: invitationId, emailed: false, reason: 'provider_error' });
-    }
-  } catch {
-    await sb.rpc('record_invitation_email', { p_invitation: invitationId, p_sent: false, p_error: 'mail provider unreachable' });
-    return json({ invitation_id: invitationId, emailed: false, reason: 'provider_unreachable' });
+  const res = await mailer.send(email, { subject: `You have been invited to ${orgName} on CORTEXA Office`, text, html });
+  if (!res.ok) {
+    await sb.rpc('record_invitation_email', { p_invitation: invitationId, p_sent: false, p_error: res.error ?? 'mail provider error' });
+    return json({ invitation_id: invitationId, emailed: false, reason: res.error?.includes('unreachable') ? 'provider_unreachable' : 'provider_error' });
   }
   await sb.rpc('record_invitation_email', { p_invitation: invitationId, p_sent: true });
   return json({ invitation_id: invitationId, emailed: true });
