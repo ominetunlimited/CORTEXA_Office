@@ -28,7 +28,11 @@ Deno.serve(async (req) => {
     ? { pub: Deno.env.get('VAPID_PUBLIC_KEY')!, priv: Deno.env.get('VAPID_PRIVATE_KEY')!, subject: Deno.env.get('VAPID_SUBJECT')! } : null;
 
   const channels = [...(mailer ? ['email'] : []), ...(vapid ? ['push'] : [])];
-  if (!channels.length) return json({ claimed: 0, note: 'no channel is configured' });
+  if (!channels.length) {
+    // Names only, never values: tells the administrator which secret is missing or misspelt.
+    const need = ['SITE_URL', 'VAPID_PUBLIC_KEY', 'VAPID_PRIVATE_KEY', 'VAPID_SUBJECT', 'SMTP_HOST', 'SMTP_USER', 'SMTP_PASS'];
+    return json({ claimed: 0, note: 'no channel is configured', missing: need.filter((n) => !Deno.env.get(n)) });
+  }
   if (vapid) webpush.setVapidDetails(vapid.subject, vapid.pub, vapid.priv);
 
   const { data, error } = await sb.rpc('claim_deliveries', { p_limit: 100, p_channels: channels });
