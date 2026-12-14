@@ -79,6 +79,7 @@ function PendingInvitations({ orgId, canManage, refreshKey }: { orgId: string; c
   const [rows, setRows] = useState<idn.InvitationRow[] | null>(null);
   const [err, setErr] = useState('');
   const [tick, setTick] = useState(0);
+  const [shown, setShown] = useState<{ id: string; link: string } | null>(null);
   useEffect(() => {
     let alive = true;
     idn.listInvitations(orgId).then((r) => { if (!alive) return; if (r.ok) { setRows(r.data ?? []); setErr(''); } else setErr(r.error ?? 'Could not load invitations.'); });
@@ -91,18 +92,26 @@ function PendingInvitations({ orgId, canManage, refreshKey }: { orgId: string; c
       <p className="px-4 py-2.5 text-[12px] font-semibold text-ink border-b border-line-soft">Pending invitations ({rows.length})</p>
       <ul className="divide-y divide-line-soft">
         {rows.map((r) => (
-          <li key={r.id} className="px-4 py-2.5 flex items-center gap-3 text-[12.5px]">
+          <li key={r.id} className="px-4 py-2.5 flex flex-wrap items-center gap-3 text-[12.5px]">
             <span className="flex-1 min-w-0 truncate"><span className="font-medium text-ink">{r.email}</span><span className="text-ink-faint"> · {r.roles?.name ?? 'Staff'} · expires {new Date(r.expires_at).toLocaleDateString()} · {r.emailed_at ? 'email sent' : r.email_error ? 'email not sent' : 'no email yet'}</span></span>
             {canManage && <button className="btn-ghost btn-sm" onClick={async () => {
               const x = await resendInvite(r.id);
               if (!x.ok) { toast(x.error ?? 'Could not resend.', 'error'); return; }
               toast(x.emailed ? 'Invitation emailed again. The previous link no longer works.' : 'A new link was issued, but no email was sent because email delivery is not configured yet.', x.emailed ? 'success' : 'info'); setTick((t) => t + 1);
             }}>Resend</button>}
+            {canManage && <button className="btn-ghost btn-sm" onClick={async () => {
+              const x = await idn.issueInvitationLink(r.id);
+              if (!x.ok || !x.data) { toast(x.error ?? 'Could not create a link.', 'error'); return; }
+              try { await navigator.clipboard.writeText(x.data.link); toast('Link copied. Send it only to this person. Any earlier link no longer works.'); setShown(null); }
+              catch { setShown({ id: r.id, link: x.data.link }); toast('Copy the link shown below the name.', 'info'); }
+              setTick((t) => t + 1);
+            }}>Copy link</button>}
             {canManage && <button className="btn-ghost btn-sm !text-clay-600" onClick={async () => {
               const x = await idn.revokeInvitation(r.id);
               if (!x.ok) { toast(x.error ?? 'Could not revoke.', 'error'); return; }
               toast('Invitation revoked'); setTick((t) => t + 1);
             }}>Revoke</button>}
+            {shown?.id === r.id && <input readOnly aria-label="Invitation link" className="input basis-full font-mono text-[11px]" value={shown.link} onFocus={(e) => e.currentTarget.select()} />}
           </li>
         ))}
       </ul>
