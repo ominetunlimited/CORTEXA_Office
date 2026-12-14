@@ -4,14 +4,15 @@
 // database scheduler (see the migration), and safe to call at any time: claiming is exclusive and idempotent.
 //
 // Secrets (Supabase > Edge Functions > Secrets, never in the repository):
-//   Email:     MAILGUN_API_KEY, MAILGUN_DOMAIN, MAILGUN_FROM, MAILGUN_REGION (eu | us), SITE_URL
+//   Email:     Mailgun (MAILGUN_API_KEY, MAILGUN_DOMAIN, MAILGUN_FROM, MAILGUN_REGION) or SMTP (SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS, SMTP_FROM), plus SITE_URL
 //   Web push:  VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, VAPID_SUBJECT (a mailto: or https: contact)
 //   Optional:  DISPATCH_SECRET. When set, callers must send it in the x-dispatch-secret header.
 // Provided automatically: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY
 // A channel that is not configured is simply not claimed, so nothing is lost or counted as failed.
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import webpush from 'npm:web-push@3.6.7';
-import { buildDigest, buildEmail, buildPush, sendMailgun, type Delivery, type MailgunConfig } from '../_shared/notify.ts';
+import { buildDigest, buildEmail, buildPush, type Delivery } from '../_shared/notify.ts';
+import { resolveMailer } from '../_shared/mailer.ts';
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 
@@ -22,12 +23,11 @@ Deno.serve(async (req) => {
 
   const sb = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } });
   const site = (Deno.env.get('SITE_URL') ?? '').replace(/\/+$/, '');
-  const mg: MailgunConfig | null = Deno.env.get('MAILGUN_API_KEY') && Deno.env.get('MAILGUN_DOMAIN') && Deno.env.get('MAILGUN_FROM') && site
-    ? { key: Deno.env.get('MAILGUN_API_KEY')!, domain: Deno.env.get('MAILGUN_DOMAIN')!, from: Deno.env.get('MAILGUN_FROM')!, region: Deno.env.get('MAILGUN_REGION') ?? 'eu' } : null;
+  const mailer = site ? resolveMailer((n) => Deno.env.get(n), fetch, () => import('../_shared/smtp.ts')) : null;
   const vapid = Deno.env.get('VAPID_PUBLIC_KEY') && Deno.env.get('VAPID_PRIVATE_KEY') && Deno.env.get('VAPID_SUBJECT') && site
     ? { pub: Deno.env.get('VAPID_PUBLIC_KEY')!, priv: Deno.env.get('VAPID_PRIVATE_KEY')!, subject: Deno.env.get('VAPID_SUBJECT')! } : null;
 
-  const channels = [...(mg ? ['email'] : []), ...(vapid ? ['push'] : [])];
+  const channels = [...(mailer ? ['email'] : []), ...(vapid ? ['push'] : [])];
   if (!channels.length) return json({ claimed: 0, note: 'no channel is configured' });
   if (vapid) webpush.setVapidDetails(vapid.subject, vapid.pub, vapid.priv);
 
@@ -47,12 +47,12 @@ Deno.serve(async (req) => {
   for (const r of emails.filter((x) => x.digest)) { const k = `${r.user_id}:${r.org_id}`; groups.set(k, [...(groups.get(k) ?? []), r]); }
   for (const r of singles) {
     if (!r.email) { await done(r.id, { p_ok: false, p_error: 'no email address on the account', p_suppress: true }); continue; }
-    const res = await sendMailgun(fetch, mg!, r.email, buildEmail(r, site));
+    const res = await mailer!.send(r.email, buildEmail(r, site));
     await done(r.id, { p_ok: res.ok, p_error: res.error ?? null, p_ref: res.ref ?? null, p_permanent: res.permanent ?? false });
   }
   for (const g of groups.values()) {
     if (!g[0].email) { for (const r of g) await done(r.id, { p_ok: false, p_error: 'no email address on the account', p_suppress: true }); continue; }
-    const res = await sendMailgun(fetch, mg!, g[0].email, buildDigest(g, site));
+    const res = await mailer!.send(g[0].email, buildDigest(g, site));
     for (const r of g) await done(r.id, { p_ok: res.ok, p_error: res.error ?? null, p_ref: res.ref ?? null, p_permanent: res.permanent ?? false });
   }
 
