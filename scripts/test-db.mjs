@@ -187,6 +187,23 @@ ok((await fails(`select public.set_invitation_token($1,$2)`, [invG, hash])) !== 
 await as(null);
 ok((await q(`select status from public.invitation_preview($1)`, [tok]))[0].status === 'revoked', 'preview reports revoked status');
 
+// --- Copy invitation link: issuing a link is audited, the old link stops working
+await as(cy);
+const invL = (await q(`select public.invite_staff($1,'copylink@gamma.org','staff') id`, [gamma]))[0].id;
+const tokA = 'c'.repeat(40) + 'A1', tokB = 'd'.repeat(40) + 'B2';
+const hA = (await q(`select encode(sha256(convert_to($1,'utf8')),'hex') h`, [tokA]))[0].h;
+const hB = (await q(`select encode(sha256(convert_to($1,'utf8')),'hex') h`, [tokB]))[0].h;
+await q(`select public.set_invitation_token($1,$2)`, [invL, hA]);
+await q(`select public.set_invitation_token($1,$2)`, [invL, hB]);
+ok((await q(`select count(*)::int n from public.audit_log where action='staff.invitation_link_issued' and entity_id=$1`, [invL]))[0].n === 2, 'each issued link is audited');
+await as(null);
+ok((await q(`select * from public.invitation_preview($1)`, [tokA])).length === 0, 'a replaced link no longer previews');
+ok((await q(`select * from public.invitation_preview($1)`, [tokB])).length === 1, 'the newest link previews');
+await as(dee);
+ok((await fails(`select public.set_invitation_token($1,$2)`, [invL, hA])) !== null, 'non-admin cannot issue a link');
+await as(cy);
+ok(!JSON.stringify(await q(`select detail from public.audit_log where entity_id=$1`, [invL])).includes(hB), 'the audit row never holds the token hash');
+
 // --- Stage 1B: plans, entitlements, billing identity, seats
 await as(ada);
 const subA = (await q(`select plan_key, status from public.subscriptions where org_id=$1`, [alpha]))[0];

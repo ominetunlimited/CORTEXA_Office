@@ -314,6 +314,18 @@ export const sendInvitation = (org: string, email: string, roleKey: string, titl
 /** Issues a fresh link (the previous one stops working) and emails it again. */
 export const resendInvitation = (invitationId: string) => callSend({ invitation_id: invitationId });
 
+/** Issues a fresh single-use link for an administrator to hand over personally (WhatsApp, in person). Only the hash is stored.
+    The previous link, emailed or copied, stops working. The database checks the administrator's permission and audits it. */
+export async function issueInvitationLink(invitationId: string): Promise<Result<{ link: string }>> {
+  const bytes = crypto.getRandomValues(new Uint8Array(32));
+  const token = btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token));
+  const hash = [...new Uint8Array(digest)].map((x) => x.toString(16).padStart(2, '0')).join('');
+  const { error } = await supabase().rpc('set_invitation_token', { p_invitation: invitationId, p_token_hash: hash });
+  if (error) return fail(error);
+  return { ok: true, data: { link: `${window.location.origin}/join?t=${token}` } };
+}
+
 /* ── workspace settings, plan and billing (Stage 1C gap fixes) ─────────────
    Thin wrappers over the server functions. Authority is always decided by
    the database; the interface only decides what to show. */
