@@ -323,9 +323,11 @@ function WorkflowTab() {
 
 /* ── notifications ───────────────────────────────────────────────────── */
 function NotifTab() {
-  const { org, canUser, setNotificationPrefs } = useStore();
+  const { org, canUser, setNotificationPrefs, backend } = useStore();
   const [prefs, setPrefs] = useState(org?.notificationPrefs ?? []);
   if (!org) return null;
+  /* On the live backend the server-side delivery policy is the single source of truth; the demo keeps its local table. */
+  if (backend) return <DeliveryPolicy />;
   const set = (cat: string, key: 'inApp' | 'email' | 'browser', v: boolean) =>
     setPrefs((p) => p.map((x) => (x.category === cat ? { ...x, [key]: v } : x)));
   return (
