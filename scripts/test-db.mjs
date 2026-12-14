@@ -2337,5 +2337,98 @@ ok((await fails(`select public.update_billing_profile($1,'a@b.org')`, [delta])) 
   ok(!!org2, 'second organisation exists for the isolation checks');
 }
 
+// --- Stage 8c-1: two devices at a time
+{
+  const sess = async (sid) => { await db.exec(`select set_config('request.jwt.claims', '${sid ? JSON.stringify({ session_id: sid }) : ''}', false)`); };
+  const S = (n) => `00000000-0000-4000-8000-0000000000${String(n).padStart(2, '0')}`;
+  const seesOrg = async (uid, sid, org) => { await as(uid); await sess(sid); const r = (await q(`select count(*)::int n from public.departments where org_id=$1`, [org]))[0].n; await sess(null); return r > 0; };
+  await db.exec('reset role');
+  for (const n of [1, 2, 3, 4]) await db.query(`insert into auth.sessions (id, user_id) values ($1,$2)`, [S(n), ada]);
+
+  await as(ada); await q(`insert into public.departments (org_id, name, code) values ($1,'Probe','PRB')`, [alpha]);
+  await sess(S(1));
+  ok((await q(`select public.register_device('Chrome · Windows') r`))[0].r.status === 'ok', 'the first device is admitted');
+  await sess(S(2));
+  ok((await q(`select public.register_device('Safari · iOS') r`))[0].r.status === 'ok', 'the second device is admitted');
+  await sess(S(2));
+  ok((await q(`select public.register_device('Safari · iOS') r`))[0].r.status === 'ok', 'registering the same device again is harmless');
+  await sess(S(3));
+  const lim = (await q(`select public.register_device('Firefox · Linux') r`))[0].r;
+  ok(lim.status === 'limit' && lim.max === 2 && lim.devices.length === 2 && lim.devices.every((d) => !d.current), 'a third device is not admitted and is offered the two existing ones');
+  ok(!(await q(`select 1 from public.device_sessions where session_id=$1`, [S(3)])).length, 'and is not recorded');
+  await sess(null);
+
+  ok(await seesOrg(ada, S(1), alpha), 'an admitted device reaches organisation data');
+  ok(!(await seesOrg(ada, S(3), alpha)), 'a device waiting at the limit screen reaches no organisation data');
+  ok(await seesOrg(ada, null, alpha), 'a caller with no session id (service paths, migrations) is unaffected');
+
+  // the chooser
+  await as(ben); await sess(S(55));
+  ok((await fails(`select public.replace_device($1,'x')`, [lim.devices[0].id]))?.includes('device not found'), 'another person cannot sign out my device');
+  await sess(null);
+  await as(ada); await sess(S(3));
+  ok((await fails(`select public.replace_device('${S(9)}','x')`))?.includes('device not found'), 'an unknown device cannot be chosen');
+  const victim = lim.devices.find((d) => d.label.startsWith('Chrome'));
+  const rep = (await q(`select public.replace_device($1,'Firefox · Linux') r`, [victim.id]))[0].r;
+  ok(rep.status === 'ok', 'choosing a device admits this one');
+  await sess(null);
+  ok(!(await seesOrg(ada, S(1), alpha)), 'the signed-out device loses organisation data at once');
+  ok(await seesOrg(ada, S(3), alpha), 'the new device has it');
+  await db.exec('reset role');
+  ok(!(await q(`select 1 from auth.sessions where id=$1`, [S(1)])).length, 'the signed-out device\'s sign-in is ended so it cannot refresh');
+  ok((await q(`select revoked_reason r from public.device_sessions where session_id=$1`, [S(1)]))[0].r === 'replaced by a new sign-in', 'the reason is recorded');
+  await as(ada); await sess(S(1));
+  ok((await q(`select public.register_device('Chrome · Windows') r`))[0].r.status === 'revoked', 'a signed-out device is told so when it checks in');
+  await sess(S(3));
+  ok((await fails(`select public.replace_device('${victim.id}','x')`))?.includes('already registered'), 'a registered device cannot use the chooser');
+
+  // signing out from the Account page
+  const list = (await q(`select public.my_devices() d`))[0].d;
+  ok(list.length === 2 && list.filter((d) => d.current).length === 1, 'my devices lists both, marking this one');
+  await as(ben); await sess(S(1));
+  await as(ben);
+  ok((await fails(`select public.revoke_device($1)`, [list.find((d) => !d.current).id])) !== null, 'another person cannot sign out my device from their account');
+  await sess(null);
+  await as(ada); await sess(S(3));
+  const other = list.find((d) => !d.current);
+  await q(`select public.revoke_device($1)`, [other.id]);
+  await sess(null);
+  ok(!(await seesOrg(ada, S(2), alpha)), 'signing a device out from the Account page takes effect at once');
+
+  // a dead sign-in frees its place
+  await db.exec('reset role');
+  await db.query(`delete from auth.sessions where id=$1`, [S(3)]);
+  await as(ada); await sess(S(4));
+  ok((await q(`select public.register_device('Edge · Windows') r`))[0].r.status === 'ok', 'a device whose sign-in has ended frees its place');
+  await sess(null);
+
+  // the exemption
+  await db.exec('reset role');
+  await db.query(`insert into auth.sessions (id, user_id) select gen_random_uuid(), $1 from generate_series(1,1)`, [dee]);
+  const deeSess = [S(11), S(12), S(13)];
+  for (const id of deeSess) await db.query(`insert into auth.sessions (id, user_id) values ($1,$2)`, [id, dee]);
+  await as(dee);
+  const st = [];
+  for (const id of deeSess) { await sess(id); st.push((await q(`select public.register_device('Browser') r`))[0].r.status); }
+  await sess(null);
+  ok(st.join() === 'ok,ok,limit', 'without the exemption the limit applies to everyone');
+  await db.exec('reset role');
+  await db.query(`update public.platform_settings set value = '["DEE@alpha.org"]'::jsonb where key='sessions.exempt_emails'`);
+  await as(dee); await sess(S(13));
+  ok((await q(`select public.register_device('Browser') r`))[0].r.status === 'ok', 'the master account is exempt (case-insensitive)');
+  await sess(null);
+  await db.exec('reset role');
+  await db.query(`update public.platform_settings set value = '[]'::jsonb where key='sessions.exempt_emails'`);
+
+  // the table
+  await as(ada);
+  ok((await q(`select count(*)::int n from public.device_sessions`))[0].n > 0, 'a person can read their own device records');
+  await as(ben);
+  ok((await q(`select count(*)::int n from public.device_sessions where user_id=$1`, [ada]))[0].n === 0, 'and nobody else\'s');
+  ok((await fails(`insert into public.device_sessions (user_id, session_id, label) values ($1,$2,'x')`, [ben, S(77)])) !== null, 'devices cannot be written directly');
+  await as(null);
+  ok((await fails(`select public.register_device('x')`)) !== null, 'signed-out callers cannot register');
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

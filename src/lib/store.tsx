@@ -28,6 +28,7 @@ import * as decsvc from './dec-service';
 import * as execsvc from './exec-service';
 import * as xedit from './external-edit';
 import * as idn from './identity';
+import * as dev from './devices';
 import { bundledSector, sectorForOrgType, type SectorConfig } from './sectors';
 
 /* Remember a notification link (/?n=<id>) from an email or push alert until the person is signed in. */
@@ -45,7 +46,7 @@ if (BACKEND_MODE && typeof window !== 'undefined') {
 }
 
 type MaybeP<T> = T | Promise<T>;
-export type AuthState = { status: 'booting' | 'out' | 'in' | 'orphan'; email?: string };
+export type AuthState = { status: 'booting' | 'out' | 'in' | 'orphan' | 'device_limit'; email?: string; devices?: dev.DeviceRow[]; max?: number };
 
 /* Backend mode starts from an empty workspace: no demo records, nothing read
    from a previous demo session. Business records are session-only in this
@@ -156,6 +157,7 @@ interface StoreCtx {
   authState: AuthState;
   createWorkspace: (d: { orgName: string; orgType: OrgType; country: string }) => Promise<{ ok: boolean; error?: string }>;
   recheckWorkspace: () => Promise<void>;
+  chooseDeviceToSignOut: (deviceId: string) => Promise<{ ok: boolean; error?: string }>;
   registerSignup: (input: { firstName: string; lastName: string; orgName: string; orgType: OrgType; sector?: string; country: string; email: string; password: string; invited?: boolean }) => MaybeP<{ ok: boolean; error?: string; field?: string }>;
   resendCode: (email: string) => MaybeP<{ ok: boolean; error?: string; waitS?: number }>;
   verifyEmail: (email: string, code: string) => MaybeP<{ ok: boolean; error?: string; expired?: boolean; attemptsLeft?: number }>;
@@ -533,12 +535,17 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     setAuthState({ status: 'in', email: ws.me.email });
   }, [mutate]);
 
+  const pendingUser = React.useRef<{ id: string; email?: string; email_confirmed_at?: string | null; user_metadata?: Record<string, unknown> } | null>(null);
   const hydrate = useCallback(async (user: { id: string; email?: string; email_confirmed_at?: string | null; user_metadata?: Record<string, unknown> }) => {
     if (hydrating.current) return;
     hydrating.current = true;
     try {
       if (!user.email_confirmed_at) { setAuthState({ status: 'out' }); return; }
       const email = (user.email ?? '').toLowerCase();
+      /* Two devices at a time. The server counts; a third device is held at a chooser until one of the others is signed out. */
+      const dv = await dev.registerDevice();
+      if (dv.status === 'revoked') { toast('This device was signed out from another device. Sign in again.', 'info'); await idn.signOut(); setAuthState({ status: 'out' }); return; }
+      if (dv.status === 'limit') { pendingUser.current = user; setAuthState({ status: 'device_limit', email, devices: dv.devices, max: dv.max }); return; }
       const draft = user.user_metadata?.org_draft as idn.OrgDraft | undefined;
       const r = await idn.bootstrap(user.id, email, draft);
       if (!r.ok) { toast(r.error ?? 'Could not open your workspace.', 'error'); await idn.signOut(); setAuthState({ status: 'out' }); return; }
@@ -721,11 +728,41 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     return { ok: true };
   }, [applyWorkspace]);
 
+  /* The person has just authenticated on this device. They pick which of the others to sign out; this one is then admitted. */
+  const chooseDeviceToSignOut = useCallback(async (deviceId: string) => {
+    const user = pendingUser.current;
+    if (!user) return { ok: false, error: 'Sign in again to continue.' };
+    const r = await dev.replaceDevice(deviceId);
+    if (!r.ok) return r;
+    pendingUser.current = null;
+    await hydrate(user);
+    return { ok: true };
+  }, [hydrate]);
+
+  /* While signed in: check in every minute and listen for this device being signed out from another one. */
+  useEffect(() => {
+    if (!BACKEND_MODE || authState.status !== 'in') return;
+    let alive = true; let ch: ReturnType<ReturnType<typeof supabase>['channel']> | null = null;
+    const out = () => { if (alive) { alive = false; logoutRef.current?.('This device was signed out from another device.'); } };
+    const ping = async () => { const r = await dev.registerDevice(); if (r.status === 'revoked') out(); };
+    const timer = window.setInterval(() => { void ping(); }, 60_000);
+    void (async () => {
+      const sid = await dev.currentSessionId();
+      const uid = dbRef.current.session.userId;
+      if (!sid || !uid || !alive) return;
+      ch = supabase().channel(`device:${sid}`).on('postgres_changes',
+        { event: 'UPDATE', schema: 'public', table: 'device_sessions', filter: `user_id=eq.${uid}` },
+        (payload) => { const n = payload.new as { session_id?: string; revoked_at?: string | null }; if (n.session_id === sid && n.revoked_at) out(); }).subscribe();
+    })();
+    return () => { alive = false; window.clearInterval(timer); if (ch) void supabase().removeChannel(ch); };
+  }, [authState.status]);
+
   const recheckWorkspace = useCallback(async () => {
     const sess = await idn.currentSession();
     if (sess) { hydrating.current = false; await hydrate(sess.user); }
   }, [hydrate]);
 
+  const logoutRef = React.useRef<((reason?: string) => void) | null>(null);
   const logout = useCallback((reason?: string) => {
     if (BACKEND_MODE) void idn.signOut();
     mutate((dd) => {
@@ -737,6 +774,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     });
     if (reason) toast(reason, 'info');
   }, [mutate, me, toast]);
+  logoutRef.current = logout;
 
   /* ── signup, verification & onboarding ── */
 
@@ -3166,7 +3204,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const value: StoreCtx = {
     db, me, org, departments, users, route, nav,
-    backend: BACKEND_MODE, lastInviteEmailed: () => lastInviteEmailed.current, resendInvite, authState, createWorkspace, recheckWorkspace,
+    backend: BACKEND_MODE, lastInviteEmailed: () => lastInviteEmailed.current, resendInvite, authState, createWorkspace, recheckWorkspace, chooseDeviceToSignOut,
     login, demoLogin, logout,
     registerSignup, resendCode, verifyEmail, changeSignupEmail, demoMailFor,
     completeSetup, changePassword, updateProfile,

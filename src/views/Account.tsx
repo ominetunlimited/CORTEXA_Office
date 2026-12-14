@@ -5,6 +5,7 @@ import { useStore } from '../lib/store';
 import { PageHead, Tabs, Field, Chip, Avatar, Confirm } from '../components/ui';
 import { PasswordField, PasswordMeter, CountrySelect, Spinner, Alert } from '../components/authbits';
 import { COUNTRIES } from '../lib/security';
+import * as dev from '../lib/devices';
 import { cx, relTime, fmtDateTime, fileSizeLabel } from '../lib/utils';
 import { getOfflineDocs, removeDocOffline, offlineStorageKb, queueSize } from '../lib/offline';
 import {
@@ -13,7 +14,7 @@ import {
 import { IcCheck, IcShield, IcLock, IcLogout, IcClock, IcArchive, IcFile, IcFingerprint } from '../components/icons';
 
 export function Account() {
-  const { me, departments } = useStore();
+  const { me, departments, backend } = useStore();
   const [tab, setTab] = useState('profile');
   if (!me) return null;
   const dept = departments.find((dp) => dp.id === me.departmentId);
@@ -35,6 +36,7 @@ export function Account() {
       <Tabs active={tab} onChange={setTab} tabs={[
         { id: 'profile', label: 'Profile' },
         { id: 'security', label: 'Security' },
+        ...(backend ? [{ id: 'devices', label: 'Devices' }] : []),
         { id: 'activity', label: 'Login activity' },
         { id: 'notifications', label: 'Notifications' },
         { id: 'cloud', label: 'Cloud storage' },
@@ -43,6 +45,7 @@ export function Account() {
       <div className="pt-4">
         {tab === 'profile' && <ProfileTab />}
         {tab === 'security' && <SecurityTab />}
+        {tab === 'devices' && backend && <DevicesTab />}
         {tab === 'activity' && <ActivityTab />}
         {tab === 'notifications' && <NotificationPreferences />}
         {tab === 'cloud' && <CloudConnections scope="personal" />}
@@ -199,6 +202,47 @@ function SecurityTab() {
 }
 
 /* ── login activity ──────────────────────────────────────────────────── */
+function DevicesTab() {
+  const { toast } = useStore();
+  const [rows, setRows] = useState<dev.DeviceRow[] | null>(null);
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState('');
+  const load = React.useCallback(async () => {
+    const r = await dev.myDevices();
+    if (r.ok) { setRows(r.data ?? []); setErr(''); } else setErr(r.error ?? 'Could not load your devices.');
+  }, []);
+  React.useEffect(() => { void load(); }, [load]);
+  const out = async (d: dev.DeviceRow) => {
+    setBusy(d.id);
+    const r = await dev.revokeDevice(d.id);
+    setBusy('');
+    if (!r.ok) { toast(r.error ?? 'Could not sign that device out.', 'error'); return; }
+    toast(`${d.label} was signed out.`);
+    void load();
+  };
+  return (
+    <div className="card max-w-xl overflow-hidden">
+      <div className="px-5 py-4 border-b border-line-soft">
+        <p className="font-semibold text-[14px] text-ink">Devices signed in to your account</p>
+        <p className="text-[12.5px] text-ink-faint mt-0.5">You can be signed in on two devices at a time. Signing a device out ends its access immediately.</p>
+      </div>
+      {err && <div className="p-4"><Alert>{err}</Alert></div>}
+      {!rows && !err && <p className="p-5 text-[13px] text-ink-faint" role="status">Loading…</p>}
+      <ul className="divide-y divide-line-soft" aria-label="Devices">
+        {(rows ?? []).map((d) => (
+          <li key={d.id} className="px-5 py-3 flex items-center gap-3">
+            <span className="flex-1 min-w-0">
+              <span className="block text-[13.5px] font-semibold text-ink truncate">{d.label}{d.current && <span className="chip bg-pine-100 text-pine-700 ml-2">This device</span>}</span>
+              <span className="block text-[11.5px] text-ink-faint">Last active {d.lastSeenAt ? relTime(d.lastSeenAt) : 'unknown'} · signed in {d.createdAt ? new Date(d.createdAt).toLocaleDateString() : ''}</span>
+            </span>
+            {!d.current && <button className="btn-ghost btn-sm !text-clay-600" onClick={() => out(d)} disabled={busy !== ''} aria-label={`Sign out ${d.label}`}>{busy === d.id ? <><Spinner /> Signing out…</> : 'Sign out'}</button>}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 function ActivityTab() {
   const { securityLog } = useStore();
   if (securityLog.length === 0) return <p className="text-[13px] text-ink-faint py-8 text-center">No security events recorded yet.</p>;
