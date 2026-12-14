@@ -5,6 +5,7 @@ import { GlobalSearch } from './components/shell';
 import { Login } from './views/Login';
 import { Welcome } from './views/Welcome';
 import { NoWorkspace } from './views/NoWorkspace';
+import { DeviceLimit } from './views/DeviceLimit';
 import { Join, type JoinInvite } from './views/Join';
 import { SetupWizard } from './views/Login';
 import { LaunchScreen } from './components/Launch';
@@ -116,6 +117,7 @@ function Router() {
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   if (authState.status === 'booting') return <div className="min-h-screen grid place-items-center bg-paper" role="status" aria-live="polite"><span className="text-[13px] text-ink-faint">Opening your workspace…</span></div>;
   if (!me && authState.status === 'orphan') return <NoWorkspace />;
+  if (!me && authState.status === 'device_limit') return <DeviceLimit />;
   if (!me) return <PublicGate />;
   if (org && !org.setupComplete && canUser('manageOrg')) return <SetupWizard />;
 
