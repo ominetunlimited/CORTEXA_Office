@@ -2320,5 +2320,23 @@ ok((await fails(`select public.update_billing_profile($1,'a@b.org')`, [delta])) 
   ok(!!org2, 'second organisation exists for the isolation checks');
 }
 
+// ---------------------------------------------------------------------------
+// Stage 8b: instant dispatch wake-up never blocks a notification
+// ---------------------------------------------------------------------------
+{
+  await db.exec('reset role');
+  const u1 = await mk('s8b.owner@instant.org'), u2 = await mk('s8b.staff@instant.org');
+  await as(u1); const org = (await q(`select public.create_organisation('Instant Org','ngo') id`))[0].id;
+  await q(`select public.invite_staff($1,'s8b.staff@instant.org','staff')`, [org]);
+  await as(u2); await q(`select public.accept_invitations()`);
+  await db.exec('reset role');
+  await db.exec(`insert into public.platform_settings (key, value) values ('notifications.dispatch_url', '"https://example.invalid/functions/v1/dispatch-notifications"') on conflict (key) do update set value = excluded.value`);
+  await db.exec(`select set_config('request.jwt.claim.sub','',false)`);
+  await q(`select private.notify($1,$2,'Tasks','Instant check','body',null::jsonb)`, [org, u2]);
+  ok((await q(`select count(*)::int n from public.notification_deliveries d join public.notifications n on n.id=d.notification_id where n.title='Instant check'`))[0].n === 1,
+    'a notification is still delivered to the queue when the dispatch address is set but the wake-up cannot run');
+  await db.exec(`delete from public.platform_settings where key = 'notifications.dispatch_url'`);
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
