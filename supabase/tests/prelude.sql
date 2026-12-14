@@ -31,3 +31,7 @@ alter table storage.objects enable row level security;
 grant usage on schema storage to anon, authenticated;
 grant select, insert, update, delete on storage.objects to authenticated;
 grant select on storage.buckets to authenticated;
+
+-- The platform's service role (used by the notification sender).
+create role service_role nologin;
+grant usage on schema public to service_role;

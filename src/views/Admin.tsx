@@ -8,6 +8,7 @@ import { cx, fmtDateTime, pad, relTime } from '../lib/utils';
 import { WorkspaceTab, ServerModulesTab, PlanTab } from './WorkspaceSettings';
 import { CloudConnections } from '../components/CloudStorage';
 import { OfficesTab } from './OfficesAdmin';
+import { DeliveryPolicy } from '../components/NotificationSettings';
 import { BACKEND_MODE } from '../lib/supabase';
 import { IcShield, IcPlus, IcSearch, IcCheck, IcX, IcAlert, IcStamp, IcUsers, IcSpark, IcLogout, IcLock } from '../components/icons';
 
@@ -328,6 +329,7 @@ function NotifTab() {
   const set = (cat: string, key: 'inApp' | 'email' | 'browser', v: boolean) =>
     setPrefs((p) => p.map((x) => (x.category === cat ? { ...x, [key]: v } : x)));
   return (
+    <>
     <div className="card p-4 max-w-2xl">
       <p className="label">Notification channels by category</p>
       <p className="text-[12.5px] text-ink-soft mb-3">In-app delivery is live in this demo. Email dispatch uses the configured transactional provider; SMS & WhatsApp channels are provider-ready.</p>
@@ -348,6 +350,8 @@ function NotifTab() {
       </table>
       <button className="btn-primary mt-4" disabled={!canUser('manageOrg')} onClick={() => setNotificationPrefs(prefs)}>Save preferences</button>
     </div>
+    <DeliveryPolicy />
+    </>
   );
 }
 

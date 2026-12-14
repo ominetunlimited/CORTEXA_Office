@@ -1,0 +1,81 @@
+// Edge Function: dispatch-notifications
+// Works through the delivery queue: claims due email and web push deliveries from the database, sends them, and
+// reports each outcome so the database can retry with back-off or flag a failure. Called once a minute by the
+// database scheduler (see the migration), and safe to call at any time: claiming is exclusive and idempotent.
+//
+// Secrets (Supabase > Edge Functions > Secrets, never in the repository):
+//   Email:     MAILGUN_API_KEY, MAILGUN_DOMAIN, MAILGUN_FROM, MAILGUN_REGION (eu | us), SITE_URL
+//   Web push:  VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, VAPID_SUBJECT (a mailto: or https: contact)
+//   Optional:  DISPATCH_SECRET. When set, callers must send it in the x-dispatch-secret header.
+// Provided automatically: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY
+// A channel that is not configured is simply not claimed, so nothing is lost or counted as failed.
+import { createClient } from 'npm:@supabase/supabase-js@2';
+import webpush from 'npm:web-push@3.6.7';
+import { buildDigest, buildEmail, buildPush, sendMailgun, type Delivery, type MailgunConfig } from '../_shared/notify.ts';
+
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+
+Deno.serve(async (req) => {
+  if (req.method !== 'POST') return json({ error: 'Method not allowed' }, 405);
+  const secret = Deno.env.get('DISPATCH_SECRET');
+  if (secret && req.headers.get('x-dispatch-secret') !== secret) return json({ error: 'Not allowed' }, 401);
+
+  const sb = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } });
+  const site = (Deno.env.get('SITE_URL') ?? '').replace(/\/+$/, '');
+  const mg: MailgunConfig | null = Deno.env.get('MAILGUN_API_KEY') && Deno.env.get('MAILGUN_DOMAIN') && Deno.env.get('MAILGUN_FROM') && site
+    ? { key: Deno.env.get('MAILGUN_API_KEY')!, domain: Deno.env.get('MAILGUN_DOMAIN')!, from: Deno.env.get('MAILGUN_FROM')!, region: Deno.env.get('MAILGUN_REGION') ?? 'eu' } : null;
+  const vapid = Deno.env.get('VAPID_PUBLIC_KEY') && Deno.env.get('VAPID_PRIVATE_KEY') && Deno.env.get('VAPID_SUBJECT') && site
+    ? { pub: Deno.env.get('VAPID_PUBLIC_KEY')!, priv: Deno.env.get('VAPID_PRIVATE_KEY')!, subject: Deno.env.get('VAPID_SUBJECT')! } : null;
+
+  const channels = [...(mg ? ['email'] : []), ...(vapid ? ['push'] : [])];
+  if (!channels.length) return json({ claimed: 0, note: 'no channel is configured' });
+  if (vapid) webpush.setVapidDetails(vapid.subject, vapid.pub, vapid.priv);
+
+  const { data, error } = await sb.rpc('claim_deliveries', { p_limit: 100, p_channels: channels });
+  if (error) return json({ error: 'could not read the queue' }, 500);
+  const rows = (data ?? []) as Delivery[];
+  const stats = { claimed: rows.length, sent: 0, retried: 0, failed: 0, suppressed: 0 };
+  const done = async (id: string, args: Record<string, unknown>) => {
+    const { data: r } = await sb.rpc('complete_delivery', { p_id: id, ...args });
+    if (r === 'sent') stats.sent++; else if (r === 'pending') stats.retried++; else if (r === 'failed') stats.failed++; else if (r === 'suppressed') stats.suppressed++;
+  };
+
+  // Email. Daily digests collapse to one message per person and organisation.
+  const emails = rows.filter((r) => r.channel === 'email');
+  const singles = emails.filter((r) => !r.digest);
+  const groups = new Map<string, Delivery[]>();
+  for (const r of emails.filter((x) => x.digest)) { const k = `${r.user_id}:${r.org_id}`; groups.set(k, [...(groups.get(k) ?? []), r]); }
+  for (const r of singles) {
+    if (!r.email) { await done(r.id, { p_ok: false, p_error: 'no email address on the account', p_suppress: true }); continue; }
+    const res = await sendMailgun(fetch, mg!, r.email, buildEmail(r, site));
+    await done(r.id, { p_ok: res.ok, p_error: res.error ?? null, p_ref: res.ref ?? null, p_permanent: res.permanent ?? false });
+  }
+  for (const g of groups.values()) {
+    if (!g[0].email) { for (const r of g) await done(r.id, { p_ok: false, p_error: 'no email address on the account', p_suppress: true }); continue; }
+    const res = await sendMailgun(fetch, mg!, g[0].email, buildDigest(g, site));
+    for (const r of g) await done(r.id, { p_ok: res.ok, p_error: res.error ?? null, p_ref: res.ref ?? null, p_permanent: res.permanent ?? false });
+  }
+
+  // Web push to every device the person has registered. A device the browser has dropped (404 or 410) is forgotten.
+  for (const r of rows.filter((x) => x.channel === 'push')) {
+    const { data: targets } = await sb.rpc('push_targets', { p_user: r.user_id });
+    const devices = (targets ?? []) as { endpoint: string; p256dh: string; auth: string }[];
+    if (!devices.length) { await done(r.id, { p_ok: false, p_error: 'no registered device', p_suppress: true }); continue; }
+    const payload = JSON.stringify(buildPush(r, site));
+    let delivered = 0, transient = false, lastErr = '';
+    for (const d of devices) {
+      try {
+        await webpush.sendNotification({ endpoint: d.endpoint, keys: { p256dh: d.p256dh, auth: d.auth } }, payload, { TTL: 3600 });
+        delivered++;
+      } catch (e) {
+        const code = (e as { statusCode?: number }).statusCode ?? 0;
+        if (code === 404 || code === 410) await sb.rpc('drop_push_subscription', { p_endpoint: d.endpoint });
+        else { transient = true; lastErr = `push service returned ${code || 'an error'}`; }
+      }
+    }
+    if (delivered > 0) await done(r.id, { p_ok: true });
+    else if (transient) await done(r.id, { p_ok: false, p_error: lastErr });
+    else await done(r.id, { p_ok: false, p_error: 'every registered device had expired', p_suppress: true });
+  }
+  return json(stats);
+});

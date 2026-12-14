@@ -8,7 +8,7 @@
    Everything resolves relative to the worker's own scope, so the worker is
    safe whether CORTEXA is hosted at a domain root or a sub-path.           */
 
-const CACHE = 'cortexa-shell-v7';
+const CACHE = 'cortexa-shell-v8';
 
 self.addEventListener('install', (event) => {
   const shell = ['./', './index.html', './manifest.webmanifest', './favicon.svg', './favicon.ico',
@@ -79,6 +79,40 @@ self.addEventListener('fetch', (event) => {
         })
         .catch(() => hit);
       return hit || network;
+    })
+  );
+});
+
+
+/* Web push (Stage 8). The payload only ever names a kind of item and a link; it never carries the item itself.
+   The alert uses the full-colour icon everywhere and a monochrome badge where the platform supports one
+   (Android and Windows). iOS ignores a custom small monochrome icon and shows the app icon instead. */
+self.addEventListener('push', (event) => {
+  let data = {};
+  try { data = event.data ? event.data.json() : {}; } catch { data = {}; }
+  const title = typeof data.title === 'string' && data.title ? data.title.slice(0, 80) : 'CORTEXA';
+  const body = typeof data.body === 'string' && data.body ? data.body.slice(0, 140) : 'You have a notification.';
+  event.waitUntil(self.registration.showNotification(title, {
+    body,
+    icon: './icons/icon-192.png',
+    badge: './icons/badge-mono-96.png',
+    tag: typeof data.tag === 'string' ? data.tag : 'cortexa',
+    data: { url: typeof data.url === 'string' ? data.url : './' },
+  }));
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  let target = new URL('./', self.location.href).href;
+  try {
+    const u = new URL(event.notification.data && event.notification.data.url, self.location.href);
+    if (u.origin === self.location.origin) target = u.href;      /* never follow a link to another site */
+  } catch { /* keep the app root */ }
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
+      const open = list.find((c) => c.url.startsWith(self.location.origin));
+      if (open) return open.focus().then(() => (open.navigate ? open.navigate(target) : undefined)).catch(() => self.clients.openWindow(target));
+      return self.clients.openWindow(target);
     })
   );
 });
