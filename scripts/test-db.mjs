@@ -348,6 +348,18 @@ ok((await fails(`select public.update_billing_profile($1,'a@b.org')`, [delta])) 
   ok((await fails(`update public.org_config set config='{}'::jsonb where org_id=$1`, [uniB])) !== null || (await q(`select config from public.org_config where org_id=$1`, [uniB]))[0].config.terminology !== undefined, 'configuration is not writable directly');
   await as(null);
   ok((await fails(`select * from public.org_config`)) !== null, 'anon cannot read organisation configuration');
+  // Stage 8c-3: organisation lock-screen policy
+  await as(uma);
+  await q(`select public.update_org_config($1,'lock_screen',$2::jsonb)`, [uniA, JSON.stringify({ mode: 'fixed', background: 'workspace' })]);
+  ok((await q(`select config->'lock_screen'->>'background' b, config->'lock_screen'->>'mode' m from public.org_config where org_id=$1`, [uniA]))[0].m === 'fixed', 'an administrator can fix the lock-screen background for the organisation');
+  ok((await fails(`select public.update_org_config($1,'lock_screen',$2::jsonb)`, [uniA, JSON.stringify({ mode: 'whatever' })])) !== null, 'an unknown lock-screen mode is refused');
+  ok((await fails(`select public.update_org_config($1,'lock_screen',$2::jsonb)`, [uniA, JSON.stringify({ mode: 'fixed', background: 'https://evil.example/x.png' })])) !== null, 'a lock-screen background must be a plain key, never a web address');
+  ok((await fails(`select public.update_org_config($1,'lock_screen',$2::jsonb)`, [uniA, JSON.stringify({ mode: 'user', extra: 1 })])) !== null, 'extra lock-screen fields are refused');
+  ok((await q(`select count(*)::int n from public.audit_log where org_id=$1 and action='config.updated' and detail->>'section'='lock_screen'`, [uniA]))[0].n === 1, 'the policy change is audited');
+  await as(vic);
+  ok((await fails(`select public.update_org_config($1,'lock_screen',$2::jsonb)`, [uniA, JSON.stringify({ mode: 'user' })])) !== null, 'cross-tenant: another organisation cannot change the policy');
+  await db.exec('reset role');
+
   ok((await fails(`select public.set_org_module($1,'matters',true)`, [uniA])) !== null, 'anon cannot switch modules');
 
   // a member without org.manage
@@ -2428,6 +2440,41 @@ ok((await fails(`select public.update_billing_profile($1,'a@b.org')`, [delta])) 
   ok((await fails(`insert into public.device_sessions (user_id, session_id, label) values ($1,$2,'x')`, [ben, S(77)])) !== null, 'devices cannot be written directly');
   await as(null);
   ok((await fails(`select public.register_device('x')`)) !== null, 'signed-out callers cannot register');
+}
+
+// --- Stage 8c-2: own profile and personal settings
+{
+  const px = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQEASABIAAD/2wBD';
+  await as(ada);
+  const p0 = (await q(`select public.my_profile() p`))[0].p;
+  ok(p0.email && p0.avatar === null && JSON.stringify(p0.preferences) === '{}', 'a new profile has no photo and no settings');
+  await q(`select public.update_my_profile('Ada N. Eze','+234 800 000 0000','Nigeria',$1)`, [px]);
+  const p1 = (await q(`select public.my_profile() p`))[0].p;
+  ok(p1.name === 'Ada N. Eze' && p1.phone === '+234 800 000 0000' && p1.country === 'Nigeria' && p1.avatar === px, 'name, phone, country and photo are saved');
+  await q(`select public.update_my_profile(null,null,null,null)`);
+  ok((await q(`select public.my_profile() p`))[0].p.avatar === px, 'null leaves fields alone');
+  await q(`select public.update_my_profile(null,'',null,'remove')`);
+  const p2 = (await q(`select public.my_profile() p`))[0].p;
+  ok(p2.avatar === null && p2.phone === null && p2.name === 'Ada N. Eze', 'an empty value clears a field and remove clears the photo');
+  ok((await fails(`select public.update_my_profile('  ',null,null,null)`))?.includes('name is required'), 'a blank name is refused');
+  ok((await fails(`select public.update_my_profile(null,null,null,'data:text/html;base64,PHNjcmlwdD4=')`)) !== null, 'a photo must be a jpeg, png or webp image');
+  ok((await fails(`select public.update_my_profile(null,null,null,'javascript:alert(1)')`)) !== null, 'a script URL is refused as a photo');
+  ok((await fails(`select public.update_my_profile(null,null,null,$1)`, ['data:image/png;base64,' + 'A'.repeat(200001)])) !== null, 'an oversized photo is refused');
+
+  const pr = (await q(`select public.update_my_preferences('{"lock_minutes":10,"lock_background":"hero-office"}'::jsonb) p`))[0].p;
+  ok(pr.lock_minutes === 10 && pr.lock_background === 'hero-office', 'lock settings are saved');
+  const pr2 = (await q(`select public.update_my_preferences('{"lock_minutes":0}'::jsonb) p`))[0].p;
+  ok(pr2.lock_minutes === 0 && pr2.lock_background === 'hero-office', 'settings merge instead of replacing each other');
+  for (const bad of ['{"lock_minutes":-1}', '{"lock_minutes":241}', '{"lock_minutes":2.5}', '{"lock_minutes":"5"}', '{"lock_background":"../x"}', '{"lock_background":5}', '{"is_admin":true}', '[]'])
+    ok((await fails(`select public.update_my_preferences('${bad}'::jsonb)`)) !== null, `settings ${bad} are refused`);
+
+  await as(ben);
+  ok((await q(`select public.my_profile() p`))[0].p.email !== p0.email, 'each person reads only their own profile');
+  await db.exec('reset role');
+  ok((await q(`select avatar is null a from public.profiles where id=$1`, [ben]))[0].a === true, 'ben\'s own photo is untouched by ada\'s changes');
+  await as(null);
+  ok((await fails(`select public.my_profile()`)) !== null, 'signed-out callers cannot read a profile');
+  ok((await fails(`select public.update_my_preferences('{}'::jsonb)`)) !== null, 'signed-out callers cannot save settings');
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

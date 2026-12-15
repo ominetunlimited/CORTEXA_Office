@@ -26,3 +26,12 @@ export function supabase(): SupabaseClient {
   }
   return client;
 }
+
+/** A separate, non-persistent client used only to re-check a password on the lock screen.
+    It never touches the stored session and is signed out locally straight away. */
+export function throwawayClient(): SupabaseClient {
+  if (!BACKEND_CONFIGURED) throw new Error('The secure backend is not configured for this deployment.');
+  return createClient(url!, key!, {
+    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false, storageKey: `cortexa-unlock-${Math.random().toString(36).slice(2)}` },
+  });
+}

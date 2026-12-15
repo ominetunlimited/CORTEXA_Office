@@ -1,4 +1,7 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
+import { MyTemporaryAccess } from '../components/AccessGrants';
+import { usePrefs } from '../lib/usePrefs';
+import { LOCK_BACKGROUNDS, LOCK_EVENT, LOCK_MINUTE_CHOICES, backgroundStyle, normalisePolicy, photoToAvatar } from '../lib/lock';
 import { CloudConnections } from '../components/CloudStorage';
 import { NotificationPreferences } from '../components/NotificationSettings';
 import { useStore } from '../lib/store';
@@ -23,7 +26,7 @@ export function Account() {
       <PageHead kicker="Your account" title="Profile & security"
         sub="Manage how you appear on the register, how you authenticate, and which devices hold live sessions." />
       <div className="card p-4 mb-4 flex items-center gap-4">
-        <Avatar name={me.name} color={me.color} size={52} />
+        <Avatar name={me.name} color={me.color} size={52} photo={me.photo} />
         <div className="min-w-0">
           <p className="font-display font-bold text-[17px] text-ink">{me.name}</p>
           <p className="text-[12.5px] text-ink-faint">{me.title} · {dept?.name ?? 'No department'}</p>
@@ -36,7 +39,8 @@ export function Account() {
       <Tabs active={tab} onChange={setTab} tabs={[
         { id: 'profile', label: 'Profile' },
         { id: 'security', label: 'Security' },
-        ...(backend ? [{ id: 'devices', label: 'Devices' }] : []),
+        { id: 'lock', label: 'Screen lock' },
+        ...(backend ? [{ id: 'devices', label: 'Devices' }, { id: 'access', label: 'Temporary access' }] : []),
         { id: 'activity', label: 'Login activity' },
         { id: 'notifications', label: 'Notifications' },
         { id: 'cloud', label: 'Cloud storage' },
@@ -45,7 +49,9 @@ export function Account() {
       <div className="pt-4">
         {tab === 'profile' && <ProfileTab />}
         {tab === 'security' && <SecurityTab />}
+        {tab === 'lock' && <LockTab />}
         {tab === 'devices' && backend && <DevicesTab />}
+        {tab === 'access' && backend && <MyTemporaryAccess />}
         {tab === 'activity' && <ActivityTab />}
         {tab === 'notifications' && <NotificationPreferences />}
         {tab === 'cloud' && <CloudConnections scope="personal" />}
@@ -57,7 +63,9 @@ export function Account() {
 
 /* ── profile ─────────────────────────────────────────────────────────── */
 function ProfileTab() {
-  const { me, updateProfile } = useStore();
+  const { me, updateProfile, setProfilePhoto, backend } = useStore();
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [pBusy, setPBusy] = useState(false);
   const [name, setName] = useState(me?.name ?? '');
   const [title, setTitle] = useState(me?.title ?? '');
   const [phone, setPhone] = useState((me?.phone ?? '').replace(/^\+\d+\s?/, ''));
@@ -69,19 +77,41 @@ function ProfileTab() {
   const save = async () => {
     if (!name.trim()) { setErr('Name cannot be empty.'); return; }
     setErr(''); setBusy(true);
-    await new Promise((r) => setTimeout(r, 450));
-    updateProfile({ name: name.trim(), title: title.trim(), phone: phone ? `${dial} ${phone}`.trim() : undefined, country });
+    const r = await updateProfile({ name: name.trim(), title: title.trim(), phone: phone ? `${dial} ${phone}`.trim() : undefined, country });
+    if (!r.ok) setErr(r.error ?? 'Could not save your details.');
     setBusy(false);
+  };
+
+  const pickPhoto = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const f = e.target.files?.[0]; e.target.value = '';
+    if (!f) return;
+    setErr(''); setPBusy(true);
+    try { const url = await photoToAvatar(f); const r = await setProfilePhoto(url); if (!r.ok) setErr(r.error ?? 'Could not save your photo.'); }
+    catch (x) { setErr(x instanceof Error ? x.message : 'That picture could not be used.'); }
+    setPBusy(false);
   };
 
   return (
     <div className="card p-5 max-w-xl space-y-4">
       {err && <Alert>{err}</Alert>}
+      <div className="flex items-center gap-4">
+        <Avatar name={me?.name ?? ''} color={me?.color ?? '#146355'} size={64} photo={me?.photo} />
+        <div>
+          <p className="label">Profile picture</p>
+          <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" aria-label="Choose a profile picture" onChange={pickPhoto} />
+          <div className="flex gap-2">
+            <button type="button" className="btn-ghost btn-sm" disabled={pBusy} onClick={() => fileRef.current?.click()}>{pBusy ? 'Saving…' : me?.photo ? 'Change picture' : 'Upload picture'}</button>
+            {me?.photo && <button type="button" className="btn-ghost btn-sm" disabled={pBusy} onClick={async () => { setPBusy(true); await setProfilePhoto(undefined); setPBusy(false); }}>Remove</button>}
+          </div>
+          <p className="text-[11.5px] text-ink-faint mt-1">JPEG, PNG or WebP. It is cropped to a square and shrunk before saving.</p>
+        </div>
+      </div>
       <Field label="Full name" req>
         <input className="input" value={name} onChange={(e) => setName(e.target.value)} />
       </Field>
       <Field label="Job title">
-        <input className="input" value={title} onChange={(e) => setTitle(e.target.value)} />
+        <input className="input" value={title} onChange={(e) => setTitle(e.target.value)} readOnly={backend} aria-readonly={backend} />
+        {backend && <span className="text-[11.5px] text-ink-faint">Your job title is set by your organisation administrator.</span>}
       </Field>
       <div className="grid sm:grid-cols-2 gap-4">
         <Field label={`Telephone (${dial})`}>
@@ -97,6 +127,53 @@ function ProfileTab() {
         <p className="text-[13px] text-ink-faint flex items-center gap-2"><IcLock size={13} /> {me?.email} — email changes are processed by your Organisation Admin.</p>
       </div>
       <button className="btn-primary" onClick={save} disabled={busy}>{busy ? <><Spinner /> Saving…</> : 'Save changes'}</button>
+    </div>
+  );
+}
+
+/* ── screen lock ─────────────────────────────────────────────────────── */
+
+function LockTab() {
+  const { me, toast, sector } = useStore();
+  const { prefs, loaded, save } = usePrefs(me?.id);
+  const policy = normalisePolicy(sector?.lock_screen);
+  const fixed = policy.mode === 'fixed';
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const apply = async (patch: Partial<typeof prefs>) => {
+    setBusy(true); setErr('');
+    const r = await save(patch);
+    setBusy(false);
+    if (!r.ok) setErr(r.error ?? 'Could not save that setting.'); else toast('Setting saved', 'success');
+  };
+  return (
+    <div className="card p-5 max-w-xl space-y-5">
+      {err && <Alert>{err}</Alert>}
+      <div>
+        <p className="font-display font-bold text-[15px] text-ink">Lock this screen</p>
+        <p className="text-[12.5px] text-ink-faint mt-0.5">Hides your workspace behind your password. You stay signed in, and drafts are kept. Shortcut: Ctrl+Alt+L (Cmd+Option+L on a Mac).</p>
+        <button type="button" className="btn-primary mt-3" onClick={() => window.dispatchEvent(new Event(LOCK_EVENT))}><IcLock size={14} /> Lock now</button>
+      </div>
+      <Field label="Lock automatically when I am idle">
+        <select className="input" value={prefs.lockMinutes} disabled={busy || !loaded} onChange={(e) => void apply({ lockMinutes: Number(e.target.value) })} aria-label="Minutes idle before the screen locks">
+          {LOCK_MINUTE_CHOICES.map((m) => <option key={m} value={m}>{m === 0 ? 'Never (lock only when I choose)' : m === 60 ? 'After 1 hour' : `After ${m} minute${m === 1 ? '' : 's'}`}</option>)}
+        </select>
+      </Field>
+      <fieldset>
+        <legend className="label">Lock screen background</legend>
+        {fixed && <p className="text-[12px] text-ink-soft mb-1">Your organisation uses the same background for everyone: {LOCK_BACKGROUNDS.find((b) => b.key === policy.background)?.label}.</p>}
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 mt-1.5">
+          {LOCK_BACKGROUNDS.map((b) => (
+            <label key={b.key} className={cx('rounded-lg overflow-hidden border-2 cursor-pointer block', prefs.lockBackground === b.key ? 'border-[var(--accent)]' : 'border-line')}>
+              <input type="radio" name="lock-bg" className="sr-only" checked={(fixed ? policy.background : prefs.lockBackground) === b.key} disabled={busy || !loaded || fixed} onChange={() => void apply({ lockBackground: b.key })} />
+              {b.src ? <img src={b.src} alt="" className="h-20 w-full object-cover" /> : <span className="block h-20 w-full" style={{ background: backgroundStyle(b) }} aria-hidden="true" />}
+              <span className="block text-[12px] px-2 py-1.5 text-ink">{b.label}{(fixed ? policy.background : prefs.lockBackground) === b.key ? ' (selected)' : ''}</span>
+            </label>
+          ))}
+        </div>
+      </fieldset>
+      <p className="text-[11.5px] text-ink-faint">The lock is a screen cover for an unattended desk. It does not replace signing out on a shared computer. {''}
+        With a timer set, automatic sign-out after inactivity is extended to four hours, because the lock protects the screen in the meantime.</p>
     </div>
   );
 }

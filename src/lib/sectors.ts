@@ -28,6 +28,7 @@ export interface SectorConfig {
   reports?: { key: string; title: string }[];
   onboarding?: { key: string; title: string }[];
   privacy?: Record<string, unknown>;
+  lock_screen?: { mode: 'user' | 'fixed'; background?: string };
 }
 
 const ALL: Record<SectorKey, SectorConfig> = {

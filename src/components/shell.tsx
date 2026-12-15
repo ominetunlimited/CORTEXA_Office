@@ -1,3 +1,5 @@
+import { usePrefs } from '../lib/usePrefs';
+import { LOCK_EVENT, idleSignOutMs } from '../lib/lock';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useStore } from '../lib/store';
 import type { Route, NotificationItem } from '../lib/types';
@@ -8,10 +10,10 @@ import { QAHost, type QAKey } from './quick';
 import {
   IcGrid, IcInbox, IcStamp, IcBranch, IcEnvelope, IcSeal, IcFile, IcUsers, IcCheckSquare,
   IcCalendar, IcBook, IcColumns, IcChart, IcArchive, IcShield, IcBell, IcSearch,
-  IcSpark, IcPlus, IcLogout, IcMenu, IcSidebar, IcX, IcSend, CortexaSeal, IcChevD, IcMail,
+  IcSpark, IcPlus, IcLogout, IcLock, IcMenu, IcSidebar, IcX, IcSend, CortexaSeal, IcChevD, IcMail,
   IcPaperclip, IcEdit, IcRegistry, IcClock, IcCheck,
 } from './icons';
-import { SESSION_IDLE_MS, SESSION_ABS_MS } from '../lib/security';
+import { SESSION_ABS_MS } from '../lib/security';
 import { BrandLockup, BrandSymbol } from './brand';
 import { prefetchView, viewForRoute } from '../lib/views';
 import { ROUTE_MODULE } from '../lib/sectors';
@@ -110,6 +112,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
   const toggleRail = useCallback(() => setRail((r) => { const n = !r; try { localStorage.setItem('cortexa.sidebar', n ? 'rail' : 'full'); } catch { /* storage unavailable */ } return n; }), []);
   const showTip = (label: string) => (e: React.SyntheticEvent<HTMLElement>) => { if (rail) setTip({ label, top: e.currentTarget.getBoundingClientRect().top + e.currentTarget.offsetHeight / 2 }); };
   const now = useClock();
+  const { prefs } = usePrefs(me?.id);
 
   /* session lifecycle — activity keep-alive, idle + absolute expiry */
   useEffect(() => {
@@ -120,7 +123,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
       const sid = db.session.sessionId;
       const s = sid ? db.sessions.find((x) => x.id === sid) : undefined;
       if (!s) return;
-      if (Date.now() - s.lastSeen > SESSION_IDLE_MS) logout('Signed out after 30 minutes of inactivity.');
+      if (Date.now() - s.lastSeen > idleSignOutMs(prefs.lockMinutes)) logout(prefs.lockMinutes > 0 ? 'Signed out after 4 hours of inactivity.' : 'Signed out after 30 minutes of inactivity.');
       else if (Date.now() - s.createdAt > SESSION_ABS_MS) logout('Session expired after 12 hours. Please sign in again.');
     }, 30000);
     return () => {
@@ -128,7 +131,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
       window.removeEventListener('keydown', touch);
       window.clearInterval(iv);
     };
-  }, [db.session.sessionId, db.sessions, touchSession, logout]);
+  }, [db.session.sessionId, db.sessions, touchSession, logout, prefs.lockMinutes]);
 
   /* Ctrl/Cmd+K focuses the global registry search */
   useEffect(() => {
@@ -300,7 +303,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
             <IcSidebar size={16} />{!rail && <span>Collapse</span>}
           </button>
           <div className={cx('flex items-center gap-2.5', rail && 'lg:flex-col lg:gap-2')}>
-            {me && <Avatar name={me.name} color={me.color} size={34} />}
+            {me && <Avatar name={me.name} color={me.color} size={34} photo={me.photo} />}
             <div className={cx('min-w-0 flex-1', rail && 'lg:hidden')}>
               <p className="text-[12.5px] font-semibold text-white truncate">{me?.name}</p>
               <p className="text-[10.5px] text-pine-200 truncate">{me?.title}</p>
@@ -359,7 +362,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
             ) : null}
             <div className="relative">
               <button className="flex items-center gap-1 cursor-pointer" onClick={() => setUserOpen((v) => !v)} aria-label="Account menu">
-                {me && <Avatar name={me.name} color={me.color} size={32} />}
+                {me && <Avatar name={me.name} color={me.color} size={32} photo={me.photo} />}
                 <span className="hidden xl:block text-left leading-tight ml-1.5">
                   <span className="block text-[11.5px] font-bold text-ink whitespace-nowrap">{me?.name}</span>
                   <span className="block text-[10px] text-ink-faint whitespace-nowrap">{me?.role}</span>
@@ -381,6 +384,10 @@ export function Shell({ children }: { children: React.ReactNode }) {
                     <button className="w-full flex items-center gap-2 px-4 py-2.5 text-[13px] text-ink-soft hover:bg-pine-50 hover:text-pine-700 cursor-pointer"
                       onClick={() => { setUserOpen(false); nav({ name: 'account' }); }}>
                       <IcShield size={15} /> Profile & security
+                    </button>
+                    <button className="w-full flex items-center gap-2 px-4 py-2.5 text-[13px] text-ink-soft hover:bg-pine-50 hover:text-pine-700 cursor-pointer"
+                      onClick={() => { setUserOpen(false); window.dispatchEvent(new Event(LOCK_EVENT)); }}>
+                      <IcLock size={15} /> Lock screen <span className="ml-auto text-[10.5px] text-ink-faint">Ctrl+Alt+L</span>
                     </button>
                     <button className="w-full flex items-center gap-2 px-4 py-2.5 text-[13px] text-clay-600 hover:bg-clay-50 cursor-pointer" onClick={() => logout()}>
                       <IcLogout size={15} /> Sign out

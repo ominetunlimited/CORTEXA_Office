@@ -55,15 +55,15 @@ export function RoleBadge({ role }: { role: Role }) {
   return <span className={cx('chip', ROLE_META[role])}>{role}</span>;
 }
 
-export function Avatar({ name, color, size = 28, className }: { name: string; color: string; size?: number; className?: string }) {
+export function Avatar({ name, color, size = 28, className, photo }: { name: string; color: string; size?: number; className?: string; photo?: string }) {
   const ini = name.split(/\s+/).map((w) => w[0]).filter(Boolean).slice(0, 2).join('').toUpperCase();
   return (
     <span
-      className={cx('inline-flex items-center justify-center rounded-full font-display font-bold text-white shrink-0', className)}
+      className={cx('inline-flex items-center justify-center rounded-full font-display font-bold text-white shrink-0 overflow-hidden', className)}
       style={{ width: size, height: size, background: color, fontSize: size * 0.36 }}
       title={name}
     >
-      {ini}
+      {photo && /^data:image\/(jpeg|png|webp);base64,/.test(photo) ? <img src={photo} alt="" className="w-full h-full rounded-full object-cover" /> : ini}
     </span>
   );
 }

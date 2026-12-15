@@ -15,6 +15,7 @@ import { IcSearch, IcEnvelope, IcFile, IcSeal, IcUsers, IcCheckSquare, IcBook } 
 import type { Route } from './lib/types';
 import { View, prefetchAllWhenIdle } from './lib/views';
 import { DEMO_MODE } from './lib/config';
+import { LockGate } from './components/LockGate';
 
 function SearchView() {
   const { route, searchAll, nav } = useStore();
@@ -149,12 +150,14 @@ function Router() {
   }
 
   return (
+    <LockGate>
     <Shell>
       {backend && <p role="note" className="mb-3 rounded-lg border border-line bg-paper px-3 py-2 text-[12px] text-ink-soft">Pre-release workspace: sign-in, organisation, staff and invitations are secured on the server. Documents, tasks, notes and settings are kept for this session only until server storage is connected.</p>}
       <Suspense fallback={<PageSkeleton />}>
         <div key={`${route.name}:${route.id ?? ''}:${route.q ?? ''}`} className="anim-fade">{view}</div>
       </Suspense>
     </Shell>
+    </LockGate>
   );
 }
 

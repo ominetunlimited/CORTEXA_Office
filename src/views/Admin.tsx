@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { ApprovalDelegation } from '../components/ApprovalDelegation';
 import * as idn from '../lib/identity';
 import { useStore, can, type Capability as _C } from '../lib/store';
+import { AccessGrantsAdmin } from '../components/AccessGrants';
 import { PageHead, Tabs, RoleBadge, Avatar, Toggle, Field, Modal, Confirm, Chip } from '../components/ui';
 import { ROLES, type Role, ALL_FLAGS, type FlagKey } from '../lib/types';
 import { cx, fmtDateTime, pad, relTime } from '../lib/utils';
@@ -12,7 +13,7 @@ import { DeliveryPolicy } from '../components/NotificationSettings';
 import { BACKEND_MODE } from '../lib/supabase';
 import { IcShield, IcPlus, IcSearch, IcCheck, IcX, IcAlert, IcStamp, IcUsers, IcSpark, IcLogout, IcLock } from '../components/icons';
 
-type AdminTab = 'users' | 'offices' | 'access' | 'roles' | 'aiseats' | 'modules' | 'workspace' | 'cloud' | 'plan' | 'org' | 'workflow' | 'notifications' | 'audit' | 'security' | 'danger';
+type AdminTab = 'users' | 'offices' | 'access' | 'grants' | 'roles' | 'aiseats' | 'modules' | 'workspace' | 'cloud' | 'plan' | 'org' | 'workflow' | 'notifications' | 'audit' | 'security' | 'danger';
 
 const MATRIX: { cap: _C; label: string }[] = [
   { cap: 'register', label: 'Register correspondence' },
@@ -33,6 +34,7 @@ export function Admin() {
   const { canUser } = useStore();
   const available: { id: AdminTab; label: string }[] = [];
   if (canUser('manageUsers')) available.push({ id: 'users', label: 'Users' }, { id: 'access', label: 'Delegation' });
+  if (canUser('manageUsers') && BACKEND_MODE) available.push({ id: 'grants', label: 'Temporary access' });
   available.push({ id: 'roles', label: 'Roles & Permissions' });
   if (canUser('manageUsers')) available.push({ id: 'aiseats', label: 'AI Assistant' });
   if (canUser('manageOrg') && BACKEND_MODE) available.push({ id: 'workspace', label: 'Workspace' });
@@ -54,6 +56,7 @@ export function Admin() {
       <div className="mt-4">
         {tab === 'users' && <UsersTab />}
         {tab === 'access' && <DelegationTab />}
+        {tab === 'grants' && <AccessGrantsAdmin />}
         {tab === 'offices' && <OfficesTab />}
         {tab === 'roles' && <RolesTab />}
         {tab === 'aiseats' && <AISeatsTab />}

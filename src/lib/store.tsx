@@ -69,6 +69,12 @@ function offlineDraft(kind: string, label: string): boolean {
 
 /* ── permission model ─────────────────────────────────────────────────── */
 
+/* Only these permissions are bridged to the client. Administration and ownership permissions are deliberately absent. */
+const GRANT_CAPS: Record<string, Capability> = {
+  'finance.view': 'finance', 'finance.manage': 'finance', 'audit.view': 'viewAudit', 'documents.approve': 'approve',
+  'documents.archive': 'archive', 'registry.manage': 'register', 'tasks.manage': 'assign',
+};
+
 export type LoanResult = { ok: boolean; error?: string };
 
 export type Capability =
@@ -165,7 +171,7 @@ interface StoreCtx {
   demoMailFor: (email: string) => { code: string; sentAt: number } | null;
   completeSetup: (input: { address: string; phone: string; logoInitials: string; refPrefix: string; departments: { name: string; code: string }[]; inviteEmails: string[] }) => MaybeP<{ ok: boolean; error?: string }>;
   changePassword: (current: string, next: string) => { ok: boolean; error?: string };
-  updateProfile: (patch: Partial<Pick<User, 'name' | 'title' | 'phone' | 'country'>>) => void;
+  updateProfile: (patch: Partial<Pick<User, 'name' | 'title' | 'phone' | 'country'>>) => Promise<{ ok: boolean; error?: string }>;
   mySessions: SessionInfo[];
   revokeSession: (id: string) => void;
   revokeOtherSessions: () => void;
@@ -282,7 +288,7 @@ interface StoreCtx {
   aiSeatsUsed: number;
   setFlags: (patch: Partial<FeatureFlags>) => void;
   setBrand: (patch: Partial<OrgBrand> & { website?: string; logoUrl?: string; currency?: Organisation['currency'] }) => void;
-  setProfilePhoto: (dataUrl: string | undefined) => void;
+  setProfilePhoto: (dataUrl: string | undefined) => Promise<{ ok: boolean; error?: string }>;
   flag: (k: FlagKey) => boolean;
   /** Is this module on for the organisation? Always true in demo mode; server-reported in backend mode. */
   moduleOn: (key: string) => boolean;
@@ -428,7 +434,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     window.scrollTo({ top: 0 });
   }, []);
 
-  const canUser = useCallback((cap: Capability) => can(me?.role, cap), [me]);
+  /* A live temporary grant lets the matching screens show, for the few permissions that map onto a client capability.
+     The server decides every action either way; this only stops a person being shown a locked screen they were just granted. */
+  const [liveGrants, setLiveGrants] = useState<idn.AccessGrant[]>([]);
+  const canUser = useCallback((cap: Capability) => can(me?.role, cap) || liveGrants.some((g) => idn.grantIsLive(g) && GRANT_CAPS[g.permission] === cap), [me, liveGrants]);
 
   /* org-scoped record lookup — the IDOR boundary. No mutation may touch a
      record unless it belongs to the caller's organisation. */
@@ -563,6 +572,16 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, [applyWorkspace]);
 
   const [orgChoices, setOrgChoices] = useState<idn.OrgChoice[]>([]);
+  useEffect(() => {
+    const oid = db.orgs[0]?.id, uid = db.session.userId;
+    if (!BACKEND_MODE || authState.status !== 'in' || !oid || !uid) { setLiveGrants([]); return; }
+    let alive = true;
+    const pull = () => void idn.listAccessGrants(oid).then((r) => { if (alive && r.ok && r.data) setLiveGrants(r.data.filter((g) => g.userId === uid && idn.grantIsLive(g))); });
+    pull();
+    const t = window.setInterval(pull, 60000);
+    return () => { alive = false; window.clearInterval(t); };
+  }, [authState.status, db.orgs, db.session.userId]);
+
   const activeOrgId = db.orgs[0]?.id;
   const activeUserId = db.session.userId;
   useEffect(() => {
@@ -1029,7 +1048,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     return { ok: true };
   }, [me, mutate, toast]);
 
-  const updateProfile = useCallback((patch: Partial<Pick<User, 'name' | 'title' | 'phone' | 'country'>>) => {
+  const updateProfile = useCallback(async (patch: Partial<Pick<User, 'name' | 'title' | 'phone' | 'country'>>): Promise<{ ok: boolean; error?: string }> => {
+    /* On the real backend the server is the record. Name, telephone and country are saved there first; the job title is set by the administrator. */
+    if (BACKEND_MODE) {
+      const r = await idn.saveMyProfile({ name: patch.name, phone: patch.phone ?? '', country: patch.country });
+      if (!r.ok) { toast(r.error ?? 'Could not save your details.', 'error'); return { ok: false, error: r.error }; }
+      const { title: _t, ...rest } = patch; void _t; patch = rest;
+    }
     mutate((dd) => {
       const u = dd.users.find((x) => x.id === me?.id && x.orgId === me?.orgId);
       if (!u) return;
@@ -1038,6 +1063,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       audit(dd, 'Updated profile', 'user', u.name, u.id);
     });
     toast('Profile saved');
+    return { ok: true };
   }, [me, mutate, toast]);
 
   const mySessions = useMemo(
@@ -3183,12 +3209,17 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     toast('Branding saved');
   }, [canUser, mutate, me, toast]);
 
-  const setProfilePhoto = useCallback((dataUrl: string | undefined) => {
+  const setProfilePhoto = useCallback(async (dataUrl: string | undefined): Promise<{ ok: boolean; error?: string }> => {
+    if (BACKEND_MODE) {
+      const r = await idn.saveMyProfile({ avatar: dataUrl ?? 'remove' });
+      if (!r.ok) { toast(r.error ?? 'Could not save your photo.', 'error'); return { ok: false, error: r.error }; }
+    }
     mutate((dd) => {
       const u = dd.users.find((x) => x.id === me?.id && x.orgId === me?.orgId);
       if (u) { u.photo = dataUrl; audit(dd, dataUrl ? 'Updated profile photo' : 'Removed profile photo', 'user', u.name, u.id); }
     });
     toast(dataUrl ? 'Profile photo updated' : 'Profile photo removed', 'info');
+    return { ok: true };
   }, [me, mutate, toast]);
 
   const flag = useCallback((k: FlagKey): boolean => org?.flags?.[k] ?? false, [org]);
