@@ -165,7 +165,7 @@ interface StoreCtx {
   demoMailFor: (email: string) => { code: string; sentAt: number } | null;
   completeSetup: (input: { address: string; phone: string; logoInitials: string; refPrefix: string; departments: { name: string; code: string }[]; inviteEmails: string[] }) => MaybeP<{ ok: boolean; error?: string }>;
   changePassword: (current: string, next: string) => { ok: boolean; error?: string };
-  updateProfile: (patch: Partial<Pick<User, 'name' | 'title' | 'phone' | 'country'>>) => void;
+  updateProfile: (patch: Partial<Pick<User, 'name' | 'title' | 'phone' | 'country'>>) => Promise<{ ok: boolean; error?: string }>;
   mySessions: SessionInfo[];
   revokeSession: (id: string) => void;
   revokeOtherSessions: () => void;
@@ -282,7 +282,7 @@ interface StoreCtx {
   aiSeatsUsed: number;
   setFlags: (patch: Partial<FeatureFlags>) => void;
   setBrand: (patch: Partial<OrgBrand> & { website?: string; logoUrl?: string; currency?: Organisation['currency'] }) => void;
-  setProfilePhoto: (dataUrl: string | undefined) => void;
+  setProfilePhoto: (dataUrl: string | undefined) => Promise<{ ok: boolean; error?: string }>;
   flag: (k: FlagKey) => boolean;
   /** Is this module on for the organisation? Always true in demo mode; server-reported in backend mode. */
   moduleOn: (key: string) => boolean;
@@ -1029,7 +1029,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     return { ok: true };
   }, [me, mutate, toast]);
 
-  const updateProfile = useCallback((patch: Partial<Pick<User, 'name' | 'title' | 'phone' | 'country'>>) => {
+  const updateProfile = useCallback(async (patch: Partial<Pick<User, 'name' | 'title' | 'phone' | 'country'>>): Promise<{ ok: boolean; error?: string }> => {
+    /* On the real backend the server is the record. Name, telephone and country are saved there first; the job title is set by the administrator. */
+    if (BACKEND_MODE) {
+      const r = await idn.saveMyProfile({ name: patch.name, phone: patch.phone ?? '', country: patch.country });
+      if (!r.ok) { toast(r.error ?? 'Could not save your details.', 'error'); return { ok: false, error: r.error }; }
+      const { title: _t, ...rest } = patch; void _t; patch = rest;
+    }
     mutate((dd) => {
       const u = dd.users.find((x) => x.id === me?.id && x.orgId === me?.orgId);
       if (!u) return;
@@ -1038,6 +1044,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       audit(dd, 'Updated profile', 'user', u.name, u.id);
     });
     toast('Profile saved');
+    return { ok: true };
   }, [me, mutate, toast]);
 
   const mySessions = useMemo(
@@ -3183,12 +3190,17 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     toast('Branding saved');
   }, [canUser, mutate, me, toast]);
 
-  const setProfilePhoto = useCallback((dataUrl: string | undefined) => {
+  const setProfilePhoto = useCallback(async (dataUrl: string | undefined): Promise<{ ok: boolean; error?: string }> => {
+    if (BACKEND_MODE) {
+      const r = await idn.saveMyProfile({ avatar: dataUrl ?? 'remove' });
+      if (!r.ok) { toast(r.error ?? 'Could not save your photo.', 'error'); return { ok: false, error: r.error }; }
+    }
     mutate((dd) => {
       const u = dd.users.find((x) => x.id === me?.id && x.orgId === me?.orgId);
       if (u) { u.photo = dataUrl; audit(dd, dataUrl ? 'Updated profile photo' : 'Removed profile photo', 'user', u.name, u.id); }
     });
     toast(dataUrl ? 'Profile photo updated' : 'Profile photo removed', 'info');
+    return { ok: true };
   }, [me, mutate, toast]);
 
   const flag = useCallback((k: FlagKey): boolean => org?.flags?.[k] ?? false, [org]);

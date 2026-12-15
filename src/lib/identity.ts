@@ -187,7 +187,7 @@ export async function loadWorkspace(userId: string, email: string, preferredOrg?
   const [staffQ, depQ, profQ, cfgQ, modQ] = await Promise.all([
     sb.from('memberships').select('user_id,title,department_id,status,roles(key,name),profiles(full_name,email)').eq('org_id', orgId).eq('status', 'active'),
     sb.from('departments').select('id,name,code').eq('org_id', orgId).eq('active', true).order('name'),
-    sb.from('profiles').select('full_name,email').eq('id', userId).maybeSingle(),
+    sb.from('profiles').select('full_name,email,phone,country,avatar').eq('id', userId).maybeSingle(),
     sb.from('org_config').select('sector_key,template_version,config').eq('org_id', orgId).maybeSingle(),
     sb.rpc('my_modules', { p_org: orgId }),
   ]);
@@ -232,10 +232,11 @@ export async function loadWorkspace(userId: string, email: string, preferredOrg?
   const staff = ((staffQ.data ?? []) as unknown as Row[]).map(mk);
   const meRow = staff.find((u) => u.id === userId);
   const prof = (profQ.data ?? {}) as Row;
-  const me: User = meRow ?? mk({ user_id: userId, profiles: { full_name: prof.full_name, email }, roles: mine.roles, title: mine.title, department_id: mine.department_id }, 0);
+  const me0: User = meRow ?? mk({ user_id: userId, profiles: { full_name: prof.full_name, email }, roles: mine.roles, title: mine.title, department_id: mine.department_id }, 0);
+  const me: User = { ...me0, phone: (prof.phone as string) || undefined, country: (prof.country as string) || undefined, photo: (prof.avatar as string) || undefined };
   return {
     ok: true,
-    data: { org, me, staff: staff.length ? staff : [me], departments: (depQ.data ?? []).map((d) => ({ id: d.id as string, orgId, name: d.name as string, code: (d.code as string) ?? '', description: '' })), roleKey: mine.roles?.key as string },
+    data: { org, me, staff: staff.length ? staff.map((x) => (x.id === me.id ? me : x)) : [me], departments: (depQ.data ?? []).map((d) => ({ id: d.id as string, orgId, name: d.name as string, code: (d.code as string) ?? '', description: '' })), roleKey: mine.roles?.key as string },
   };
 }
 
@@ -407,5 +408,25 @@ export async function startTrial(orgId: string, plan = 'professional'): Promise<
 export interface OrgProfilePatch { name: string; address: string; email: string; phone: string; logoInitials: string; refPrefix: string }
 export async function updateOrgProfile(orgId: string, p: OrgProfilePatch): Promise<Result> {
   const { error } = await supabase().rpc('update_org_profile', { p_org: orgId, p_name: p.name, p_address: p.address, p_email: p.email, p_phone: p.phone, p_logo_initials: p.logoInitials, p_ref_prefix: p.refPrefix });
+  return error ? fail(error) : { ok: true };
+}
+
+/* ── my own profile and personal settings ───────────────────────────── */
+
+export interface MyProfile { name: string; email: string; phone: string | null; country: string | null; avatar: string | null; preferences: { lock_minutes?: number; lock_background?: string } }
+
+export async function myProfile(): Promise<Result<MyProfile>> {
+  const { data, error } = await supabase().rpc('my_profile');
+  return error ? fail(error) : { ok: true, data: data as MyProfile };
+}
+
+/** Null leaves a field alone, an empty string clears it, and avatar 'remove' clears the photo. */
+export async function saveMyProfile(p: { name?: string; phone?: string; country?: string; avatar?: string }): Promise<Result> {
+  const { error } = await supabase().rpc('update_my_profile', { p_name: p.name ?? null, p_phone: p.phone ?? null, p_country: p.country ?? null, p_avatar: p.avatar ?? null });
+  return error ? fail(error) : { ok: true };
+}
+
+export async function saveMyPreferences(prefs: { lock_minutes?: number; lock_background?: string }): Promise<Result> {
+  const { error } = await supabase().rpc('update_my_preferences', { p_prefs: prefs });
   return error ? fail(error) : { ok: true };
 }
