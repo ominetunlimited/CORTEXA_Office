@@ -1,3 +1,4 @@
+import { LOCK_BACKGROUNDS, normalisePolicy } from '../lib/lock';
 import React, { useCallback, useEffect, useState } from 'react';
 import * as idn from '../lib/identity';
 import { useStore } from '../lib/store';
@@ -93,6 +94,8 @@ export function WorkspaceTab() {
         </div>
         <button className="btn btn-primary btn-sm mt-3" disabled={!changed || busy} onClick={save}>Save terminology</button>
       </section>
+
+      <LockPolicySection orgId={orgId} />
     </div>
   );
 }
@@ -218,5 +221,40 @@ export function PlanTab() {
         </section>
       )}
     </div>
+  );
+}
+
+function LockPolicySection({ orgId }: { orgId: string }) {
+  const { sector, toast, reloadWorkspace } = useStore();
+  const current = normalisePolicy(sector?.lock_screen);
+  const [mode, setMode] = useState<'user' | 'fixed'>(current.mode);
+  const [bg, setBg] = useState(current.background ?? LOCK_BACKGROUNDS[0].key);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { setMode(current.mode); setBg(current.background ?? LOCK_BACKGROUNDS[0].key); }, [sector]); // eslint-disable-line react-hooks/exhaustive-deps
+  const changed = mode !== current.mode || (mode === 'fixed' && bg !== current.background);
+  const save = async () => {
+    setBusy(true);
+    const r = await idn.updateOrgConfig(orgId, 'lock_screen', mode === 'fixed' ? { mode, background: bg } : { mode });
+    setBusy(false);
+    if (!r.ok) return toast(r.error ?? 'Could not save.', 'error');
+    toast('Lock screen setting saved.', 'success');
+    await reloadWorkspace();
+  };
+  return (
+    <section className="card p-4">
+      <p className="text-[13px] font-semibold text-ink">Lock screen</p>
+      <p className="text-[12px] text-ink-soft mt-1 mb-3">The lock screen always shows your organisation's name and mark with the CORTEXA logo in the corner. Choose whether people may pick their own background.</p>
+      <fieldset className="space-y-2">
+        <legend className="sr-only">Who chooses the lock screen background</legend>
+        <label className="flex items-center gap-2 text-[13px] cursor-pointer"><input type="radio" name="lock-mode" checked={mode === 'user'} onChange={() => setMode('user')} /> Each person chooses their own</label>
+        <label className="flex items-center gap-2 text-[13px] cursor-pointer"><input type="radio" name="lock-mode" checked={mode === 'fixed'} onChange={() => setMode('fixed')} /> The same background for everyone</label>
+      </fieldset>
+      {mode === 'fixed' && (
+        <div className="mt-3 max-w-xs"><Field label="Background">
+          <select className="input" value={bg} onChange={(e) => setBg(e.target.value)}>{LOCK_BACKGROUNDS.map((b) => <option key={b.key} value={b.key}>{b.label}</option>)}</select>
+        </Field></div>
+      )}
+      <button className="btn btn-primary btn-sm mt-3" disabled={!changed || busy} onClick={save}>Save lock screen setting</button>
+    </section>
   );
 }

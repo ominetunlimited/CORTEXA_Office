@@ -28,6 +28,9 @@ export function friendly(m?: string): string | undefined {
   if (s.includes('rate limit') || s.includes('too many')) return 'Too many attempts. Wait a few minutes and try again.';
   if (s.includes('expired') || s.includes('invalid') && s.includes('token')) return 'That code is incorrect or has expired. Request a new one.';
   if (s.includes('not allowed')) return 'You do not have permission to do that.';
+  if (s.includes('only grant permissions you hold')) return 'You can only grant access that your own role already holds.';
+  if (s.includes('recipient is not an active member')) return 'That person is not an active member of this organisation.';
+  if (s.includes('duration must be')) return 'Choose a duration from 1 minute to 7 days.';
   if (s.includes('already a member')) return 'This person is already a member of the organisation.';
   if (s.includes('duplicate key') && s.includes('invitations')) return 'This person already has a pending invitation.';
   if (s.includes('more authority than your own')) return 'You cannot assign a role with more authority than your own.';
@@ -430,3 +433,32 @@ export async function saveMyPreferences(prefs: { lock_minutes?: number; lock_bac
   const { error } = await supabase().rpc('update_my_preferences', { p_prefs: prefs });
   return error ? fail(error) : { ok: true };
 }
+/* ── temporary access grants ─────────────────────────────────────────── */
+
+export interface AccessGrant { id: string; userId: string; permission: string; purpose: string; issuedBy: string; startsAt: string; expiresAt: string; singleUse: boolean; usedAt: string | null; revokedAt: string | null }
+export interface PermissionInfo { key: string; description: string; sensitive: boolean }
+
+/** Grants the caller may see: all in the organisation for someone who can issue access, otherwise only their own. */
+export async function listAccessGrants(orgId: string): Promise<Result<AccessGrant[]>> {
+  const { data, error } = await supabase().from('access_grants')
+    .select('id,user_id,permission,purpose,issued_by,starts_at,expires_at,single_use,used_at,revoked_at').eq('org_id', orgId).order('created_at', { ascending: false }).limit(200);
+  if (error) return fail(error);
+  return { ok: true, data: ((data ?? []) as Row[]).map((r) => ({ id: r.id, userId: r.user_id, permission: r.permission, purpose: r.purpose, issuedBy: r.issued_by, startsAt: r.starts_at, expiresAt: r.expires_at, singleUse: !!r.single_use, usedAt: r.used_at ?? null, revokedAt: r.revoked_at ?? null })) };
+}
+
+export async function listPermissions(): Promise<Result<PermissionInfo[]>> {
+  const { data, error } = await supabase().from('permissions').select('key,description,sensitive').order('key');
+  return error ? fail(error) : { ok: true, data: (data ?? []) as PermissionInfo[] };
+}
+
+export async function issueAccessGrant(orgId: string, userId: string, permission: string, minutes: number, purpose: string, singleUse: boolean): Promise<Result<string>> {
+  const { data, error } = await supabase().rpc('issue_access_grant', { p_org: orgId, p_user: userId, p_permission: permission, p_minutes: minutes, p_purpose: purpose, p_desk: null, p_single_use: singleUse });
+  return error ? fail(error) : { ok: true, data: data as string };
+}
+
+export async function revokeAccessGrant(grantId: string): Promise<Result> {
+  const { error } = await supabase().rpc('revoke_access_grant', { p_grant: grantId });
+  return error ? fail(error) : { ok: true };
+}
+
+export const grantIsLive = (g: AccessGrant, at = Date.now()) => !g.revokedAt && Date.parse(g.startsAt) <= at && at < Date.parse(g.expiresAt) && !(g.singleUse && g.usedAt);

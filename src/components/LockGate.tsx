@@ -1,13 +1,13 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useStore } from '../lib/store';
 import { usePrefs } from '../lib/usePrefs';
-import { LOCK_EVENT, isLockedFlag, setLockedFlag } from '../lib/lock';
+import { LOCK_EVENT, effectiveBackground, isLockedFlag, normalisePolicy, setLockedFlag } from '../lib/lock';
 import { LockScreen } from '../views/LockScreen';
 
 /* Wraps the workspace. Locks on request (menu or Ctrl+Alt+L) and after the person's own idle time.
    The workspace stays mounted but inert while locked, so drafts and open pages are not lost. */
 export function LockGate({ children }: { children: React.ReactNode }) {
-  const { me, touchSession } = useStore();
+  const { me, touchSession, sector } = useStore();
   const uid = me?.id;
   const { prefs } = usePrefs(uid);
   const [locked, setLocked] = useState(() => (uid ? isLockedFlag(uid) : false));
@@ -46,7 +46,7 @@ export function LockGate({ children }: { children: React.ReactNode }) {
   return (
     <>
       <div aria-hidden={locked || undefined} {...inertProps}>{children}</div>
-      {locked && <LockScreen background={prefs.lockBackground} onUnlock={unlock} />}
+      {locked && <LockScreen background={effectiveBackground(normalisePolicy(sector?.lock_screen), prefs.lockBackground)} onUnlock={unlock} />}
     </>
   );
 }

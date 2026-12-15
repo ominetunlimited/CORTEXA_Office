@@ -1,6 +1,7 @@
 import React, { useRef, useState } from 'react';
+import { MyTemporaryAccess } from '../components/AccessGrants';
 import { usePrefs } from '../lib/usePrefs';
-import { LOCK_BACKGROUNDS, LOCK_EVENT, LOCK_MINUTE_CHOICES, photoToAvatar } from '../lib/lock';
+import { LOCK_BACKGROUNDS, LOCK_EVENT, LOCK_MINUTE_CHOICES, backgroundStyle, normalisePolicy, photoToAvatar } from '../lib/lock';
 import { CloudConnections } from '../components/CloudStorage';
 import { NotificationPreferences } from '../components/NotificationSettings';
 import { useStore } from '../lib/store';
@@ -39,7 +40,7 @@ export function Account() {
         { id: 'profile', label: 'Profile' },
         { id: 'security', label: 'Security' },
         { id: 'lock', label: 'Screen lock' },
-        ...(backend ? [{ id: 'devices', label: 'Devices' }] : []),
+        ...(backend ? [{ id: 'devices', label: 'Devices' }, { id: 'access', label: 'Temporary access' }] : []),
         { id: 'activity', label: 'Login activity' },
         { id: 'notifications', label: 'Notifications' },
         { id: 'cloud', label: 'Cloud storage' },
@@ -50,6 +51,7 @@ export function Account() {
         {tab === 'security' && <SecurityTab />}
         {tab === 'lock' && <LockTab />}
         {tab === 'devices' && backend && <DevicesTab />}
+        {tab === 'access' && backend && <MyTemporaryAccess />}
         {tab === 'activity' && <ActivityTab />}
         {tab === 'notifications' && <NotificationPreferences />}
         {tab === 'cloud' && <CloudConnections scope="personal" />}
@@ -132,8 +134,10 @@ function ProfileTab() {
 /* ── screen lock ─────────────────────────────────────────────────────── */
 
 function LockTab() {
-  const { me, toast } = useStore();
+  const { me, toast, sector } = useStore();
   const { prefs, loaded, save } = usePrefs(me?.id);
+  const policy = normalisePolicy(sector?.lock_screen);
+  const fixed = policy.mode === 'fixed';
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const apply = async (patch: Partial<typeof prefs>) => {
@@ -157,12 +161,13 @@ function LockTab() {
       </Field>
       <fieldset>
         <legend className="label">Lock screen background</legend>
-        <div className="grid grid-cols-3 gap-3 mt-1.5">
+        {fixed && <p className="text-[12px] text-ink-soft mb-1">Your organisation uses the same background for everyone: {LOCK_BACKGROUNDS.find((b) => b.key === policy.background)?.label}.</p>}
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 mt-1.5">
           {LOCK_BACKGROUNDS.map((b) => (
             <label key={b.key} className={cx('rounded-lg overflow-hidden border-2 cursor-pointer block', prefs.lockBackground === b.key ? 'border-[var(--accent)]' : 'border-line')}>
-              <input type="radio" name="lock-bg" className="sr-only" checked={prefs.lockBackground === b.key} disabled={busy || !loaded} onChange={() => void apply({ lockBackground: b.key })} />
-              <img src={b.src} alt="" className="h-20 w-full object-cover" />
-              <span className="block text-[12px] px-2 py-1.5 text-ink">{b.label}{prefs.lockBackground === b.key ? ' (selected)' : ''}</span>
+              <input type="radio" name="lock-bg" className="sr-only" checked={(fixed ? policy.background : prefs.lockBackground) === b.key} disabled={busy || !loaded || fixed} onChange={() => void apply({ lockBackground: b.key })} />
+              {b.src ? <img src={b.src} alt="" className="h-20 w-full object-cover" /> : <span className="block h-20 w-full" style={{ background: backgroundStyle(b) }} aria-hidden="true" />}
+              <span className="block text-[12px] px-2 py-1.5 text-ink">{b.label}{(fixed ? policy.background : prefs.lockBackground) === b.key ? ' (selected)' : ''}</span>
             </label>
           ))}
         </div>

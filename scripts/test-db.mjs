@@ -348,6 +348,18 @@ ok((await fails(`select public.update_billing_profile($1,'a@b.org')`, [delta])) 
   ok((await fails(`update public.org_config set config='{}'::jsonb where org_id=$1`, [uniB])) !== null || (await q(`select config from public.org_config where org_id=$1`, [uniB]))[0].config.terminology !== undefined, 'configuration is not writable directly');
   await as(null);
   ok((await fails(`select * from public.org_config`)) !== null, 'anon cannot read organisation configuration');
+  // Stage 8c-3: organisation lock-screen policy
+  await as(uma);
+  await q(`select public.update_org_config($1,'lock_screen',$2::jsonb)`, [uniA, JSON.stringify({ mode: 'fixed', background: 'workspace' })]);
+  ok((await q(`select config->'lock_screen'->>'background' b, config->'lock_screen'->>'mode' m from public.org_config where org_id=$1`, [uniA]))[0].m === 'fixed', 'an administrator can fix the lock-screen background for the organisation');
+  ok((await fails(`select public.update_org_config($1,'lock_screen',$2::jsonb)`, [uniA, JSON.stringify({ mode: 'whatever' })])) !== null, 'an unknown lock-screen mode is refused');
+  ok((await fails(`select public.update_org_config($1,'lock_screen',$2::jsonb)`, [uniA, JSON.stringify({ mode: 'fixed', background: 'https://evil.example/x.png' })])) !== null, 'a lock-screen background must be a plain key, never a web address');
+  ok((await fails(`select public.update_org_config($1,'lock_screen',$2::jsonb)`, [uniA, JSON.stringify({ mode: 'user', extra: 1 })])) !== null, 'extra lock-screen fields are refused');
+  ok((await q(`select count(*)::int n from public.audit_log where org_id=$1 and action='config.updated' and detail->>'section'='lock_screen'`, [uniA]))[0].n === 1, 'the policy change is audited');
+  await as(vic);
+  ok((await fails(`select public.update_org_config($1,'lock_screen',$2::jsonb)`, [uniA, JSON.stringify({ mode: 'user' })])) !== null, 'cross-tenant: another organisation cannot change the policy');
+  await db.exec('reset role');
+
   ok((await fails(`select public.set_org_module($1,'matters',true)`, [uniA])) !== null, 'anon cannot switch modules');
 
   // a member without org.manage

@@ -6,12 +6,27 @@ import hero from '../assets/hero-office-1800.webp';
 import signin from '../assets/signin-office.webp';
 import desk from '../assets/signup-desk.webp';
 
-export interface LockBackground { key: string; label: string; src: string }
+export interface LockBackground { key: string; label: string; src?: string; css?: string }
 export const LOCK_BACKGROUNDS: LockBackground[] = [
   { key: 'office', label: 'Open office', src: hero },
   { key: 'workspace', label: 'Workspace', src: signin },
   { key: 'desk', label: 'Desk', src: desk },
+  /* Drawn in code from the brand navy and blue: original, free of any licence, and they work offline. */
+  { key: 'navy', label: 'Navy', css: 'linear-gradient(160deg,#0b1b33 0%,#12306a 55%,#0b3d6e 100%)' },
+  { key: 'horizon', label: 'Horizon', css: 'radial-gradient(120% 80% at 80% 0%,#1d6fa5 0%,#12306a 45%,#0b1b33 100%)' },
+  { key: 'slate', label: 'Slate', css: 'linear-gradient(180deg,#252526 0%,#303133 100%)' },
 ];
+
+export interface LockPolicy { mode: 'user' | 'fixed'; background?: string }
+export function normalisePolicy(raw: unknown): LockPolicy {
+  const r = (raw ?? {}) as { mode?: unknown; background?: unknown };
+  const bg = typeof r.background === 'string' && LOCK_BACKGROUNDS.some((b) => b.key === r.background) ? r.background : undefined;
+  return r.mode === 'fixed' && bg ? { mode: 'fixed', background: bg } : { mode: 'user' };
+}
+/** The background actually shown: the organisation's choice when it fixes one, otherwise the person's own. */
+export function effectiveBackground(policy: LockPolicy, own: string): string { return policy.mode === 'fixed' && policy.background ? policy.background : own; }
+
+export function backgroundStyle(b: LockBackground): string { return b.src ? `#0b1b33 url(${b.src}) center/cover no-repeat` : (b.css as string); }
 export const LOCK_MINUTE_CHOICES = [0, 1, 2, 5, 10, 15, 30, 60];
 export const DEFAULT_LOCK_MINUTES = 0;
 

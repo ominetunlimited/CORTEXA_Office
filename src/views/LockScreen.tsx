@@ -5,7 +5,7 @@ import { Avatar } from '../components/ui';
 import { IcFingerprint, IcLock, IcLogout } from '../components/icons';
 import { Spinner } from '../components/authbits';
 import { BACKEND_MODE } from '../lib/supabase';
-import { backgroundFor, checkPasswordOnServer } from '../lib/lock';
+import { backgroundFor, backgroundStyle, checkPasswordOnServer } from '../lib/lock';
 import { hashSecret, lockoutAfterFailures, verifySecret, type LoginAttemptState } from '../lib/security';
 import { isEnrolled, verifyBiometric } from '../lib/biometrics';
 
@@ -63,7 +63,7 @@ export function LockScreen({ background, onUnlock }: { background: string; onUnl
 
   return (
     <div role="dialog" aria-modal="true" aria-label="Screen locked" className="fixed inset-0 z-[100] text-white overflow-auto" data-testid="lock-screen"
-      style={{ background: `#0b1b33 url(${bg.src}) center/cover no-repeat` }}>
+      style={{ background: backgroundStyle(bg) }}>
       <div className="absolute inset-0" style={{ background: 'linear-gradient(180deg, rgba(8,20,42,.82), rgba(8,20,42,.68) 50%, rgba(8,20,42,.88))' }} aria-hidden="true" />
       <div className="relative min-h-full flex flex-col">
         <header className="flex items-start justify-between gap-4 p-5 sm:p-7">
