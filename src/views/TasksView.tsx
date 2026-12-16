@@ -150,7 +150,7 @@ function TaskList({ tasks, onOpen, onToggle }: { tasks: TaskItem[]; onOpen: (id:
         {(t.priority === 'Urgent' || t.priority === 'Important') && !done && <span className="w-1.5 h-1.5 rounded-full bg-[#e98a48] shrink-0" title={`${t.priority} priority`} aria-label={`${t.priority} priority`} />}
         {assignee && <span className="hidden sm:block"><Avatar name={assignee.name} color={assignee.color} size={22} /></span>}
         <span className={cx('text-[10px] font-semibold px-2.5 py-1 rounded-full whitespace-nowrap',
-          overdue ? 'bg-clay-100 text-clay-700' : due.tone === 'today' ? 'bg-[#eaf5ff] text-[#167bc0]' : 'bg-[#f2f3fa] text-ink-soft')}>{done ? 'Done' : due.text}</span>
+          overdue ? 'bg-clay-100 text-clay-700' : due.tone === 'today' ? 'bg-pine-50 text-pine-700' : 'bg-line-soft text-ink-soft')}>{done ? 'Done' : due.text}</span>
       </li>
     );
   };
