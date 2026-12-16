@@ -26,6 +26,8 @@
   --color-card: #ffffff;
   --color-line: #e2e5ed;
   --color-line-soft: #eef0f5;
+  /* Edges of form controls need 3:1 against their surroundings (WCAG 1.4.11). Hairlines elsewhere keep --color-line. */
+  --color-control: #868a9c;
 
   --color-ink: #19183b;
   --color-ink-soft: #66677a;
@@ -34,7 +36,7 @@
   --color-pine-950: #0d0829;
   --color-pine-900: #170f42;
   --color-pine-800: #231b63;
-  --color-pine-700: #0a72c2;
+  --color-pine-700: #0968b3;
   --color-pine-600: #0b8cd0;
   --color-pine-500: #1d9fe0;
   --color-pine-400: #4fb5e8;
@@ -44,7 +46,7 @@
   --color-pine-50: #eff8fd;
 
   --color-brass-700: #9a4f08;
-  --color-brass-600: #c0620d;
+  --color-brass-600: #a8540a;
   --color-brass-500: #f08a2e;
   --color-brass-400: #f5a04f;
   --color-brass-300: #f8c08a;
@@ -78,6 +80,7 @@
   --color-card: #303133;
   --color-line: #484a4e;
   --color-line-soft: #383a3d;
+  --color-control: #8a8d96;
   --color-ink: #f1f2f5;
   --color-ink-soft: #b7b8c0;
   --color-ink-faint: #a8aab4;
@@ -96,7 +99,7 @@
   --color-clay-100: #3d2220;
   --color-clay-50: #33201e;
   --color-steel-700: #c79bff;
-  --color-steel-600: #b57bff;
+  --color-steel-600: #bf8cff;
   --color-steel-100: #2c2142;
   --color-steel-50: #251d38;
   --color-moss-700: #4fd1a5;
@@ -156,7 +159,7 @@ body {
   @apply inline-flex items-center justify-center gap-1.5 rounded-md font-medium text-[13px] leading-none px-3.5 h-9 transition-all duration-150 cursor-pointer select-none whitespace-nowrap;
 }
 @utility input {
-  @apply w-full h-9 px-3 rounded-md border border-line bg-card text-[13px] text-ink placeholder:text-ink-faint outline-none transition-colors;
+  @apply w-full h-9 px-3 rounded-md border border-control bg-card text-[13px] text-ink placeholder:text-ink-faint outline-none transition-colors;
 }
 
 .btn:active {
@@ -331,7 +334,7 @@ body {
   left: 12px;
   z-index: 100;
   background: var(--color-pine-800);
-  color: var(--color-paper);
+  color: #fff;
   font-size: 12.5px;
   font-weight: 600;
   padding: 8px 14px;

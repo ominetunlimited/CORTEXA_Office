@@ -71,11 +71,11 @@ export function Dashboard() {
   const today = new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
   const fileBadge = (name: string, mime: string) => {
     const ext = (name.split('.').pop() ?? '').toLowerCase();
-    if (ext === 'pdf' || mime.includes('pdf')) return { t: 'PDF', c: 'bg-[#fff0ef] text-[#e45855]' };
-    if (['xls', 'xlsx', 'csv'].includes(ext)) return { t: 'XLS', c: 'bg-[#e9f8f0] text-[#15986f]' };
-    if (['ppt', 'pptx'].includes(ext)) return { t: 'PPT', c: 'bg-[#fff1e6] text-[#df7929]' };
+    if (ext === 'pdf' || mime.includes('pdf')) return { t: 'PDF', c: 'bg-[#fff0ef] text-[#c23a37]' };
+    if (['xls', 'xlsx', 'csv'].includes(ext)) return { t: 'XLS', c: 'bg-[#e9f8f0] text-[#0f7a58]' };
+    if (['ppt', 'pptx'].includes(ext)) return { t: 'PPT', c: 'bg-[#fff1e6] text-[#a8500c]' };
     if (['png', 'jpg', 'jpeg', 'webp', 'gif'].includes(ext) || mime.startsWith('image/')) return { t: 'IMG', c: 'bg-[#f3eaff] text-[#8e0fef]' };
-    return { t: ext ? ext.slice(0, 3).toUpperCase() : 'DOC', c: 'bg-[#eaf3ff] text-[#1876c6]' };
+    return { t: ext ? ext.slice(0, 3).toUpperCase() : 'DOC', c: 'bg-[#eaf3ff] text-[#1260ab]' };
   };
   const dueLabel = (iso?: string) => {
     if (!iso) return { t: 'No date', today: false };
@@ -237,7 +237,7 @@ export function Dashboard() {
                       <button onClick={() => nav({ name: 'tasks', id: t.id })} className={cx('flex-1 min-w-0 text-left text-[12.5px] font-semibold truncate cursor-pointer', done ? 'line-through text-ink-faint' : 'text-ink')}>{t.title}</button>
                       {(t.priority === 'Urgent' || t.priority === 'Important') && !done && <span title={`${t.priority} priority`} className="size-[6px] rounded-full bg-[#e98a48] shrink-0" />}
                       <span className={cx('text-[10px] px-2 py-1 rounded-full whitespace-nowrap',
-                        due.late ? 'bg-clay-100 text-clay-700' : due.today ? 'bg-[#eaf5ff] text-[#167bc0]' : 'bg-pine-50 text-ink-faint')}>{due.t}</span>
+                        due.late ? 'bg-clay-100 text-clay-700' : due.today ? 'bg-pine-50 text-pine-700' : 'bg-pine-50 text-ink-faint')}>{due.t}</span>
                     </li>
                   );
                 })}
@@ -258,7 +258,7 @@ export function Dashboard() {
                   return (
                     <li key={m.id} className="border-t border-line-soft">
                       <button onClick={() => nav({ name: 'meeting', id: m.id })} className="w-full flex gap-3.5 py-3 text-left cursor-pointer">
-                        <span className="w-12 h-[51px] rounded-[9px] bg-[#eff7ff] text-[#157dc0] flex flex-col items-center justify-center shrink-0">
+                        <span className="w-12 h-[51px] rounded-[9px] bg-pine-50 text-pine-700 flex flex-col items-center justify-center shrink-0">
                           <span className="font-display font-extrabold text-[19px] leading-none">{String(d.getDate()).padStart(2, '0')}</span>
                           <span className="text-[8px] font-bold uppercase tracking-wider">{d.toLocaleDateString(undefined, { weekday: 'short' })}</span>
                         </span>

@@ -121,6 +121,12 @@ function ThemeSwitch() {
 export function Shell({ children }: { children: React.ReactNode }) {
   const { me, org, db, route, nav, logout, canUser, markNotificationRead, markAllNotificationsRead, canDecideApproval, touchSession, flag, myAI, moduleOn, sector, orgChoices, switchOrganisation, offlineStart } = useStore();
   const [orgMenu, setOrgMenu] = useState(false);
+  const orgTrigger = React.useRef<HTMLButtonElement>(null);
+  const orgList = React.useRef<HTMLDivElement>(null);
+  /* Keyboard use of the organisation menu follows the standard menu pattern: arrows, Home, End, Escape, Tab. */
+  const orgItems = () => Array.from(orgList.current?.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]') ?? []);
+  const closeOrgMenu = (refocus: boolean) => { setOrgMenu(false); if (refocus) window.setTimeout(() => orgTrigger.current?.focus(), 0); };
+  useEffect(() => { if (orgMenu) { const items = orgItems(); (items.find((i) => i.getAttribute('aria-checked') === 'true') ?? items[0])?.focus(); } }, [orgMenu]);
   const [sideOpen, setSideOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const [assistOpen, setAssistOpen] = useState(false);
@@ -212,9 +218,9 @@ export function Shell({ children }: { children: React.ReactNode }) {
         { name: 'matters', label: 'Matters', icon: IcSeal },
         { name: 'documents', label: 'Documents', icon: IcFile },
         { name: 'meetings', label: 'Meetings', icon: IcUsers },
-        { name: 'approvals', label: 'Approvals', icon: IcStamp, badge: pendingApprovals, badgeTone: 'bg-brass-500' },
+        { name: 'approvals', label: 'Approvals', icon: IcStamp, badge: pendingApprovals, badgeTone: 'bg-[#b34f08]' },
         { name: 'workflows', label: 'Pipelines', icon: IcBranch },
-        { name: 'tasks', label: 'Tasks', icon: IcCheckSquare, badge: overdueTasks, badgeTone: 'bg-clay-500' },
+        { name: 'tasks', label: 'Tasks', icon: IcCheckSquare, badge: overdueTasks, badgeTone: 'bg-[#c43d30]' },
         { name: 'calendar', label: 'Calendar', icon: IcCalendar },
         { name: 'notes', label: 'Notes', icon: IcBook },
       ],
@@ -267,13 +273,21 @@ export function Shell({ children }: { children: React.ReactNode }) {
           {rail && <span className="hidden lg:block"><BrandSymbol surface="onDark" size={38} /></span>}
           {orgChoices.length > 1 ? (
             <div className={cx('relative mt-3 -mx-1', rail && 'lg:hidden')}>
-              <button type="button" aria-haspopup="menu" aria-expanded={orgMenu} onClick={() => setOrgMenu((v) => !v)} onKeyDown={(e) => { if (e.key === 'Escape') setOrgMenu(false); }}
+              <button ref={orgTrigger} type="button" aria-haspopup="menu" aria-expanded={orgMenu} onClick={() => setOrgMenu((v) => !v)} onKeyDown={(e) => { if (e.key === 'Escape') setOrgMenu(false); if (e.key === 'ArrowDown' && !orgMenu) { e.preventDefault(); setOrgMenu(true); } }}
                 className="w-full flex items-center gap-1.5 rounded-md px-1 py-1 text-left text-[10px] font-bold uppercase tracking-[0.16em] text-pine-300/80 hover:bg-white/5 cursor-pointer" title="Switch organisation">
                 <span className="truncate flex-1">{org?.name ?? 'Workspace'}</span><IcChevD size={12} />
               </button>
               {orgMenu && (
-                <div role="menu" aria-label="Your organisations" className="absolute left-0 right-0 z-50 mt-1 rounded-lg border border-white/10 bg-pine-800 p-1 shadow-xl"
-                  onKeyDown={(e) => { if (e.key === 'Escape') setOrgMenu(false); }}>
+                <div ref={orgList} role="menu" aria-label="Your organisations" className="absolute left-0 right-0 z-50 mt-1 rounded-lg border border-white/10 bg-pine-800 p-1 shadow-xl"
+                  onKeyDown={(e) => {
+                    const items = orgItems(); const i = items.indexOf(document.activeElement as HTMLButtonElement);
+                    if (e.key === 'Escape') { e.preventDefault(); closeOrgMenu(true); }
+                    else if (e.key === 'Tab') closeOrgMenu(false);
+                    else if (e.key === 'ArrowDown') { e.preventDefault(); items[(i + 1) % items.length]?.focus(); }
+                    else if (e.key === 'ArrowUp') { e.preventDefault(); items[(i - 1 + items.length) % items.length]?.focus(); }
+                    else if (e.key === 'Home') { e.preventDefault(); items[0]?.focus(); }
+                    else if (e.key === 'End') { e.preventDefault(); items[items.length - 1]?.focus(); }
+                  }}>
                   {orgChoices.map((c) => (
                     <button key={c.id} type="button" role="menuitemradio" aria-checked={c.id === org?.id}
                       onClick={() => { setOrgMenu(false); void switchOrganisation(c.id); }}
@@ -359,7 +373,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
             </button>
             <button onClick={() => setNotifOpen(true)} className="btn-ghost !px-2.5 relative" title="Notifications" aria-label="Notifications">
               <IcBell size={16} />
-              {unread > 0 && <span className="absolute -top-1 -right-1 min-w-[17px] h-[17px] px-1 rounded-full bg-clay-600 text-white text-[9.5px] font-bold flex items-center justify-center pulse-urgent">{unread}</span>}
+              {unread > 0 && <span className="absolute -top-1 -right-1 min-w-[17px] h-[17px] px-1 rounded-full bg-[#c43d30] text-white text-[9.5px] font-bold flex items-center justify-center pulse-urgent">{unread}</span>}
             </button>
             {canUser('create') || canUser('register') ? (
               <div className="relative">

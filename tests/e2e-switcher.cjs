@@ -73,6 +73,28 @@ const ok = (c, m) => { c ? pass++ : fail++; console.log(`${c ? 'PASS' : 'FAIL'} 
   ok(items[0].includes('current'), 'the current organisation is marked');
   await page.keyboard.press('Escape');
   ok(await page.getByRole('menu').count() === 0, 'Escape closes the menu');
+  const isTrigger = () => page.evaluate(() => document.activeElement?.getAttribute('title') === 'Switch organisation');
+  await page.waitForTimeout(200);
+  ok(await isTrigger(), 'Escape returns focus to the menu button');
+  await page.keyboard.press('ArrowDown');
+  await page.waitForTimeout(200);
+  ok(await page.getByRole('menu').count() === 1, 'the Down arrow opens the menu from the keyboard');
+  const cur = () => page.evaluate(() => document.activeElement?.textContent ?? '');
+  ok((await cur()).includes('Unity University'), 'focus starts on the current organisation');
+  await page.keyboard.press('ArrowDown');
+  await page.waitForTimeout(120);
+  ok((await cur()).includes('Delta Foods Plant'), 'the Down arrow moves to the next organisation');
+  await page.keyboard.press('ArrowDown');
+  await page.waitForTimeout(120);
+  ok((await cur()).includes('Unity University'), 'the arrows wrap around');
+  await page.keyboard.press('End');
+  await page.waitForTimeout(120);
+  ok((await cur()).includes('Delta Foods Plant'), 'End goes to the last organisation');
+  await page.keyboard.press('Home');
+  await page.waitForTimeout(120);
+  ok((await cur()).includes('Unity University'), 'Home goes to the first organisation');
+  await page.keyboard.press('Tab');
+  ok(await page.getByRole('menu').count() === 0, 'Tab closes the menu');
   const eduNav = (await page.locator('nav').first().innerText()).toLowerCase();
 
   await page.getByTitle('Switch organisation').click();
