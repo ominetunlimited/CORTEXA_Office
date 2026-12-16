@@ -117,6 +117,15 @@ function Router() {
     if (hit) demoLogin(hit.id);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   if (authState.status === 'booting') return <div className="min-h-screen grid place-items-center bg-paper" role="status" aria-live="polite"><span className="text-[13px] text-ink-faint">Opening your workspace…</span></div>;
+  if (!me && authState.status === 'offline_unavailable') return (
+    <div className="min-h-screen grid place-items-center bg-paper px-6" role="alert">
+      <div className="max-w-md text-center">
+        <h1 className="font-display font-bold text-[20px] text-ink mb-2">You are offline</h1>
+        <p className="text-[13.5px] text-ink-soft leading-relaxed">There is no saved copy of your workspace on this device yet, so it cannot open without a connection. You are still signed in. Connect to the internet and try again. Once you have used CORTEXA online on this device, it can open offline.</p>
+        <button className="btn-primary mt-4" onClick={() => window.location.reload()}>Try again</button>
+      </div>
+    </div>
+  );
   if (!me && authState.status === 'orphan') return <NoWorkspace />;
   if (!me && authState.status === 'device_limit') return <DeviceLimit />;
   if (!me) return <PublicGate />;

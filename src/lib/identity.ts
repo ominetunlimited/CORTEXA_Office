@@ -80,6 +80,33 @@ export async function signOut(): Promise<void> {
   try { await supabase().auth.signOut(); } catch { /* local session is cleared regardless */ }
 }
 
+export const NETWORK_MESSAGE = 'Cannot reach the secure service. Check your connection and try again.';
+/** True when a failed call was caused by having no connection rather than by the server refusing it. */
+export const isNetworkFailure = (r: { error?: string; code?: string }) => (typeof navigator !== 'undefined' && navigator.onLine === false) || (!r.code && r.error === NETWORK_MESSAGE);
+
+/** At start-up: the live session, or, when there is no connection to refresh it, the person the device still remembers.
+ *  The remembered person only opens the sealed on-device snapshot. Nothing is sent to the server on their behalf until
+ *  the session has been refreshed, so a revoked or expired session cannot do anything once the device is back online. */
+export async function bootSession(): Promise<{ session: Session | null; remembered?: { id: string; email: string } }> {
+  const known = typeof navigator !== 'undefined' && navigator.onLine === false;
+  /* Refreshing an expired session retries for a long time when there is no network, so it is given a few seconds to answer. */
+  const got = known ? null : await Promise.race([
+    supabase().auth.getSession().then((r) => ({ session: r.data.session, msg: r.error?.message ?? '' })),
+    new Promise<{ session: null; msg: string }>((res) => setTimeout(() => res({ session: null, msg: 'timed out' }), 6000)),
+  ]);
+  if (got?.session) return { session: got.session };
+  if (!known && !/fetch|network|timed out/i.test(got?.msg ?? '')) return { session: null };
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i) ?? '';
+      if (!/^sb-.*-auth-token$/.test(k)) continue;
+      const u = (JSON.parse(localStorage.getItem(k) ?? 'null') as { user?: { id?: string; email?: string } } | null)?.user;
+      if (u?.id) return { session: null, remembered: { id: u.id, email: (u.email ?? '').toLowerCase() } };
+    }
+  } catch { /* storage unavailable */ }
+  return { session: null };
+}
+
 export async function currentSession(): Promise<Session | null> {
   const { data } = await supabase().auth.getSession();
   return data.session;

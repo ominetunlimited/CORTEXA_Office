@@ -15,6 +15,8 @@ import {
   SESSION_IDLE_MS, SESSION_ABS_MS, sanitizeFilename, storageKey,
 } from './security';
 import { enqueueIfOffline } from './offline';
+import * as offdocs from './offline-docs';
+import { vaultList, vaultWipe, snapSave, snapLoad, type VaultMeta } from './vault';
 import { addOp, flush as flushOutbox, hasWaiting, loadOps, onOutboxChange, removeOp, requeue, keepMine, serverIdFor, wipeUser, isDurable, type Op, type OpKind } from './outbox';
 import { applyOverlay } from './outbox-overlay';
 import { applyOp, noteSaveArgs, taskCreateArgs, taskUpdateArgs } from './sync-service';
@@ -49,7 +51,7 @@ if (BACKEND_MODE && typeof window !== 'undefined') {
 }
 
 type MaybeP<T> = T | Promise<T>;
-export type AuthState = { status: 'booting' | 'out' | 'in' | 'orphan' | 'device_limit'; email?: string; devices?: dev.DeviceRow[]; max?: number };
+export type AuthState = { status: 'booting' | 'out' | 'in' | 'orphan' | 'device_limit' | 'offline_unavailable'; email?: string; devices?: dev.DeviceRow[]; max?: number };
 
 /* Backend mode starts from an empty workspace: no demo records, nothing read
    from a previous demo session. Business records are session-only in this
@@ -205,6 +207,15 @@ interface StoreCtx {
   respondCorrespondence: (id: string, fields: { subject: string; recipient: string; recipientOrg?: string; method: Correspondence['dispatchMethod']; notes?: string }) => MaybeP<Correspondence | null>;
   addDocument: (input: Partial<DocumentRecord> & Pick<DocumentRecord, 'title' | 'category' | 'fileName'> & { file?: File }) => MaybeP<DocumentRecord | null>;
   docDownload: (docId: string, version?: string) => Promise<void>;
+  /** Stage 9B (backend mode): encrypted offline copies of stored documents, governed by the organisation's offline policy. */
+  offlineCopies: VaultMeta[];
+  /** Set when the app was opened without a connection and is showing the sealed copy saved on this device. */
+  offlineStart: { savedAt: number } | null;
+  offlinePolicy: offdocs.OfflinePolicy | null;
+  saveOffline: (docId: string) => Promise<void>;
+  removeOffline: (docId: string) => Promise<void>;
+  openOffline: (docId: string) => Promise<void>;
+  savePolicy: (p: offdocs.OfflinePolicy) => Promise<boolean>;
   /** Editing in the user's own application (backend mode). Locks the document and hands out a local copy. */
   beginExternalEdit: (docId: string) => Promise<{ ok: boolean; error?: string; copy?: xedit.LocalCopy | null }>;
   /** Bring the edited file back as a new version, then release the lock. */
@@ -558,6 +569,31 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     setAuthState({ status: 'in', email: ws.me.email });
   }, [mutate]);
 
+  /* ── Stage 9B: opening the app without a connection ── */
+  const [offlineStart, setOfflineStart] = useState<{ savedAt: number } | null>(null);
+  const restoreSnapshot = useCallback(async (userId: string): Promise<boolean> => {
+    const snap = await snapLoad(userId);
+    const d = snap?.data as Record<string, unknown> | undefined;
+    if (!snap || !d || !Array.isArray(d.orgs) || !d.orgs[0] || !Array.isArray(d.users)) return false;
+    const me0 = (d.users as User[]).find((u) => u.id === userId);
+    if (!me0) return false;
+    mutate((dd) => {
+      dd.orgs = d.orgs as Organisation[]; dd.users = d.users as User[]; dd.departments = (d.departments as Department[]) ?? [];
+      dd.tasks = (d.tasks as TaskItem[]) ?? []; dd.notes = (d.notes as NoteItem[]) ?? []; dd.notifications = (d.notifications as NotificationItem[]) ?? [];
+      dd.meetings = (d.meetings as Meeting[]) ?? []; dd.announcements = (d.announcements as Announcement[]) ?? [];
+      dd.documents = (d.documents as DocumentRecord[]) ?? []; dd.comments = (d.comments as CommentItem[]) ?? [];
+      if (dd.session.userId !== userId || !dd.session.sessionId) createSession(dd, userId);
+      if (opsRef.current.length) {
+        const o = applyOverlay({ tasks: dd.tasks, notes: dd.notes ?? [], comments: dd.comments }, opsRef.current, { id: userId, orgId: (d.orgs as Organisation[])[0].id });
+        dd.tasks = o.tasks; dd.notes = o.notes; dd.comments = o.comments;
+      }
+    });
+    setOfflineStart({ savedAt: snap.savedAt });
+    setAuthState({ status: 'in', email: me0.email });
+    setRoute({ name: 'dashboard' });
+    return true;
+  }, [mutate]);
+
   const pendingUser = React.useRef<{ id: string; email?: string; email_confirmed_at?: string | null; user_metadata?: Record<string, unknown> } | null>(null);
   const hydrate = useCallback(async (user: { id: string; email?: string; email_confirmed_at?: string | null; user_metadata?: Record<string, unknown> }) => {
     if (hydrating.current) return;
@@ -571,12 +607,17 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       if (dv.status === 'limit') { pendingUser.current = user; setAuthState({ status: 'device_limit', email, devices: dv.devices, max: dv.max }); return; }
       const draft = user.user_metadata?.org_draft as idn.OrgDraft | undefined;
       const r = await idn.bootstrap(user.id, email, draft);
+      if (!r.ok && idn.isNetworkFailure(r)) {
+        /* No connection is not a reason to sign anyone out. Open the sealed copy saved on this device if there is one. */
+        if (await restoreSnapshot(user.id)) return;
+        setAuthState({ status: 'offline_unavailable' }); return;
+      }
       if (!r.ok) { toast(r.error ?? 'Could not open your workspace.', 'error'); await idn.signOut(); setAuthState({ status: 'out' }); return; }
       if (!r.data) { setAuthState({ status: 'orphan', email }); return; }
       applyWorkspace(r.data);
       setRoute({ name: 'dashboard' });
     } finally { hydrating.current = false; }
-  }, [applyWorkspace, toast]);
+  }, [applyWorkspace, restoreSnapshot, toast]);
 
   const refreshWorkspace = useCallback(async () => {
     const sess = await idn.currentSession();
@@ -619,14 +660,16 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, [applyWorkspace, mutate, toast]);
 
   /* Server-backed documents (Stage 3). Loaded for the active organisation; the server decides what each person may see. */
+  const docsLoadedRef = React.useRef<string | undefined>(undefined);   // organisation whose document list was last loaded from the server
   const reloadDocuments = useCallback(async () => {
     if (!BACKEND_MODE) return;
     const orgId = dbRef.current.orgs[0]?.id;
     if (!orgId) return;
     const r = await docsvc.listDocuments(orgId, dbRef.current.users);
     if (dbRef.current.orgs[0]?.id !== orgId) return;          // organisation changed while loading
-    if (!r.ok || !r.data) { toast(r.error ?? 'Documents could not be loaded.', 'error'); return; }
+    if (!r.ok || !r.data) { if (typeof navigator === 'undefined' || navigator.onLine !== false) toast(r.error ?? 'Documents could not be loaded.', 'error'); return; }
     const c = await docsvc.listComments(orgId);
+    docsLoadedRef.current = orgId;
     mutate((dd) => {
       dd.documents = r.data as DocumentRecord[];
       dd.comments = [...dd.comments.filter((x) => x.targetType !== 'document'), ...(c.ok && c.data ? c.data : [])];
@@ -846,8 +889,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!BACKEND_MODE) return;
     let alive = true;
-    idn.currentSession()
-      .then((sess) => { if (!alive) return; if (sess) void hydrate(sess.user); else setAuthState({ status: 'out' }); })
+    idn.bootSession()
+      .then(async ({ session: sess, remembered }) => {
+        if (!alive) return;
+        if (sess) { void hydrate(sess.user); return; }
+        if (remembered && await restoreSnapshot(remembered.id)) return;
+        setAuthState({ status: remembered ? 'offline_unavailable' : 'out' });
+      })
       .catch(() => { if (alive) setAuthState({ status: 'out' }); });
     const { data: { subscription } } = supabase().auth.onAuthStateChange((ev, sess) => {
       /* defer: never call back into Supabase from inside this callback */
@@ -918,7 +966,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       const unsent = opsRef.current.filter((o) => o.state === 'pending' || o.state === 'failed').length;
       if (!reason && unsent > 0 && typeof window !== 'undefined' &&
           !window.confirm(`${unsent} change${unsent === 1 ? ' has' : 's have'} not reached the server yet. Signing out will delete ${unsent === 1 ? 'it' : 'them'} from this device. Sign out anyway?`)) return;
-      if (!reason || /another device/i.test(reason)) { const uidOut = me.id; void wipeUser(uidOut); opsRef.current = []; setSyncOps([]); }
+      if (!reason || /another device/i.test(reason)) { const uidOut = me.id; void wipeUser(uidOut); void vaultWipe(uidOut); opsRef.current = []; setSyncOps([]); }
     }
     if (BACKEND_MODE) void idn.signOut();
     mutate((dd) => {
@@ -1451,6 +1499,93 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     a.href = r.data.url; a.download = r.data.fileName; a.rel = 'noopener'; document.body.appendChild(a); a.click(); a.remove();
     toast('Download started. It has been recorded in the audit trail.', 'info');
   }, [toast]);
+
+  /* ── Stage 9B: offline copies ── */
+  const [offlineCopies, setOfflineCopies] = useState<VaultMeta[]>([]);
+  const [offlinePolicy, setOfflinePolicy] = useState<offdocs.OfflinePolicy | null>(null);
+  const refreshCopies = useCallback(async () => {
+    const uid = dbRef.current.session.userId; const oid = dbRef.current.orgs[0]?.id;
+    if (!BACKEND_MODE || !uid || !oid) { setOfflineCopies([]); return; }
+    setOfflineCopies(await vaultList(uid, oid));
+  }, []);
+  /** Applies the organisation's policy to what is already on this device, and drops copies of documents this person can no longer see. */
+  const enforceCopies = useCallback(async (visible: Map<string, string> | null) => {
+    const uid = dbRef.current.session.userId; const oid = dbRef.current.orgs[0]?.id;
+    if (!BACKEND_MODE || !uid || !oid) return;
+    const pol = await offdocs.getPolicy(oid);
+    if (pol.ok && pol.data) setOfflinePolicy(pol.data);
+    const have = await vaultList(uid, oid);
+    for (const c of offdocs.copiesToDrop(have, pol.ok && pol.data ? pol.data : null, visible)) await offdocs.dropCopy(oid, c.docId);
+    await refreshCopies();
+  }, [refreshCopies]);
+  useEffect(() => {
+    if (!BACKEND_MODE || authState.status !== 'in' || !activeOrgId) return;
+    const visible = new Map(db.documents.map((d) => [d.id, d.security as string]));
+    void enforceCopies(docsLoadedRef.current === activeOrgId ? visible : null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [authState.status, activeOrgId, db.documents]);
+  /* Keep a sealed snapshot fresh, so the app can open without a connection. Only data the server has just confirmed is saved
+     (never a snapshot of an offline start), the document list follows the organisation's offline policy, and bodies are left out. */
+  useEffect(() => {
+    if (!BACKEND_MODE || authState.status !== 'in' || offlineStart || !activeOrgId || !activeUserId || !netOnline) return;
+    const t = window.setTimeout(() => {
+      const d = dbRef.current; const org = d.orgs[0]; if (!org || org.id !== activeOrgId) return;
+      const allow = offlinePolicy?.enabled ? offlinePolicy : null;
+      const docs = allow && docsLoadedRef.current === activeOrgId
+        ? d.documents.filter((x) => offdocs.securityRank(x.security) <= offdocs.securityRank(allow.maxSecurity)).map((x) => ({ ...x, body: undefined, minutes: [], shares: [], lock: null }))
+        : [];
+      const days = offlinePolicy?.expiryDays ?? 14;
+      void snapSave(activeUserId, activeOrgId, {
+        orgs: [org], users: d.users, departments: d.departments, tasks: d.tasks.filter((x) => !x.syncState), notes: (d.notes ?? []).filter((x) => !x.syncState),
+        notifications: d.notifications.slice(0, 100), meetings: d.meetings, announcements: d.announcements, documents: docs,
+        comments: d.comments.filter((x) => x.targetType === 'task' && !x.syncState),
+      }, Date.now() + days * 86400000);
+    }, 4000);
+    return () => window.clearTimeout(t);
+  }, [authState.status, offlineStart, activeOrgId, activeUserId, netOnline, offlinePolicy, db.tasks, db.notes, db.notifications, db.meetings, db.announcements, db.documents, db.users, db.departments]);
+  /* When the connection returns after an offline start: refresh the session, load the real workspace, and only then drop the notice. */
+  useEffect(() => {
+    if (!BACKEND_MODE || !offlineStart || !netOnline) return;
+    let alive = true;
+    void (async () => {
+      const sess = await idn.currentSession();
+      if (!alive || !sess) return;
+      const r = await idn.loadWorkspace(sess.user.id, (sess.user.email ?? '').toLowerCase(), dbRef.current.orgs[0]?.id);
+      if (!alive || !r.ok || !r.data) return;
+      applyWorkspace(r.data); setOfflineStart(null);
+      void reloadWork(); void reloadDocuments();
+    })();
+    return () => { alive = false; };
+  }, [offlineStart, netOnline, applyWorkspace, reloadWork, reloadDocuments]);
+  const saveOffline = useCallback(async (docId: string) => {
+    const sd = srvDoc(docId); const uid = dbRef.current.session.userId; const oid = dbRef.current.orgs[0]?.id;
+    if (!sd || !uid || !oid) return;
+    if (!sd.currentVersionId || !sd.storageKey) { toast('This record has no stored file. Only stored files can be kept offline.', 'info'); return; }
+    const r = await offdocs.takeCopy(uid, oid, sd.currentVersionId);
+    if (!r.ok) { toast(r.error ?? 'An offline copy could not be made.', 'error'); return; }
+    await refreshCopies();
+    toast(`Available offline until ${new Date(r.data!.expiresAt).toLocaleDateString()}. Your organisation can remove it sooner.`, 'success');
+  }, [refreshCopies, toast]);
+  const removeOffline = useCallback(async (docId: string) => {
+    const oid = dbRef.current.orgs[0]?.id; if (!oid) return;
+    await offdocs.dropCopy(oid, docId); await refreshCopies();
+    toast('Offline copy removed. The record in the register is untouched.', 'info');
+  }, [refreshCopies, toast]);
+  const openOffline = useCallback(async (docId: string) => {
+    const uid = dbRef.current.session.userId; const oid = dbRef.current.orgs[0]?.id; if (!uid || !oid) return;
+    const r = await offdocs.openCopy(uid, oid, docId);
+    if (!r) { toast('The offline copy is no longer available on this device.', 'error'); await refreshCopies(); return; }
+    const url = URL.createObjectURL(r.blob);
+    const a = document.createElement('a'); a.href = url; a.download = r.meta.fileName; a.rel = 'noopener'; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+  }, [refreshCopies, toast]);
+  const savePolicy = useCallback(async (p: offdocs.OfflinePolicy) => {
+    const oid = dbRef.current.orgs[0]?.id; if (!oid) return false;
+    const r = await offdocs.setPolicy(oid, p);
+    if (!r.ok) { toast(r.error ?? 'The policy could not be saved.', 'error'); return false; }
+    setOfflinePolicy(p); toast('Offline policy saved. Devices apply it the next time they connect.', 'success');
+    await enforceCopies(null); return true;
+  }, [enforceCopies, toast]);
 
   const beginExternalEdit = useCallback(async (docId: string) => {
     const sd = srvDoc(docId);
@@ -3379,7 +3514,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     toasts, toast, dismissToast,
     nextRef, canUser, searchAll, askAssistant,
     registerCorrespondence, updateCorrespondence, respondCorrespondence,
-    addDocument, docDownload, beginExternalEdit, finishExternalEdit, addServerVersion, abandonExternalEdit, renewEditLock, addDocumentVersion, updateDocument, restoreVersion, addComment, minuteDocument, createDelegation, revokeDelegation, offboardPreview, offboardUser, saveNote, setNoteFlag, deleteNote,
+    addDocument, docDownload, offlineStart, offlineCopies, offlinePolicy, saveOffline, removeOffline, openOffline, savePolicy, beginExternalEdit, finishExternalEdit, addServerVersion, abandonExternalEdit, renewEditLock, addDocumentVersion, updateDocument, restoreVersion, addComment, minuteDocument, createDelegation, revokeDelegation, offboardPreview, offboardUser, saveNote, setNoteFlag, deleteNote,
     addDocTag, removeDocTag, lockDocument, unlockDocument, shareDocument, unshareDocument,
     compressDocument, secureDeleteDocument,
     createMatter, updateMatter, addMatterNote, linkToMatter,

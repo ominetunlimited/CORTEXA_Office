@@ -11,6 +11,7 @@ import {
 } from '../lib/types';
 import { cx, download, fileSizeLabel, fmtDate, fmtDateTime, relTime } from '../lib/utils';
 import { isDocOffline, saveDocOffline, removeDocOffline } from '../lib/offline';
+import { securityRank } from '../lib/offline-docs';
 import { IcFile, IcSearch, IcPlus, IcDownload, IcPaperclip, IcHistory, IcStamp, IcArchive, IcRestore, IcScan, IcCheck, IcX, IcEdit, IcLock, IcSeal, IcPrinter, IcUsers, IcShield } from '../components/icons';
 
 export function Documents() {
@@ -110,7 +111,7 @@ function DocDetail({ d, onClose }: { d: DocumentRecord; onClose: () => void }) {
     addDocumentVersion, updateDocument, restoreVersion, addComment, linkToMatter,
     archiveRecord, restoreRecord, decideApproval, canDecideApproval, requestApproval, cancelApproval,
     addDocTag, removeDocTag, lockDocument, unlockDocument, shareDocument, unshareDocument,
-    compressDocument, secureDeleteDocument, toast,
+    compressDocument, secureDeleteDocument, toast, offlineCopies, offlinePolicy, saveOffline, removeOffline,
   } = useStore();
   const [verOpen, setVerOpen] = useState(false);
   const [sendingApr, setSendingApr] = useState(false);
@@ -121,7 +122,10 @@ function DocDetail({ d, onClose }: { d: DocumentRecord; onClose: () => void }) {
   const [comment, setComment] = useState('');
   const [renaming, setRenaming] = useState(false);
   const [titleDraft, setTitleDraft] = useState(d.title);
-  const [offline, setOffline] = useState(() => isDocOffline(d.id));
+  const [offlineLocal, setOffline] = useState(() => isDocOffline(d.id));
+  const offline = backend ? offlineCopies.some((c) => c.docId === d.id) : offlineLocal;
+  const offlineBlocked = backend && !!offlinePolicy && (!offlinePolicy.enabled || securityRank(d.security) > securityRank(offlinePolicy.maxSecurity));
+  const [offlineBusy, setOfflineBusy] = useState(false);
   const readOnly = !canUser('create');
   /* security & collaboration state */
   const [tagInput, setTagInput] = useState('');
@@ -133,7 +137,12 @@ function DocDetail({ d, onClose }: { d: DocumentRecord; onClose: () => void }) {
   const isSensitive = d.security === 'Confidential' || d.security === 'Highly Confidential';
   const canModify = canUser('create') && !lockedByOther;
 
-  const toggleOffline = () => {
+  const toggleOffline = async () => {
+    if (backend) {
+      setOfflineBusy(true);
+      try { if (offline) await removeOffline(d.id); else await saveOffline(d.id); } finally { setOfflineBusy(false); }
+      return;
+    }
     if (offline) {
       removeDocOffline(d.id);
       setOffline(false);
@@ -176,8 +185,8 @@ function DocDetail({ d, onClose }: { d: DocumentRecord; onClose: () => void }) {
         <div className="flex flex-wrap gap-2">
           <button className="btn-primary btn-sm" onClick={doDownload}><IcDownload size={13} /> Download</button>
           <button className="btn-ghost btn-sm" onClick={doPrint} title="Print this record"><IcPrinter size={13} /> Print</button>
-          <button className={cx('btn-sm', offline ? 'btn-brass' : 'btn-ghost')} onClick={toggleOffline}
-            title={offline ? 'A local copy is cached for offline use — click to remove it' : 'Cache this document for offline use'}>
+          <button className={cx('btn-sm', offline ? 'btn-brass' : 'btn-ghost')} onClick={toggleOffline} disabled={offlineBusy || (offlineBlocked && !offline)}
+            title={offlineBlocked && !offline ? (offlinePolicy?.enabled ? `Your organisation does not allow ${d.security} documents to be kept offline` : 'Your organisation has switched off offline copies') : offline ? 'A local copy is cached for offline use. Click to remove it' : 'Cache this document for offline use'}>
             {offline ? <><IcCheck size={13} /> Available offline</> : <><IcArchive size={13} /> Make available offline</>}
           </button>
           {canUser('create') && <button className="btn-ghost btn-sm" disabled={backend && approval?.overall === 'Pending'} title={backend && approval?.overall === 'Pending' ? 'Waiting for approval. Withdraw the request to revise it.' : undefined} onClick={() => setVerOpen(true)}><IcHistory size={13} /> New version</button>}

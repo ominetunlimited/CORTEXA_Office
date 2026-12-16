@@ -119,7 +119,7 @@ function ThemeSwitch() {
 }
 
 export function Shell({ children }: { children: React.ReactNode }) {
-  const { me, org, db, route, nav, logout, canUser, markNotificationRead, markAllNotificationsRead, canDecideApproval, touchSession, flag, myAI, moduleOn, sector, orgChoices, switchOrganisation } = useStore();
+  const { me, org, db, route, nav, logout, canUser, markNotificationRead, markAllNotificationsRead, canDecideApproval, touchSession, flag, myAI, moduleOn, sector, orgChoices, switchOrganisation, offlineStart } = useStore();
   const [orgMenu, setOrgMenu] = useState(false);
   const [sideOpen, setSideOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
@@ -421,6 +421,11 @@ export function Shell({ children }: { children: React.ReactNode }) {
           <div className="md:hidden px-4 pb-2.5"><GlobalSearch /></div>
         </header>
 
+        {offlineStart && (
+          <div role="status" className="px-4 sm:px-6 py-2 bg-brass-50 border-b border-brass-100 text-[12.5px] text-ink-soft">
+            <span className="font-semibold text-ink">You opened CORTEXA without a connection.</span> You are seeing the copy saved on this device on {new Date(offlineStart.savedAt).toLocaleString()}. It may be out of date. Changes to tasks and notes are kept and sent when you are back online. Other actions need a connection.
+          </div>
+        )}
         <main id="main-content" tabIndex={-1} className="flex-1 px-4 sm:px-6 py-5 pb-24 lg:pb-5 max-w-[1440px] w-full mx-auto outline-none">{children}</main>
         <footer className="px-6 py-3 border-t border-line text-[10.5px] text-ink-faint flex flex-wrap items-center gap-x-4 gap-y-1">
           <span className="font-mono">CORTEXA Office · demonstration workspace</span>
