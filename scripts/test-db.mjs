@@ -2569,5 +2569,59 @@ ok((await fails(`select public.update_billing_profile($1,'a@b.org')`, [delta])) 
   ok((await q(`select private.prune_sync_receipts() n`))[0].n >= 1, 'old receipts are pruned');
 }
 
+// --- Stage 9B: organisation offline policy and offline copies
+{
+  await db.exec('reset role');
+  const [own, stf, out] = [await mk('own@s9b.test'), await mk('stf@s9b.test'), await mk('out@s9b.test')];
+  await as(own); const org = (await q(`select public.create_organisation('Policy Org','business') id`))[0].id;
+  await as(out); const org2 = (await q(`select public.create_organisation('Other Policy Org','business') id`))[0].id;
+  await as(own); await q(`select public.invite_staff($1,'stf@s9b.test','staff')`, [org]);
+  await as(stf); await q(`select public.accept_invitations()`);
+  const mkFile = async (u, o, title, sec_, bytes) => {
+    await as(u);
+    const f = (await q(`select * from public.create_document($1,$2,'Memo',null,$3,'f.pdf','application/pdf',$4,true,'')`, [o, title, sec_, bytes]))[0];
+    await db.exec('reset role');
+    await q(`update public.document_versions set state='stored', size_bytes=$2, sha256=$3 where id=$1`, [f.version_id, bytes, 'a'.repeat(64)]);
+    return f;
+  };
+  await as(stf);
+  const def = (await q(`select * from public.offline_policy($1)`, [org]))[0];
+  ok(def.enabled === true && def.max_security === 'Internal' && def.max_file_mb === 25 && def.expiry_days === 14, 'an organisation starts with a sensible default offline policy');
+  ok((await fails(`select * from public.offline_policy($1)`, [org2])) !== null, 'a member cannot read another organisation\'s policy');
+  ok((await fails(`select public.set_offline_policy($1,false,'Public',5,20,3)`, [org])) !== null, 'ordinary staff cannot change the offline policy');
+  await as(own);
+  await q(`select public.set_offline_policy($1,true,'Internal',2,50,7)`, [org]);
+  await as(stf);
+  const pol = (await q(`select * from public.offline_policy($1)`, [org]))[0];
+  ok(pol.max_file_mb === 2 && pol.max_total_mb === 50 && pol.expiry_days === 7, 'the administrator\'s policy applies to staff');
+  await as(own);
+  ok((await fails(`select public.set_offline_policy($1,true,'Secret',2,50,7)`, [org])) !== null, 'an invalid security level is refused');
+  ok((await fails(`select public.set_offline_policy($1,true,'Internal',500,50,7)`, [org])) !== null, 'out-of-range limits are refused');
+  await db.exec('reset role');
+  ok((await q(`select 1 from public.audit_log where org_id=$1 and action='offline.policy_changed'`, [org])).length === 1, 'a policy change is audited');
+
+  const small = await mkFile(own, org, 'Circular', 'Internal', 1000);
+  const big = await mkFile(own, org, 'Large file', 'Internal', 5 * 1048576);
+  const conf = await mkFile(own, org, 'Board paper', 'Confidential', 1000);
+  await as(own);
+  const c = (await q(`select * from public.offline_copy_path($1)`, [small.version_id]))[0];
+  ok(c.storage_path === small.storage_path && c.expiry_days === 7 && c.security === 'Internal' && c.title === 'Circular', 'a permitted document returns its path, security level and expiry');
+  ok((await fails(`select * from public.offline_copy_path($1)`, [big.version_id]))?.includes('larger'), 'a file over the size limit is refused');
+  ok((await fails(`select * from public.offline_copy_path($1)`, [conf.version_id]))?.includes('Confidential'), 'a document above the allowed security level is refused');
+  await q(`select public.set_offline_policy($1,true,'Confidential',25,200,14)`, [org]);
+  ok((await q(`select * from public.offline_copy_path($1)`, [conf.version_id])).length === 1, 'raising the allowed level permits it');
+  await q(`select public.set_offline_policy($1,false,'Confidential',25,200,14)`, [org]);
+  ok((await fails(`select * from public.offline_copy_path($1)`, [small.version_id]))?.includes('does not allow'), 'switching offline use off stops all new copies');
+  await q(`select public.set_offline_policy($1,true,'Internal',25,200,14)`, [org]);
+  await as(out);
+  ok((await fails(`select * from public.offline_copy_path($1)`, [small.version_id])) !== null, 'another organisation cannot take an offline copy');
+  await as(own); await q(`select public.set_offline_policy($1,true,'Confidential',25,200,14)`, [org]);
+  await as(stf);
+  ok((await fails(`select * from public.offline_copy_path($1)`, [conf.version_id])) !== null, 'a member who may not view the document cannot take a copy, even when the policy would allow it');
+  await as(own); await q(`select public.set_offline_policy($1,true,'Internal',25,200,14)`, [org]);
+  await db.exec('reset role');
+  ok((await q(`select 1 from public.audit_log where org_id=$1 and action='document.offline_copy'`, [org])).length >= 2, 'offline copies are audited');
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

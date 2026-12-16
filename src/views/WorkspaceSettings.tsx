@@ -258,3 +258,39 @@ function LockPolicySection({ orgId }: { orgId: string }) {
     </section>
   );
 }
+
+const LEVELS = ['Public', 'Internal', 'Confidential', 'Highly Confidential'] as const;
+
+/** Stage 9B: what staff may keep on their own devices. The database enforces it; this screen only edits it. */
+export function OfflinePolicyTab() {
+  const { org, offlinePolicy, savePolicy, canUser } = useStore();
+  const [p, setP] = useState(offlinePolicy);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { setP(offlinePolicy); }, [offlinePolicy]);
+  if (!org) return null;
+  if (!p) return <p className="text-[12.5px] text-ink-faint">Loading the offline policy…</p>;
+  const can = canUser('manageOrg');
+  const num = (v: string, lo: number, hi: number, fb: number) => { const n = Math.round(Number(v)); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : fb; };
+  return (
+    <div className="max-w-2xl space-y-4">
+      <p className="text-[12.5px] text-ink-soft">Decide what staff may keep on their own phones and computers for work without a connection. The rules are enforced by the server when a copy is taken, and devices remove copies that no longer comply the next time they connect. Tasks and notes written offline are not affected by this policy. Every change is written to the audit trail.</p>
+      <div className="card p-4 flex items-center gap-3">
+        <div className="flex-1"><p className="text-[13px] font-semibold text-ink">Allow offline copies of documents</p><p className="text-[11px] text-ink-faint">Switching this off removes existing copies from devices when they next connect.</p></div>
+        <Toggle checked={p.enabled} disabled={!can} onChange={(v) => setP({ ...p, enabled: v })} />
+      </div>
+      <div className="card p-4 grid sm:grid-cols-2 gap-4">
+        <Field label="Highest security level allowed offline">
+          <select className="input" disabled={!can || !p.enabled} value={p.maxSecurity} onChange={(e) => setP({ ...p, maxSecurity: e.target.value as typeof p.maxSecurity })}>
+            {LEVELS.map((l) => <option key={l}>{l}</option>)}
+          </select>
+        </Field>
+        <Field label="Copies expire after (days)"><input className="input" type="number" min={1} max={90} disabled={!can || !p.enabled} value={p.expiryDays} onChange={(e) => setP({ ...p, expiryDays: num(e.target.value, 1, 90, 14) })} /></Field>
+        <Field label="Largest single file (MB)"><input className="input" type="number" min={1} max={200} disabled={!can || !p.enabled} value={p.maxFileMb} onChange={(e) => setP({ ...p, maxFileMb: num(e.target.value, 1, 200, 25) })} /></Field>
+        <Field label="Total offline files per device (MB)"><input className="input" type="number" min={10} max={2000} disabled={!can || !p.enabled} value={p.maxTotalMb} onChange={(e) => setP({ ...p, maxTotalMb: num(e.target.value, 10, 2000, 200) })} /></Field>
+      </div>
+      {p.enabled && securityRankLocal(p.maxSecurity) >= 2 && <p className="text-[12px] text-clay-700" role="note">Confidential material on a lost or shared device is a real risk. Offline copies are encrypted in the browser, which keeps casual readers out, but this is not a substitute for device encryption and screen locks.</p>}
+      <button className="btn-primary" disabled={!can || busy || JSON.stringify(p) === JSON.stringify(offlinePolicy)} onClick={async () => { setBusy(true); await savePolicy(p); setBusy(false); }}>Save offline policy</button>
+    </div>
+  );
+}
+const securityRankLocal = (s: string) => (LEVELS as readonly string[]).indexOf(s);

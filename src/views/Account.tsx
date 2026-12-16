@@ -344,13 +344,18 @@ function ActivityTab() {
 
 /* ── offline files ───────────────────────────────────────────────────── */
 function OfflineTab() {
-  const { nav, toast, backend, sync } = useStore();
-  const [docs, setDocs] = useState(() => getOfflineDocs());
+  const { nav, toast, backend, sync, offlineCopies, offlinePolicy, removeOffline, openOffline, db } = useStore();
+  const [localDocs, setDocs] = useState(() => getOfflineDocs());
   const queued = queueSize();
-  const usedKb = offlineStorageKb();
+  const docs = backend
+    ? offlineCopies.map((c) => ({ id: c.docId, title: c.title, fileNumber: c.fileNumber, category: c.security, sizeKb: Math.ceil(c.sizeBytes / 1024), savedAt: c.savedAt, expiresAt: c.expiresAt,
+        newer: (db.documents.find((x) => x.id === c.docId) as { rowVersion?: number } | undefined)?.rowVersion !== undefined && ((db.documents.find((x) => x.id === c.docId) as { rowVersion?: number }).rowVersion as number) > c.rowVersion }))
+    : localDocs.map((d) => ({ ...d, expiresAt: 0, newer: false }));
+  const usedKb = docs.reduce((n, d) => n + d.sizeKb, 0);
 
   const refresh = () => setDocs(getOfflineDocs());
   const remove = (id: string) => {
+    if (backend) { void removeOffline(id); return; }
     removeDocOffline(id);
     refresh();
     toast('Offline copy removed — the register record is untouched', 'info');
@@ -383,6 +388,15 @@ function OfflineTab() {
         </p>
       </div>
 
+      {backend && offlinePolicy && (
+        <div className="card p-4 text-[12.5px] text-ink-soft leading-relaxed">
+          <span className="font-semibold text-ink">Your organisation&rsquo;s offline policy.</span>{' '}
+          {offlinePolicy.enabled
+            ? `Documents up to ${offlinePolicy.maxSecurity} level, ${offlinePolicy.maxFileMb} MB each and ${offlinePolicy.maxTotalMb} MB in total may be kept on a device. Copies are removed after ${offlinePolicy.expiryDays} days and must be refreshed while online.`
+            : 'Offline copies of documents are switched off. Tasks and notes still work offline.'}
+        </div>
+      )}
+
       {backend && (
         <div className="card p-4">
           <h3 className="font-display font-bold text-[14px] text-ink mb-2">Changes waiting on this device</h3>
@@ -411,8 +425,11 @@ function OfflineTab() {
                     <span className="ref">{d.fileNumber}</span> · {d.category} · {fileSizeLabel(d.sizeKb)} · saved {relTime(new Date(d.savedAt).toISOString())}
                   </p>
                 </div>
+                {d.newer && <span className="chip bg-brass-100 text-brass-700 shrink-0" title="A newer version exists on the server. Open the document online and choose Available offline again to refresh.">Newer version online</span>}
+                {backend && d.expiresAt > 0 && <span className="text-[11px] text-ink-faint shrink-0">expires {new Date(d.expiresAt).toLocaleDateString()}</span>}
                 <span className="chip bg-moss-100 text-moss-700 shrink-0"><IcCheck size={10} /> Offline</span>
-                <button className="btn-ghost btn-sm shrink-0" onClick={() => nav({ name: 'documents', id: d.id })}>Open</button>
+                {backend && <button className="btn-ghost btn-sm shrink-0" onClick={() => void openOffline(d.id)}>Open copy</button>}
+                <button className="btn-ghost btn-sm shrink-0" onClick={() => nav({ name: 'documents', id: d.id })}>Record</button>
                 <button className="btn-ghost btn-sm !text-clay-600 shrink-0" onClick={() => remove(d.id)}>Remove</button>
               </div>
             ))}
