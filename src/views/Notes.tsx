@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { SyncBadge } from '../components/SyncPanel';
 import { useStore } from '../lib/store';
 import { PageHead, EmptyState, Modal, Field, Seg, Confirm } from '../components/ui';
 import type { NoteItem, NoteVisibility } from '../lib/types';
@@ -63,6 +64,7 @@ export function NotesView() {
               <li key={n.id} className={cx('card p-4 flex flex-col min-w-0', n.pinned && 'ring-1 ring-brass-300')}>
                 <div className="flex items-start gap-2">
                   <h3 className="font-display font-bold text-[14.5px] text-ink flex-1 min-w-0 break-words">{n.title || 'Untitled note'}</h3>
+                  <SyncBadge mark={n.syncState} />
                   {mineN && <button className={cx('btn-ghost btn-sm !px-1.5', n.pinned && '!text-brass-700')} aria-pressed={n.pinned} aria-label={n.pinned ? 'Unpin note' : 'Pin note'} onClick={() => setNoteFlag(n.id, { pinned: !n.pinned })}><IcPin size={13} /></button>}
                 </div>
                 <p className="mt-1.5 text-[12.5px] text-ink-soft whitespace-pre-wrap break-words line-clamp-6 flex-1">{n.body}</p>

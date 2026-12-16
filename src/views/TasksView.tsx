@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { SyncBadge } from '../components/SyncPanel';
 import { useStore } from '../lib/store';
 import { PageHead, Chip, EmptyState, Modal, Field, Avatar, Toggle, Seg } from '../components/ui';
 import { QAHost } from '../components/quick';
@@ -103,7 +104,8 @@ export function TasksView() {
                             overdue ? 'text-clay-600' : due.tone === 'today' ? 'text-brass-600' : 'text-ink-faint')}>
                             <IcClock size={11} /> {due.text}
                           </span>
-                          <span className="ml-auto ref text-[10px] text-ink-faint">{t.ref.slice(-5)}</span>
+                          <SyncBadge mark={t.syncState} />
+                          <span className="ml-auto ref text-[10px] text-ink-faint">{t.syncState ? '' : t.ref.slice(-5)}</span>
                         </div>
                       </button>
                     );
@@ -143,7 +145,7 @@ function TaskList({ tasks, onOpen, onToggle }: { tasks: TaskItem[]; onOpen: (id:
         </button>
         <button type="button" onClick={() => onOpen(t.id)} className="flex-1 min-w-0 text-left cursor-pointer">
           <span className={cx('block text-[13px] font-semibold truncate', (done || cancelled) ? 'line-through text-ink-faint' : 'text-ink')}>{t.title}</span>
-          <span className="block text-[11px] text-ink-faint font-mono truncate">{t.ref}{cancelled ? ' · cancelled' : ''}</span>
+          <span className="flex items-center gap-1.5 text-[11px] text-ink-faint font-mono truncate">{t.syncState ? <SyncBadge mark={t.syncState} /> : t.ref}{cancelled ? ' · cancelled' : ''}</span>
         </button>
         {(t.priority === 'Urgent' || t.priority === 'Important') && !done && <span className="w-1.5 h-1.5 rounded-full bg-[#e98a48] shrink-0" title={`${t.priority} priority`} aria-label={`${t.priority} priority`} />}
         {assignee && <span className="hidden sm:block"><Avatar name={assignee.name} color={assignee.color} size={22} /></span>}
@@ -194,7 +196,7 @@ function TaskDetail({ t, onClose }: { t: TaskItem; onClose: () => void }) {
 
   return (
     <Modal open onClose={onClose} w="max-w-xl"
-      title={<span className="flex items-center gap-2 flex-wrap"><span className="ref text-pine-700">{t.ref}</span>
+      title={<span className="flex items-center gap-2 flex-wrap"><span className="ref text-pine-700">{t.syncState ? 'Not yet on the server' : t.ref}</span><SyncBadge mark={t.syncState} />
         <Chip meta={overdue ? TASK_STATUS_META.Overdue : TASK_STATUS_META[t.status]} /><Chip meta={PRIORITY_META[t.priority]} /></span>}
       subtitle={`Created by ${creator?.name ?? '—'} ${relTime(t.createdAt)}`}
       footer={

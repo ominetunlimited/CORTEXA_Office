@@ -1,4 +1,5 @@
 import React, { useRef, useState } from 'react';
+import { SyncList } from '../components/SyncPanel';
 import { MyTemporaryAccess } from '../components/AccessGrants';
 import { usePrefs } from '../lib/usePrefs';
 import { LOCK_BACKGROUNDS, LOCK_EVENT, LOCK_MINUTE_CHOICES, backgroundStyle, normalisePolicy, photoToAvatar } from '../lib/lock';
@@ -343,7 +344,7 @@ function ActivityTab() {
 
 /* ── offline files ───────────────────────────────────────────────────── */
 function OfflineTab() {
-  const { nav, toast } = useStore();
+  const { nav, toast, backend, sync } = useStore();
   const [docs, setDocs] = useState(() => getOfflineDocs());
   const queued = queueSize();
   const usedKb = offlineStorageKb();
@@ -367,8 +368,8 @@ function OfflineTab() {
           <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-ink-faint mt-1">Storage used</p>
         </div>
         <div className="card p-4">
-          <p className={cx('font-display font-extrabold text-[24px] leading-none', queued ? 'text-brass-600' : 'text-moss-700')}>{queued}</p>
-          <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-ink-faint mt-1">Drafts awaiting sync</p>
+          {(() => { const w = backend ? sync.pending + sync.failed + sync.conflicts : queued; return <p className={cx('font-display font-extrabold text-[24px] leading-none', w ? 'text-brass-600' : 'text-moss-700')}>{w}</p>; })()}
+          <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-ink-faint mt-1">{backend ? 'Changes not yet on the server' : 'Drafts on this device'}</p>
         </div>
       </div>
 
@@ -376,10 +377,18 @@ function OfflineTab() {
         <p className="text-[12.5px] text-ink-soft leading-relaxed">
           <span className="font-semibold text-ink">Offline is deliberate.</span> Only documents you mark
           {" "}&ldquo;Make available offline&rdquo; are cached on this device. Removing a local copy never deletes the
-          institutional record — it stays in the register. Records created while offline are labelled
-          {" "}<span className="chip bg-brass-100 text-brass-700">DRAFT · OFFLINE</span> and reconciled automatically when you reconnect.
+          institutional record — it stays in the register.{backend
+            ? ' Tasks, task comments and notes you change while offline are kept encrypted on this device and are sent when you reconnect. They count as saved only once the server confirms them.'
+            : ' This demonstration keeps all records on this device only.'}
         </p>
       </div>
+
+      {backend && (
+        <div className="card p-4">
+          <h3 className="font-display font-bold text-[14px] text-ink mb-2">Changes waiting on this device</h3>
+          <SyncList />
+        </div>
+      )}
 
       <div className="card overflow-hidden">
         <div className="px-4 pt-3.5 pb-2.5 border-b border-line-soft flex items-center gap-2">

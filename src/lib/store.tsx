@@ -15,6 +15,9 @@ import {
   SESSION_IDLE_MS, SESSION_ABS_MS, sanitizeFilename, storageKey,
 } from './security';
 import { enqueueIfOffline } from './offline';
+import { addOp, flush as flushOutbox, hasWaiting, loadOps, onOutboxChange, removeOp, requeue, keepMine, serverIdFor, wipeUser, isDurable, type Op, type OpKind } from './outbox';
+import { applyOverlay } from './outbox-overlay';
+import { applyOp, noteSaveArgs, taskCreateArgs, taskUpdateArgs } from './sync-service';
 import { DEMO_MODE } from './config';
 import { BACKEND_MODE, supabase } from './supabase';
 import * as docsvc from './docs-service';
@@ -145,6 +148,13 @@ export interface SearchResults {
   contacts: Contact[];
 }
 
+export interface SyncStatus {
+  state: 'online' | 'offline' | 'syncing' | 'pending' | 'failed' | 'attention';
+  pending: number; failed: number; conflicts: number; rejected: number;
+  lastSyncedAt: string | null;
+  durable: boolean;           // false when this browser cannot keep the outbox on disk
+}
+
 interface StoreCtx {
   db: DB;
   me: User | null;
@@ -158,6 +168,10 @@ interface StoreCtx {
   demoLogin: (userId: string) => void;
   logout: (reason?: string) => void;
   backend: boolean;
+  sync: SyncStatus;
+  syncOps: Op[];
+  retrySync: () => Promise<void>;
+  resolveSync: (opId: string, choice: 'mine' | 'theirs' | 'discard') => Promise<void>;
   lastInviteEmailed: () => boolean;
   resendInvite: (invitationId: string) => Promise<{ ok: boolean; emailed?: boolean; error?: string }>;
   authState: AuthState;
@@ -625,6 +639,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   /* Server-backed tasks, notes and notifications (Stage 4A). Refreshed every 30 seconds and whenever the tab regains focus. */
   const [approvalDelegations, setApprovalDelegations] = useState<aprsvc.ServerDelegation[]>([]);
+  const opsRef = React.useRef<Op[]>([]);
   const reloadWork = useCallback(async () => {
     if (!BACKEND_MODE) return;
     const orgId = dbRef.current.orgs[0]?.id;
@@ -657,6 +672,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       if (dc.ok && dc.data) dd.decisions = dc.data;
       if (ofs.ok && ofs.data) dd.offices = ofs.data;
       if (rps.ok && rps.data) dd.reports = rps.data;
+      /* changes made on this device that the server has not confirmed yet stay visible, and marked as waiting */
+      if (opsRef.current.length) {
+        const o = applyOverlay({ tasks: dd.tasks, notes: dd.notes ?? [], comments: dd.comments }, opsRef.current, { id: uid_, orgId });
+        dd.tasks = o.tasks; dd.notes = o.notes; dd.comments = o.comments;
+      }
     });
   }, [mutate]);
   useEffect(() => {
@@ -707,6 +727,115 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     else if (okMsg) toast(okMsg);
     return r;
   }, [reloadWork, toast]);
+
+
+  /* ── offline outbox (Stage 9A) ──
+     Tasks, task comments and notes are written to an encrypted on-device outbox first and then sent to the server, which
+     checks permissions again and recognises a change it has already seen. Nothing is called "synchronised" until the
+     server has confirmed it. */
+  const [syncOps, setSyncOps] = useState<Op[]>([]);
+  const [syncing, setSyncing] = useState(false);
+  const [reachable, setReachable] = useState(true);
+  const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
+  const [netOnline, setNetOnline] = useState(() => (typeof navigator === 'undefined' ? true : navigator.onLine));
+
+  const refreshOps = useCallback(async (): Promise<Op[]> => {
+    const uid_ = dbRef.current.session.userId, oid = dbRef.current.orgs[0]?.id;
+    if (!BACKEND_MODE || !uid_ || !oid) { opsRef.current = []; setSyncOps([]); return []; }
+    const ops = await loadOps(uid_, oid);
+    opsRef.current = ops; setSyncOps(ops);
+    return ops;
+  }, []);
+
+  const showWaiting = useCallback(() => {
+    const uid_ = dbRef.current.session.userId, oid = dbRef.current.orgs[0]?.id;
+    if (!uid_ || !oid) return;
+    mutate((dd) => {
+      const o = applyOverlay({ tasks: dd.tasks, notes: dd.notes ?? [], comments: dd.comments }, opsRef.current, { id: uid_, orgId: oid });
+      dd.tasks = o.tasks; dd.notes = o.notes; dd.comments = o.comments;
+    });
+  }, [mutate]);
+
+  const runFlush = useCallback(async (retryFailed = false) => {
+    const uid_ = dbRef.current.session.userId, oid = dbRef.current.orgs[0]?.id;
+    if (!BACKEND_MODE || !uid_ || !oid) return null;
+    setSyncing(true);
+    try {
+      const rep = await flushOutbox(uid_, oid, applyOp, { retryFailed });
+      await refreshOps();
+      setReachable(rep.stopped !== 'network');
+      if (!rep.stopped) setLastSyncedAt(new Date().toISOString());
+      if (rep.stopped !== 'network') await reloadWork();
+      return rep;
+    } finally { setSyncing(false); }
+  }, [refreshOps, reloadWork]);
+
+  /** Queue a change, send it now if the server can be reached, and say honestly what happened. */
+  const queueChange = useCallback(async (kind: OpKind, args: Record<string, unknown>, label: string, okMsg?: string): Promise<{ ok: boolean; queued?: boolean; error?: string; serverId?: string }> => {
+    const uid_ = dbRef.current.session.userId, oid = dbRef.current.orgs[0]?.id;
+    if (!uid_ || !oid) return { ok: false, error: 'Sign in again to continue.' };
+    const target = String(args.task ?? args.id ?? '');
+    const chain = !!target && hasWaiting(opsRef.current, target);
+    const op = await addOp({ userId: uid_, orgId: oid, kind, args, label, chain });
+    await refreshOps(); showWaiting();
+    for (let i = 0; i < 2; i++) {
+      await runFlush();
+      const still = opsRef.current.find((o) => o.id === op.id);
+      if (!still || still.state !== 'pending' || still.tries > 0 || !navigator.onLine) break;
+    }
+    const left = opsRef.current.find((o) => o.id === op.id);
+    if (!left) {
+      if (okMsg) toast(okMsg);
+      return { ok: true, serverId: op.localId ? await serverIdFor(op.localId) : undefined };
+    }
+    if (left.state === 'conflict' || left.state === 'rejected') {
+      /* the person is looking at this screen right now, so tell them at once instead of parking it */
+      await removeOp(left.id); await refreshOps(); await reloadWork();
+      const msg = left.state === 'conflict' ? 'Someone else changed this while you were working. It has been reloaded, so try again.' : (left.error ?? 'That could not be done.');
+      toast(msg, 'error');
+      return { ok: false, error: msg };
+    }
+    toast('Saved on this device. It will be sent when you are back online.', 'info');
+    return { ok: true, queued: true };
+  }, [refreshOps, showWaiting, runFlush, reloadWork, toast]);
+
+  useEffect(() => {
+    if (!BACKEND_MODE || authState.status !== 'in' || !activeOrgId || !activeUserId) { opsRef.current = []; setSyncOps([]); return; }
+    let alive = true;
+    void refreshOps().then(() => { if (!alive) return; showWaiting(); void runFlush(); });
+    const goOnline = () => { setNetOnline(true); void runFlush(); };
+    const goOffline = () => setNetOnline(false);
+    window.addEventListener('online', goOnline); window.addEventListener('offline', goOffline);
+    const timer = window.setInterval(() => { if (!document.hidden && opsRef.current.some((o) => o.state === 'pending')) void runFlush(); }, 20000);
+    const off = onOutboxChange(() => { void refreshOps(); });
+    return () => { alive = false; window.removeEventListener('online', goOnline); window.removeEventListener('offline', goOffline); window.clearInterval(timer); off(); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [authState.status, activeOrgId, activeUserId]);
+
+  const syncStatus: SyncStatus = useMemo(() => {
+    const pending = syncOps.filter((o) => o.state === 'pending').length;
+    const failed = syncOps.filter((o) => o.state === 'failed').length;
+    const conflicts = syncOps.filter((o) => o.state === 'conflict').length;
+    const rejected = syncOps.filter((o) => o.state === 'rejected').length;
+    const offline = !netOnline || !reachable;
+    const state: SyncStatus['state'] = syncing ? 'syncing' : failed ? 'failed' : conflicts ? 'attention' : offline ? 'offline' : pending ? 'pending' : rejected ? 'attention' : 'online';
+    return { state, pending, failed, conflicts, rejected, lastSyncedAt, durable: isDurable() };
+  }, [syncOps, syncing, reachable, netOnline, lastSyncedAt]);
+
+  const retrySync = useCallback(async () => {
+    for (const o of opsRef.current) if (o.state === 'failed') await requeue(o);
+    await refreshOps();
+    const rep = await runFlush(true);
+    if (rep?.stopped === 'network') toast('Still no connection. Your changes are safe on this device.', 'info');
+  }, [refreshOps, runFlush, toast]);
+
+  const resolveSync = useCallback(async (opId: string, choice: 'mine' | 'theirs' | 'discard') => {
+    const op = opsRef.current.find((o) => o.id === opId);
+    if (!op) return;
+    if (choice === 'mine' && op.state === 'conflict') await keepMine(op); else await removeOp(op.id);
+    await refreshOps();
+    if (choice === 'mine') await runFlush(); else await reloadWork();
+  }, [refreshOps, runFlush, reloadWork]);
 
   const resendInvite = useCallback(async (invitationId: string) => {
     if (!me || !canUser('manageUsers')) return { ok: false, error: 'Only administrators can resend invitations.' };
@@ -783,6 +912,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const logoutRef = React.useRef<((reason?: string) => void) | null>(null);
   const logout = useCallback((reason?: string) => {
+    if (BACKEND_MODE && me) {
+      /* Signing out yourself, or being signed out from another device, removes the on-device outbox. A timed sign-out keeps it,
+         encrypted, so unsent work is not lost to a timer. */
+      const unsent = opsRef.current.filter((o) => o.state === 'pending' || o.state === 'failed').length;
+      if (!reason && unsent > 0 && typeof window !== 'undefined' &&
+          !window.confirm(`${unsent} change${unsent === 1 ? ' has' : 's have'} not reached the server yet. Signing out will delete ${unsent === 1 ? 'it' : 'them'} from this device. Sign out anyway?`)) return;
+      if (!reason || /another device/i.test(reason)) { const uidOut = me.id; void wipeUser(uidOut); opsRef.current = []; setSyncOps([]); }
+    }
     if (BACKEND_MODE) void idn.signOut();
     mutate((dd) => {
       const sid = dd.session.sessionId;
@@ -1186,7 +1323,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       if (input.matterId) matterEvent(dd, input.matterId, `${input.direction === 'incoming' ? 'Correspondence received' : 'Outgoing correspondence'} — ${c.subject}`, 'correspondence');
     });
     if (created) {
-      if (offlineDraft('correspondence', (created as Correspondence).subject)) toast('Saved offline — will sync when you reconnect', 'info');
+      if (offlineDraft('correspondence', (created as Correspondence).subject)) toast('Saved on this device (demonstration data is not sent anywhere)', 'info');
       else toast(`${(created as Correspondence).ref} registered`);
     }
     return created;
@@ -1287,7 +1424,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       if (input.matterId) matterEvent(dd, input.matterId, `Document uploaded — ${rec.title}`, 'document');
     });
     if (created) {
-      if (offlineDraft('document', input.title)) toast('Saved offline — will sync when you reconnect', 'info');
+      if (offlineDraft('document', input.title)) toast('Saved on this device (demonstration data is not sent anywhere)', 'info');
       else toast(`${(created as DocumentRecord).fileNumber} · ${input.title} uploaded`);
     }
     return created;
@@ -1650,7 +1787,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     if (input.id && (!existing || existing.orgId !== me.orgId || existing.authorId !== me.id)) return { ok: false, error: 'Only the author can change a note.' };
     if (BACKEND_MODE) {
       const remind = input.remindAt ? new Date(input.remindAt).toISOString() : undefined;
-      return workAction(() => tsk.saveNote(me.orgId, { ...input, title, body, remindAt: remind }), existing ? 'Note updated' : 'Note saved')
+      return queueChange('note.save', noteSaveArgs({ ...input, base: existing?.updatedAt, title, body, remindAt: remind }), `${existing ? 'Edit' : 'Save'} note: ${title || body.slice(0, 30)}`, existing ? 'Note updated' : 'Note saved')
         .then((r) => ({ ok: r.ok, error: r.error }));
     }
     mutate((dd) => {
@@ -1671,18 +1808,18 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     });
     toast(existing ? 'Note updated' : 'Note saved');
     return { ok: true };
-  }, [mutate, me, toast, workAction]);
+  }, [mutate, me, toast, workAction, queueChange]);
 
   const setNoteFlag = useCallback((id: string, patch: { pinned?: boolean; done?: boolean }) => {
-    if (BACKEND_MODE) { void workAction(() => tsk.setNoteFlags(id, patch)); return; }
+    if (BACKEND_MODE) { void queueChange('note.flags', { id, pinned: patch.pinned ?? null, done: patch.done ?? null }, patch.pinned !== undefined ? 'Pin a note' : 'Complete a reminder'); return; }
     mutate((dd) => {
       const n = (dd.notes ?? []).find((x) => x.id === id && x.orgId === me?.orgId && x.authorId === me?.id);
       if (n) Object.assign(n, patch);
     });
-  }, [mutate, me, workAction]);
+  }, [mutate, me, workAction, queueChange]);
 
   const deleteNote = useCallback((id: string) => {
-    if (BACKEND_MODE) { void workAction(() => tsk.deleteNote(id), 'Note deleted'); return; }
+    if (BACKEND_MODE) { void queueChange('note.delete', { id }, 'Delete a note', 'Note deleted'); return; }
     mutate((dd) => {
       const n = (dd.notes ?? []).find((x) => x.id === id && x.orgId === me?.orgId && x.authorId === me?.id);
       if (!n) return;
@@ -1717,12 +1854,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const addComment = useCallback((targetType: CommentItem['targetType'], targetId: string, text: string) => {
     if (BACKEND_MODE && targetType === 'document') { docAction(() => docsvc.comment(targetId, text)); return; }
     if (BACKEND_MODE && targetType === 'correspondence') { void workAction(() => corrsvc.comment(targetId, text)); return; }
-    if (BACKEND_MODE && targetType === 'task') { void workAction(() => tsk.commentTask(targetId, text)); return; }
+    if (BACKEND_MODE && targetType === 'task') { void queueChange('task.comment', { task: targetId, text }, `Comment on a task: ${text.slice(0, 40)}`); return; }
     mutate((dd) => {
       dd.comments.unshift({ id: uid('cm'), orgId: me!.orgId, targetType, targetId, userId: me!.id, text, at: new Date().toISOString() });
       audit(dd, 'Added comment', targetType, text.slice(0, 60), targetId);
     });
-  }, [mutate, me, docAction, workAction]);
+  }, [mutate, me, docAction, workAction, queueChange]);
 
   /* ── matters ── */
 
@@ -1842,7 +1979,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       }
     });
     if (created) {
-      if (offlineDraft('meeting', (created as Meeting).title)) toast('Saved offline — will sync when you reconnect', 'info');
+      if (offlineDraft('meeting', (created as Meeting).title)) toast('Saved on this device (demonstration data is not sent anywhere)', 'info');
       else toast('Meeting scheduled');
     }
     return created;
@@ -1918,11 +2055,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     if (!canUser('create')) { toast('Your role is read-only.', 'error'); return null; }
     if (BACKEND_MODE) {
       return (async () => {
-        const r = await tsk.createTask(me!.orgId, input);
-        await reloadWork();
-        if (!r.ok || !r.data) { toast(r.error ?? 'The task could not be created.', 'error'); return null; }
-        toast('Task created');
-        return dbRef.current.tasks.find((x) => x.id === r.data!.id) ?? null;
+        const r = await queueChange('task.create', taskCreateArgs(input), `Create task: ${input.title}`, 'Task created');
+        if (!r.ok) return null;
+        const t = dbRef.current.tasks;
+        return (r.serverId ? t.find((x) => x.id === r.serverId) : undefined) ?? t.find((x) => x.syncState === 'pending' && x.title === input.title) ?? null;
       })();
     }
     let created: TaskItem | null = null;
@@ -1943,17 +2079,17 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       if (t.relatedType === 'matter') matterEvent(dd, t.relatedId, `Task assigned — ${t.title}`, 'task');
     });
     if (created) {
-      if (offlineDraft('task', (created as TaskItem).title)) toast('Saved offline — will sync when you reconnect', 'info');
+      if (offlineDraft('task', (created as TaskItem).title)) toast('Saved on this device (demonstration data is not sent anywhere)', 'info');
       else toast('Task created');
     }
     return created;
-  }, [canUser, mutate, me, toast, reloadWork]);
+  }, [canUser, mutate, me, toast, queueChange]);
 
   const updateTask = useCallback((id: string, patch: Partial<TaskItem>, label = 'Updated task') => {
     if (BACKEND_MODE) {
       const cur = dbRef.current.tasks.find((x) => x.id === id);
       if (!cur) { toast('That task is not available to you.', 'error'); return; }
-      void workAction(() => tsk.updateTask(cur, patch));
+      void queueChange('task.update', taskUpdateArgs(cur, patch), `${label === 'Status changed' && patch.status ? `Mark ${patch.status.toLowerCase()}` : 'Update task'}: ${cur.title}`);
       return;
     }
     if (!own(db, db.tasks, id)) { logDenied('task', id); return; }
@@ -1970,7 +2106,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       }
       if (patch.status === 'Completed' && t.relatedType === 'matter') matterEvent(dd, t.relatedId, `Task completed — ${t.title}`, 'task');
     });
-  }, [mutate, me, toast, workAction, db]);
+  }, [mutate, me, toast, queueChange, db]);
 
   /* ── approvals ── */
 
@@ -2133,7 +2269,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       audit(dd, 'Created internal memorandum', 'document', rec.title, rec.id);
     });
     if (created) {
-      if (offlineDraft('memo', input.subject)) toast('Saved offline — will sync when you reconnect', 'info');
+      if (offlineDraft('memo', input.subject)) toast('Saved on this device (demonstration data is not sent anywhere)', 'info');
       else toast('Memorandum drafted — approval workflow started');
     }
     return created;
@@ -3236,7 +3372,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const value: StoreCtx = {
     db, me, org, departments, users, route, nav,
     backend: BACKEND_MODE, lastInviteEmailed: () => lastInviteEmailed.current, resendInvite, authState, createWorkspace, recheckWorkspace, chooseDeviceToSignOut,
-    login, demoLogin, logout,
+    login, demoLogin, logout, sync: syncStatus, syncOps, retrySync, resolveSync,
     registerSignup, resendCode, verifyEmail, changeSignupEmail, demoMailFor,
     completeSetup, changePassword, updateProfile,
     mySessions, revokeSession, revokeOtherSessions, touchSession, securityLog, logEvent,
