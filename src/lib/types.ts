@@ -676,6 +676,9 @@ export interface Meeting {
   archived: boolean;  rowVersion?: number;        // server copies only: used to detect edits made by someone else
 }
 
+/** A record carrying this mark exists only as a change waiting on this device (pending) or needs a decision (conflict). */
+export type SyncMark = 'pending' | 'conflict';
+
 export interface TaskItem {
   id: string;
   orgId: string;
@@ -694,6 +697,7 @@ export interface TaskItem {
   archived: boolean;
   createdAt: string;
   rowVersion?: number;        // server copies only: used to detect edits made by someone else
+  syncState?: SyncMark;       // set while a change made on this device has not yet reached the server
 }
 
 export interface ApprovalStep {
@@ -773,6 +777,7 @@ export interface CommentItem {
   userId: string;
   text: string;
   at: string;
+  syncState?: SyncMark;
 }
 
 /* Notes and reminders. A note is private to its author unless shared. */
@@ -791,6 +796,7 @@ export interface NoteItem {
   done?: boolean;             // reminder acknowledged
   createdAt: string;
   updatedAt: string;
+  syncState?: SyncMark;
 }
 
 export interface RefCounters {

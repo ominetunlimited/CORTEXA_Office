@@ -47,6 +47,13 @@ const ok = (c, m) => { c ? pass++ : fail++; console.log(`${c ? 'PASS' : 'FAIL'} 
       const name = p.split('/rpc/')[1]; const b = body(); calls.push({ n: name, b });
       if (name === 'accept_invitations') return json(route, 0);
       if (name === 'my_modules') return json(route, [...new Set(['dashboard', 'documents', 'correspondence', 'approvals', 'tasks', 'calendar', 'notes', 'departments', 'contacts', 'announcements', ...corp.modules.recommended])].map((k) => ({ module_key: k, name: k, pillar: 'operations', is_core: false, state: 'active' })));
+      if (name === 'sync_apply') {
+        const k = b.p_kind;
+        if (k === 'task.create') return json(route, { status: 'applied', replayed: false, result: { id: 't0000000-0000-4000-8000-0000000000a2', ref: 'HTL/GEN/2026/0008', row_version: 1 } });
+        if (k === 'task.update') return json(route, { status: 'applied', replayed: false, result: { row_version: 5 } });
+        if (k === 'note.save') return json(route, { status: 'applied', replayed: false, result: { id: 'n0000000-0000-4000-8000-0000000000b2', updated_at: '2026-12-06T08:00:00Z' } });
+        return json(route, { status: 'applied', replayed: false, result: {} });
+      }
       if (name === 'create_task') return json(route, [{ task_id: 't0000000-0000-4000-8000-0000000000a2', ref: 'HTL/GEN/2026/0008' }]);
       if (name === 'update_task') return json(route, 5);
       if (name === 'save_note') return json(route, 'n0000000-0000-4000-8000-0000000000b2');
@@ -102,7 +109,7 @@ const ok = (c, m) => { c ? pass++ : fail++; console.log(`${c ? 'PASS' : 'FAIL'} 
   ok(true, 'the task list shows the task the server returned');
   await page.getByRole('checkbox', { name: 'Complete Reconcile October supplier invoices' }).click();
   await page.waitForTimeout(700);
-  const ut = calls.find((c) => c.n === 'update_task');
+  const ut0 = calls.find((c) => c.n === 'sync_apply' && c.b.p_kind === 'task.update'); if (process.env.DEBUG_DOC) console.log(JSON.stringify(ut0)); const ut = ut0 && { b: { p_task: ut0.b.p_args.task, p_expected: ut0.b.p_args.expected, p_status: ut0.b.p_args.status, p_title: ut0.b.p_args.title ?? null, p_assignee: ut0.b.p_args.assignee ?? null, p_clear_assignee: ut0.b.p_args.clear_assignee ?? false } };
   ok(!!ut && ut.b.p_task === task.id && ut.b.p_expected === 4 && ut.b.p_status === 'Completed', 'completing a task sends its id, status and the row version it was loaded at');
   ok(ut && ut.b.p_title === null && ut.b.p_assignee === null && ut.b.p_clear_assignee === false, 'completing a task changes nothing else');
 
@@ -110,7 +117,7 @@ const ok = (c, m) => { c ? pass++ : fail++; console.log(`${c ? 'PASS' : 'FAIL'} 
   await page.getByPlaceholder(/Prepare briefing note/).fill('Prepare the year-end stock count');
   await page.getByRole('button', { name: /Create & assign/ }).click();
   await page.waitForTimeout(900);
-  const ct = calls.find((c) => c.n === 'create_task');
+  const ct0 = calls.find((c) => c.n === 'sync_apply' && c.b.p_kind === 'task.create'); const ct = ct0 && { b: { p_org: ct0.b.p_org, p_title: ct0.b.p_args.title, p_priority: ct0.b.p_args.priority } };
   ok(!!ct && ct.b.p_org === ORG.id && ct.b.p_title === 'Prepare the year-end stock count' && ct.b.p_priority === 'Routine', 'a new task is created through the server with its organisation and title');
 
   // notes
@@ -122,7 +129,7 @@ const ok = (c, m) => { c ? pass++ : fail++; console.log(`${c ? 'PASS' : 'FAIL'} 
   await page.locator('textarea').first().fill('Ask about delivery dates');
   await page.getByRole('button', { name: 'Save note' }).click();
   await page.waitForTimeout(900);
-  const sn = calls.find((c) => c.n === 'save_note'); if (process.env.DEBUG_DOC) console.log(JSON.stringify(sn));
+  const sn0 = calls.find((c) => c.n === 'sync_apply' && c.b.p_kind === 'note.save'); const sn = sn0 && { b: { p_org: sn0.b.p_org, p_title: sn0.b.p_args.title, p_visibility: sn0.b.p_args.visibility, p_id: sn0.b.p_args.id ?? null } }; if (process.env.DEBUG_DOC) console.log(JSON.stringify(sn));
   ok(!!sn && sn.b.p_org === ORG.id && sn.b.p_title === 'Call the vendor' && sn.b.p_visibility === 'Private' && sn.b.p_id === null, 'a note is saved through the server as private by default');
   ok(calls.some((c) => c.n === 'fire_note_reminders') === false, 'no reminder is fired when none is due');
   ok(errors.length === 0, `no uncaught page errors (${errors.slice(0, 2).join(' | ')})`);

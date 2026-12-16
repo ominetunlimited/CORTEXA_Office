@@ -2477,5 +2477,97 @@ ok((await fails(`select public.update_billing_profile($1,'a@b.org')`, [delta])) 
   ok((await fails(`select public.update_my_preferences('{}'::jsonb)`)) !== null, 'signed-out callers cannot save settings');
 }
 
+
+// --- Stage 9A: offline synchronisation (sync_apply)
+{
+  await db.exec('reset role');
+  const [own, stf, stf2, aud, out] = [await mk('own@s9.test'), await mk('stf@s9.test'), await mk('stf2@s9.test'), await mk('aud@s9.test'), await mk('out@s9.test')];
+  await as(own); const org = (await q(`select public.create_organisation('Sync Org','business') id`))[0].id;
+  await as(out); const org2 = (await q(`select public.create_organisation('Elsewhere Sync','business') id`))[0].id;
+  await as(own);
+  for (const [email, role] of [['stf@s9.test', 'staff'], ['stf2@s9.test', 'staff'], ['aud@s9.test', 'auditor']]) await q(`select public.invite_staff($1,$2,$3)`, [org, email, role]);
+  for (const u of [stf, stf2, aud]) { await as(u); await q(`select public.accept_invitations()`); }
+  const uuid = () => crypto.randomUUID();
+  const sync = async (u, o, op, kind, args, at = null) => { await as(u); return (await q(`select public.sync_apply($1,$2,$3,$4::jsonb,$5) r`, [o, op, kind, JSON.stringify(args), at]))[0].r; };
+
+  // create is idempotent
+  const op1 = uuid();
+  const c1 = await sync(stf, org, op1, 'task.create', { title: 'Collect the field forms' });
+  ok(c1.status === 'applied' && c1.result.id && /\d{4}$/.test(c1.result.ref) && c1.result.row_version === 1 && c1.replayed === false, 'a queued task is created when it reaches the server');
+  const c1b = await sync(stf, org, op1, 'task.create', { title: 'Collect the field forms' });
+  ok(c1b.replayed === true && c1b.result.id === c1.result.id, 'sending the same operation again returns the first result');
+  await db.exec('reset role');
+  ok((await q(`select count(*)::int n from public.tasks where org_id=$1 and title='Collect the field forms'`, [org]))[0].n === 1, 'a retry never creates a second task');
+
+  // update with version check
+  const tid = c1.result.id;
+  await as(stf);
+  const row = (await q(`select row_version from public.tasks where id=$1`, [tid]))[0];
+  const u1 = await sync(stf, org, uuid(), 'task.update', { task: tid, expected: row.row_version, status: 'In Progress' });
+  ok(u1.status === 'applied' && u1.result.row_version === row.row_version + 1, 'a queued status change is applied against the version it was made on');
+  const u2 = await sync(stf, org, uuid(), 'task.update', { task: tid, expected: row.row_version, status: 'Completed' });
+  ok(u2.status === 'conflict' && u2.result.current && u2.result.current.status === 'In Progress', 'a change made on an old version is reported as a conflict with the current record');
+  await db.exec('reset role');
+  ok((await q(`select status from public.tasks where id=$1`, [tid]))[0].status === 'In Progress', 'a conflicting change is not applied');
+  const u2b = await sync(stf, org, uuid(), 'task.update', { task: tid, expected: row.row_version + 1, status: 'Completed' });
+  ok(u2b.status === 'applied', 'resolving by retrying on the current version works');
+
+  // permission is checked again at sync time
+  const forbid = await sync(stf, org, uuid(), 'task.create', { title: 'For my colleague', assignee: stf2 });
+  ok(forbid.status === 'rejected' && /yourself/.test(forbid.result.error), 'offline work cannot assign tasks beyond the person\'s permission');
+  const audT = await sync(aud, org, uuid(), 'task.create', { title: 'Auditor task' });
+  ok(audT.status === 'rejected', 'a read-only role cannot create tasks through the sync path');
+  const opR = uuid();
+  await sync(aud, org, opR, 'task.create', { title: 'again' });
+  ok((await sync(aud, org, opR, 'task.create', { title: 'again' })).replayed === true, 'a refusal is remembered so a retry gets the same answer');
+  const other = await sync(stf2, org, uuid(), 'task.update', { task: tid, expected: 99, status: 'Completed' });
+  ok(other.status !== 'applied', 'a colleague cannot change someone else\'s task through the sync path');
+
+  // tenancy
+  await as(stf);
+  ok((await fails(`select public.sync_apply($1,$2,'task.create','{"title":"x"}'::jsonb)`, [org2, uuid()])) !== null, 'a member of one organisation cannot sync into another');
+  const op3 = uuid();
+  await sync(stf, org, op3, 'task.create', { title: 'Mine' });
+  ok((await fails(`select public.sync_apply($1,$2,'task.create','{"title":"x"}'::jsonb)`, [org2, op3])) !== null, 'an operation id cannot be reused for another organisation');
+  await as(null);
+  ok((await fails(`select public.sync_apply($1,$2,'task.create','{}'::jsonb)`, [org, uuid()])) !== null, 'signed-out callers cannot sync');
+  await as(stf);
+  ok((await fails(`select * from public.sync_receipts`)) !== null, 'receipts are not readable by users');
+
+  // comments
+  const cm = await sync(stf, org, uuid(), 'task.comment', { task: tid, text: 'Done on site' });
+  ok(cm.status === 'applied' && cm.result.id, 'a queued comment is added');
+  ok((await sync(stf, org, uuid(), 'task.comment', { task: tid, text: '   ' })).status === 'rejected', 'a blank comment is rejected');
+
+  // notes
+  const n1 = await sync(stf, org, uuid(), 'note.save', { title: 'Site visit', body: 'v1', visibility: 'Private' });
+  ok(n1.status === 'applied' && n1.result.id && !!n1.result.updated_at, 'a queued note is saved and its new version is returned');
+  await db.exec('reset role');
+  const base = (await q(`select updated_at::text t from public.notes where id=$1`, [n1.result.id]))[0].t;
+  const n2 = await sync(stf, org, uuid(), 'note.save', { id: n1.result.id, base, title: 'Site visit', body: 'v2 from laptop', visibility: 'Private' });
+  ok(n2.status === 'applied', 'an edit made on the current version is applied');
+  const n3 = await sync(stf, org, uuid(), 'note.save', { id: n1.result.id, base, title: 'Site visit', body: 'v2 from phone', visibility: 'Private' });
+  ok(n3.status === 'conflict' && n3.result.current.body === 'v2 from laptop', 'an edit made on an older version is a conflict that carries the newer text');
+  const n4 = await sync(stf, org, uuid(), 'note.flags', { id: n1.result.id, pinned: true });
+  ok(n4.status === 'applied', 'pinning a note syncs');
+  const n5 = await sync(stf2, org, uuid(), 'note.save', { id: n1.result.id, title: 'Hijack', body: 'x', visibility: 'Organisation' });
+  ok(n5.status === 'rejected', 'only the author can change a note through the sync path');
+  ok((await sync(stf, org, uuid(), 'note.delete', { id: n1.result.id })).status === 'applied', 'a queued delete removes the note');
+  const nd = await sync(stf, org, uuid(), 'note.delete', { id: n1.result.id });
+  ok(nd.status === 'applied' && nd.result.already === true, 'deleting a note that is already gone is not an error');
+
+  // age and audit
+  const old = await sync(stf, org, uuid(), 'task.create', { title: 'Ancient' }, new Date(Date.now() - 50 * 86400000).toISOString());
+  ok(old.status === 'rejected', 'changes older than 45 days are refused');
+  const late = await sync(stf, org, uuid(), 'task.create', { title: 'Made in a lift' }, new Date(Date.now() - 3600000).toISOString());
+  ok(late.status === 'applied', 'a change made an hour ago is applied');
+  await db.exec('reset role');
+  ok((await q(`select count(*)::int n from public.audit_log where org_id=$1 and action='sync.applied_late'`, [org]))[0].n >= 1, 'a late arrival is recorded in the audit trail with when it was made');
+  ok((await sync(stf, org, uuid(), 'task.frobnicate', {})).status === 'rejected', 'an unknown operation kind is rejected');
+  await db.exec('reset role');
+  await db.exec(`update public.sync_receipts set applied_at = now() - interval '61 days' where op_id = '${op1}'`);
+  ok((await q(`select private.prune_sync_receipts() n`))[0].n >= 1, 'old receipts are pruned');
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

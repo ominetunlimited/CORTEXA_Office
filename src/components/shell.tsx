@@ -5,6 +5,7 @@ import { useStore } from '../lib/store';
 import type { Route, NotificationItem } from '../lib/types';
 import { relTime, cx, fmtTime12, daysUntil } from '../lib/utils';
 import { useNetwork, queueSize } from '../lib/offline';
+import { SyncPanel } from './SyncPanel';
 import { Drawer, Avatar, RoleBadge, Chip, ToastHost } from './ui';
 import { QAHost, type QAKey } from './quick';
 import {
@@ -56,25 +57,45 @@ function LiveRegister() {
   );
 }
 
-/* live connectivity pill — ONLINE / OFFLINE / SYNCING */
+/* live connectivity pill. In the real workspace it reports the outbox honestly: nothing is "synced" until the server says so. */
 function NetworkPill() {
-  const { toast } = useStore();
-  const onSynced = React.useCallback((queued: number) => {
-    toast(queued > 0 ? `Synced successfully — ${queued} offline draft${queued === 1 ? '' : 's'} reconciled` : 'Back online', 'success');
-  }, [toast]);
+  const { toast, backend, sync } = useStore();
+  const [panel, setPanel] = useState(false);
+  const onSynced = React.useCallback(() => { toast('Back online', 'success'); }, [toast]);
   const net = useNetwork(onSynced);
   const pending = queueSize();
-  const meta: Record<string, { label: string; cls: string; dot: string; title: string }> = {
-    online: { label: 'Online', cls: 'bg-moss-100 text-moss-700', dot: 'bg-moss-600', title: 'Connected — changes save to the register' },
-    offline: { label: `Offline${pending ? ` · ${pending} queued` : ''}`, cls: 'bg-clay-100 text-clay-700', dot: 'bg-clay-500', title: 'No connection — records you create are queued as offline drafts and synced on reconnect' },
-    syncing: { label: 'Syncing…', cls: 'bg-brass-100 text-brass-700', dot: 'bg-brass-500', title: 'Reconnecting and reconciling offline drafts' },
+  if (!backend) {
+    const meta: Record<string, { label: string; cls: string; dot: string; title: string }> = {
+      online: { label: 'Online', cls: 'bg-moss-100 text-moss-700', dot: 'bg-moss-600', title: 'Connected' },
+      offline: { label: `Offline${pending ? ` · ${pending} on this device` : ''}`, cls: 'bg-clay-100 text-clay-700', dot: 'bg-clay-500', title: 'No connection. This demonstration keeps records on this device only.' },
+      syncing: { label: 'Reconnecting…', cls: 'bg-brass-100 text-brass-700', dot: 'bg-brass-500', title: 'Reconnecting' },
+    };
+    const m = meta[net];
+    return (
+      <span role="status" title={m.title} className={cx('hidden sm:inline-flex items-center gap-1.5 chip', m.cls)}>
+        <span className={cx('dot', m.dot, net === 'syncing' && 'animate-pulse', net === 'offline' && 'pulse-urgent')} />{m.label}
+      </span>
+    );
+  }
+  const n = sync.pending + sync.failed + sync.conflicts;
+  const meta: Record<typeof sync.state, { label: string; cls: string; dot: string; title: string }> = {
+    online: { label: 'Online', cls: 'bg-moss-100 text-moss-700', dot: 'bg-moss-600', title: 'Connected. Every change you made has reached the server.' },
+    offline: { label: `Offline${n ? ` · ${n} waiting` : ''}`, cls: 'bg-clay-100 text-clay-700', dot: 'bg-clay-500', title: 'No connection. Tasks and notes you change are kept on this device and sent when you are back online.' },
+    syncing: { label: 'Sending changes…', cls: 'bg-brass-100 text-brass-700', dot: 'bg-brass-500', title: 'Sending your changes to the server' },
+    pending: { label: `${n} change${n === 1 ? '' : 's'} pending`, cls: 'bg-brass-100 text-brass-700', dot: 'bg-brass-500', title: 'Waiting to be sent to the server' },
+    failed: { label: 'Sync failed', cls: 'bg-clay-100 text-clay-700', dot: 'bg-clay-500', title: 'Some changes could not be sent. Open to try again.' },
+    attention: { label: sync.conflicts ? `${sync.conflicts} need${sync.conflicts === 1 ? 's' : ''} a decision` : 'Needs attention', cls: 'bg-clay-100 text-clay-700', dot: 'bg-clay-500', title: 'Open to review' },
   };
-  const m = meta[net];
+  const m = meta[sync.state];
   return (
-    <span role="status" title={m.title} className={cx('hidden sm:inline-flex items-center gap-1.5 chip', m.cls)}>
-      <span className={cx('dot', m.dot, net === 'syncing' && 'animate-pulse', net === 'offline' && 'pulse-urgent')} />
-      {m.label}
-    </span>
+    <>
+      <button type="button" onClick={() => setPanel(true)} title={m.title} aria-label={`Synchronisation: ${m.label}. Open details.`} className={cx('inline-flex items-center gap-1.5 chip cursor-pointer', m.cls)}>
+        <span role="status" aria-live="polite" className="inline-flex items-center gap-1.5">
+          <span className={cx('dot', m.dot, sync.state === 'syncing' && 'animate-pulse', sync.state === 'offline' && 'pulse-urgent')} />{m.label}
+        </span>
+      </button>
+      {panel && <SyncPanel open onClose={() => setPanel(false)} />}
+    </>
   );
 }
 
