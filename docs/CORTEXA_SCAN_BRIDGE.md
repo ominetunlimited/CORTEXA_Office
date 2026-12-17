@@ -1,6 +1,6 @@
 # CORTEXA Scan Bridge (spike)
 
-The bridge is a small program on the person's own computer. It lets CORTEXA Scan in the browser use scanners that a browser cannot reach by itself. Phones never use it: they use the camera.
+The bridge is a small program on the person's own computer. It lets CORTEXA Scan in the browser use scanners that a browser cannot reach by itself. Phones and tablets never use it: they use the camera. Desktops lead with the scanner and never open the camera unless the person asks for a webcam.
 
 This is a spike. It proves the path browser, bridge, scanner on one machine. It is not an installer, and it has not been run on Windows, macOS or a real scanner.
 
@@ -8,7 +8,7 @@ This is a spike. It proves the path browser, bridge, scanner on one machine. It 
 
 Browser page (CORTEXA) -> `http://127.0.0.1:47631` (bridge) -> scanner.
 
-- Network and wireless scanners: eSCL (AirScan, Mopria), plain HTTP, no driver. Works the same on Windows, Mac and Linux. Added by address for now.
+- Network and wireless scanners and multifunction printers: eSCL (AirScan, Mopria), plain HTTP, no driver. Works the same on Windows, Mac and Linux. Added from the Scan screen by address (Add a network scanner). Automatic discovery is not built yet.
 - Linux (and Mac with sane-backends): SANE through `scanimage`.
 - Windows USB scanners: WIA through PowerShell. Written, not run.
 - Mac USB scanners: not covered yet. Most Mac scanners that are on a network are reachable through eSCL.
@@ -24,6 +24,7 @@ CSB_ORIGINS=https://your-cortexa-address node bridge/cortexa-scan-bridge.cjs
 - `CSB_ORIGINS`: the exact web addresses allowed to use the bridge. No wildcards. `CSB_DEV=1` allows any localhost address for testing.
 - `CSB_ESCL`: comma separated eSCL scanner addresses, for example `http://192.168.1.50/eSCL`.
 - `CSB_PORT` (default 47631; the page also tries the next four), `CSB_TOKEN_HOURS` (default 8), `CSB_SANE=0`, `CSB_WIA=0`.
+- Scanners added from the Scan screen are saved in `config.json` automatically.
 - Settings can also live in a `config.json` in the bridge's settings folder.
 
 The bridge prints a six digit pairing code. The same code is at `http://127.0.0.1:47631/pair`, which only shows it when the person opens it themselves.
@@ -36,6 +37,7 @@ The bridge prints a six digit pairing code. The same code is at `http://127.0.0.
 | POST /v1/pair | no | Exchange the pairing code for a token tied to the site's origin. |
 | DELETE /v1/pair | yes | Disconnect. Revokes the token and wipes that person's scans. |
 | GET /v1/devices | yes | List scanners from every backend. |
+| POST /v1/devices/escl | yes | Add a network scanner or printer by address. The bridge checks the address is on this computer or the local network and that it answers as a scanner, then remembers it in `config.json`. |
 | GET /v1/devices/{id}/capabilities | yes | Paper sources, two-sided, colour modes, resolutions. |
 | POST /v1/jobs | yes | Start a scan: device, source, colour, dpi, duplex. |
 | GET /v1/jobs/{id} | yes | State and the list of pages ready. |
@@ -50,6 +52,7 @@ Scans always cover the whole glass or sheet. The bridge never crops or straighte
 - A site must be on the exact origin allowlist. Anything else gets no CORS permission.
 - Pairing: six digit code, single use, five minutes, five wrong tries lock it for a minute. The code is shown only on the computer itself.
 - Tokens are random, kept as hashes, expire (8 hours by default), are tied to one origin, and can be revoked.
+- Network scanners can only be added if the address is this computer or the local network. Internet addresses are refused, and names are resolved first, so the bridge cannot be used to reach outside.
 - Every setting is checked against what the scanner reported. Scanner programs get arguments as a list, never through a shell.
 - Pages live in memory (temporary files for SANE and WIA are in a private folder and deleted at once). A page is handed over once. Idle jobs are wiped after ten minutes.
 - No document content is logged. The log has events only.
@@ -61,8 +64,9 @@ Chrome now asks before a public website may reach a program on the person's own 
 
 ## What was verified here
 
-- 22 bridge tests (`npm run test:bridge`), including real scans through SANE's virtual scanner (flatbed and a multi-page feeder) and a mock eSCL scanner (flatbed, feeder, two-sided, busy, empty feeder, cancel).
+- 24 bridge tests (`npm run test:bridge`), including real scans through SANE's virtual scanner (flatbed and a multi-page feeder) and a mock eSCL scanner (flatbed, feeder, two-sided, busy, empty feeder, cancel).
 - 16 browser checks (`tests/scan-e2e/04_bridge_end_to_end.py`): not found, pairing, wrong code, scanner list, capability limits, feeder scan, glass scan, SANE scan, resume after reload, disconnect, a site that is not allowed.
+- 20 browser checks (`tests/scan-e2e/06_device_aware_and_add_scanner.py`): a desktop never opens the camera and has no camera button, a phone and an iPad-style tablet lead with the camera and show no scanner wording, a webcam is available on desktop only on request, and a network scanner is added by address from the page (an internet address and a wrong address are refused with plain reasons) and then scans.
 - 4 browser checks (`tests/scan-e2e/05_public_https_local_network_permission.py`): an https page treated as a public site asks first, then, with the permission granted, reaches the bridge, pairs and scans.
 - All earlier Scan browser suites still pass.
 
@@ -71,7 +75,7 @@ Chrome now asks before a public website may reach a program on the person's own 
 - Windows (WIA backend, PowerShell, SmartScreen), macOS, and any real scanner or MFP. WIA property numbers must be checked on real devices.
 - Safari and Firefox. Safari has historically blocked a secure page from calling `http://127.0.0.1`. If it still does, the bridge needs an HTTPS option with a certificate trusted on that computer.
 - What the permission prompt looks like to real users in Chrome and Edge, and the enterprise policy that can pre-allow it.
-- Finding network scanners automatically (mDNS). Today they are added by address.
+- Finding network scanners automatically (mDNS). Today the person adds the address once.
 - Packaging: a signed installer per system, start at login, an icon for pairing and status, updates.
 - A privacy and Data Protection Act review of the design.
 

@@ -2,6 +2,9 @@
 
 Branch: feature/cortexa-scan. Phase 1 of the build prompt, in progress. Nothing here has been merged and no database change has been made.
 
+## Device behaviour
+Phones and tablets (touch, mobile browser, or iPad) lead with the camera and never show scanner options. Desktops lead with the scanner panel and never open the camera. A webcam is available on desktop only through "Use a webcam or document camera instead".
+
 ## Where it sits
 - View: `src/views/Scan.tsx`, with `src/views/scan/CropEditor.tsx` and `CameraOverlay.tsx`. Lazy-loaded like the other screens.
 - Engine (no DOM, unit-tested): `src/scan/` (`filters`, `geometry`, `sizes`, `pdf`, `quality`), with a browser pipeline (`pipeline.ts`) and a Web Worker (`worker.ts`).
