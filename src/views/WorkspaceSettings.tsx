@@ -95,8 +95,83 @@ export function WorkspaceTab() {
         <button className="btn btn-primary btn-sm mt-3" disabled={!changed || busy} onClick={save}>Save terminology</button>
       </section>
 
+      <ConfigHistory orgId={orgId} />
+
       <LockPolicySection orgId={orgId} />
     </div>
+  );
+}
+
+const SECTION_LABEL: Record<string, string> = {
+  terminology: 'Terminology', departments: 'Departments', roles: 'Roles', dashboard: 'Dashboard priorities', workflows: 'Workflows',
+  document_categories: 'Document categories', correspondence_categories: 'Correspondence categories', reports: 'Reports',
+  notifications: 'Notifications', metadata: 'Record fields', structure: 'Structure', term_options: 'Term choices', onboarding: 'Onboarding',
+  subsectors: 'Subsectors', modules: 'Module recommendations', privacy: 'Privacy safeguards',
+};
+const sectionName = (k: string) => SECTION_LABEL[k] ?? k.replace(/_/g, ' ');
+const CHANGE_WORD: Record<string, string> = { added: 'would be added', removed: 'would be removed', changed: 'would change' };
+
+function ConfigHistory({ orgId }: { orgId: string }) {
+  const { toast, reloadWorkspace } = useStore();
+  const hist = useLoad(() => idn.configRevisions(orgId), [orgId]);
+  const [pick, setPick] = useState<number | null>(null);
+  const [diff, setDiff] = useState<idn.ConfigDiffRow[] | null>(null);
+  const [diffErr, setDiffErr] = useState('');
+  const [busy, setBusy] = useState(false);
+  const rows = (hist.data ?? []) as idn.ConfigRevision[];
+  const preview = async (rev: number) => {
+    setPick(rev); setDiff(null); setDiffErr('');
+    const r = await idn.configRevisionDiff(orgId, rev);
+    if (r.ok) setDiff(r.data ?? []); else setDiffErr(r.error ?? 'Could not preview.');
+  };
+  const roll = async () => {
+    if (pick == null) return;
+    setBusy(true);
+    const r = await idn.rollbackOrgConfig(orgId, pick);
+    setBusy(false);
+    if (!r.ok) return toast(r.error ?? 'Could not roll back.', 'error');
+    toast(`Restored revision ${pick}.`, 'success');
+    setPick(null); setDiff(null); hist.reload(); await reloadWorkspace();
+  };
+  const when = (iso: string) => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? '' : d.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }); };
+  const reasonText = (r: idn.ConfigRevision) => r.reason === 'edit' ? 'Edited' : r.reason === 'created' ? 'Workspace created' : r.reason === 'baseline' ? 'Starting point' : r.reason === 'template_upgrade' ? 'Template update' : r.reason.startsWith('rollback') ? `Restored revision ${r.reason.replace(/\D/g, '')}` : r.reason;
+  return (
+    <section className="card p-4" aria-labelledby="cfg-history">
+      <p id="cfg-history" className="text-[13px] font-semibold text-ink">Configuration history</p>
+      <p className="text-[12px] text-ink-soft mt-1 mb-3">Every change to how your workspace is set up is kept. You can preview what going back would change, then restore it. Privacy safeguards always stay as they are today, and history is never deleted.</p>
+      {hist.err && <p className="text-[11.5px] text-clay-600" role="alert">{hist.err}</p>}
+      {!hist.err && !hist.data && <p className="text-[12px] text-ink-faint">Loading history…</p>}
+      {rows.length > 0 && (
+        <ul className="divide-y divide-line">
+          {rows.slice(0, 20).map((r) => (
+            <li key={r.revision} className="py-2 flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-[12.5px] text-ink">Revision {r.revision}{r.current ? ' (current)' : ''}: {reasonText(r)}</p>
+                <p className="text-[11.5px] text-ink-faint">{when(r.at)}{r.actor ? ` by ${r.actor}` : ''}{r.sections.length ? `. ${r.sections.slice(0, 4).map(sectionName).join(', ')}${r.sections.length > 4 ? ' and more' : ''}` : ''}</p>
+              </div>
+              {!r.current && <button className="btn btn-sm shrink-0" aria-pressed={pick === r.revision} onClick={() => preview(r.revision)}>Preview</button>}
+            </li>
+          ))}
+        </ul>
+      )}
+      {pick != null && (
+        <div className="mt-3 rounded-lg bg-line-soft p-3" role="region" aria-live="polite" aria-label={`Preview of revision ${pick}`}>
+          <p className="text-[12.5px] font-semibold text-ink">Going back to revision {pick}</p>
+          {diffErr && <p className="text-[11.5px] text-clay-600" role="alert">{diffErr}</p>}
+          {diff && diff.filter((d) => d.section !== 'privacy').length === 0 && <p className="text-[11.5px] text-ink-soft mt-1">Nothing would change.</p>}
+          {diff && diff.filter((d) => d.section !== 'privacy').map((d) => (
+            <p key={d.section} className="text-[11.5px] text-ink-soft mt-1">
+              <span className="font-semibold text-ink">{sectionName(d.section)}</span> {CHANGE_WORD[d.change]}.
+              {d.added.length > 0 && ` Back: ${d.added.join(', ')}.`}{d.removed.length > 0 && ` Gone: ${d.removed.join(', ')}.`}
+            </p>
+          ))}
+          <div className="flex gap-2 mt-2">
+            <button className="btn btn-primary btn-sm" disabled={busy || !diff || diff.filter((d) => d.section !== 'privacy').length === 0} onClick={roll}>Restore this revision</button>
+            <button className="btn btn-sm" disabled={busy} onClick={() => { setPick(null); setDiff(null); }}>Cancel</button>
+          </div>
+        </div>
+      )}
+    </section>
   );
 }
 
