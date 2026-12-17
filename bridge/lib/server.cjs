@@ -59,6 +59,11 @@ function create(cfg, { log = () => undefined, now = () => Date.now() } = {}) {
 
       if (p === '/v1/pair' && req.method === 'DELETE') { jobs.purgeOwner(sess.hash); auth.revoke(sess.hash); return send(res, 200, { ok: true }, cors); }
       if (p === '/v1/devices' && req.method === 'GET') return send(res, 200, { devices: await devices.refresh() }, cors);
+      if (p === '/v1/devices/escl' && req.method === 'POST') {
+        const b = await readBody(req);
+        try { const d = await devices.addEscl(b.address, b.name); log('scanner added', 'network'); return send(res, d.existed ? 200 : 201, { device: { id: d.id, name: d.name, kind: d.kind, connection: d.connection } }, cors); }
+        catch (e) { const st = e.code === 'not_a_scanner' ? 502 : 400; return fail(res, st, e.code || 'bad_address', e.message, cors); }
+      }
       let m = /^\/v1\/devices\/([^/]+)\/capabilities$/.exec(p);
       if (m && req.method === 'GET') {
         const dev = await devices.get(decodeURIComponent(m[1])); if (!dev) return fail(res, 404, 'no_device', 'That scanner is no longer available. Refresh the list.', cors);

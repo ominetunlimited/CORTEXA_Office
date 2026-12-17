@@ -57,6 +57,7 @@ export class BridgeSession {
     writeSaved({ instanceId: r.instanceId, token: r.token, expiresAt: r.expiresAt }); return new BridgeSession(f, r.token);
   }
   devices = () => call<{ devices: BridgeDevice[] }>(this.found, '/v1/devices', { token: this.token }).then((r) => r.devices);
+  addScanner = (address: string, name?: string) => call<{ device: BridgeDevice }>(this.found, '/v1/devices/escl', { method: 'POST', body: { address, name }, token: this.token }).then((r) => r.device);
   capabilities = (id: string) => call<BridgeCaps>(this.found, `/v1/devices/${encodeURIComponent(id)}/capabilities`, { token: this.token });
   async disconnect() { try { await call(this.found, '/v1/pair', { method: 'DELETE', token: this.token }); } catch { /* already gone */ } writeSaved(null); }
 

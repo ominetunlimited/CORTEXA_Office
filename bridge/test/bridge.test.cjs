@@ -154,3 +154,26 @@ test('SANE: the document feeder delivers several pages and leaves no temporary f
   assert.equal(r.job.state, 'done', JSON.stringify(r.job)); assert.ok(r.job.pages.length >= 2, `pages: ${r.job.pages.length}`); for (const p of r.job.pages) assert.equal(p.mime, 'image/jpeg');
   assert.equal(fs.readdirSync(require('node:os').tmpdir()).filter((f) => f.startsWith('csb-')).length, before, 'temporary scan folder removed');
 });
+
+/* ── adding a network scanner by address ── */
+test('a local scanner can be added by a bare address, is checked, remembered, and listed', async () => {
+  const dir = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'csb-cfg-')); const cfg = load({ CSB_STATE_DIR: dir }, { port: 0, origins: [A], persist: true, escl: [], sane: false, wia: false });
+  const b2 = create(cfg, { now }); const p2 = await b2.listen(); const saved = port; port = p2;
+  try {
+    const t = await pair(A); assert.equal((await req('GET', '/v1/devices', { headers: authed(t) })).json.devices.length, 0);
+    const host = new URL(scanner.url).host;                                                                               // 127.0.0.1:port, no scheme, no path
+    const r = await req('POST', '/v1/devices/escl', { headers: authed(t), body: { address: host } }); assert.equal(r.status, 201, JSON.stringify(r.json)); assert.equal(r.json.device.name, 'Mock AirScan 3000'); assert.equal(r.json.device.connection, 'network');
+    assert.equal((await req('GET', '/v1/devices', { headers: authed(t) })).json.devices.length, 1);
+    const again = await req('POST', '/v1/devices/escl', { headers: authed(t), body: { address: `http://${host}/eSCL` } }); assert.equal(again.status, 200); assert.equal((await req('GET', '/v1/devices', { headers: authed(t) })).json.devices.length, 1);
+    const saved2 = JSON.parse(fs.readFileSync(path.join(dir, 'config.json'), 'utf8')); assert.equal(saved2.escl.length, 1); assert.equal(fs.statSync(path.join(dir, 'config.json')).mode & 0o777, 0o600);
+    const s = await scanJob(t, { deviceId: r.json.device.id, source: 'flatbed', color: 'color', dpi: 300 }); assert.equal(s.job.state, 'done');
+    await b2.close(); const cfg2 = load({ CSB_STATE_DIR: dir }, { port: 0, origins: [A], persist: true, sane: false, wia: false }); assert.equal(cfg2.escl.length, 1, 'remembered after a restart');
+  } finally { port = saved; try { await b2.close(); } catch { /* closed */ } }
+});
+test('adding a scanner refuses internet addresses, bad input and things that are not scanners', async () => {
+  const t = await pair(A); const add = (address) => req('POST', '/v1/devices/escl', { headers: authed(t), body: { address } });
+  for (const a of ['93.184.216.34', 'http://8.8.8.8/eSCL', 'https://1.1.1.1']) { const r = await add(a); assert.equal(r.status, 400, a); assert.equal(r.json.error.code, 'not_local', a); }
+  for (const a of ['', 'two words', 'http://user:pass@127.0.0.1/', 'x'.repeat(300)]) assert.equal((await add(a)).status, 400, JSON.stringify(a));
+  const closed = await add('127.0.0.1:1'); assert.equal(closed.status, 502); assert.match(closed.json.error.message, /No scanner answered/);
+  assert.equal((await req('POST', '/v1/devices/escl', { headers: { Origin: A }, body: { address: '127.0.0.1' } })).status, 401);   // needs a token
+});

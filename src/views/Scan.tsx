@@ -16,7 +16,14 @@ import { CameraOverlay } from './scan/CameraOverlay';
 import { ScannerPanel } from './scan/ScannerPanel';
 
 type Tool = 'filter' | 'crop' | 'size' | 'rotate' | null;
-const isTouch = () => typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
+/** Phones and tablets are camera devices. Everything else is a desktop, where a scanner is the right tool and the camera stays out of the way. */
+const isMobileDevice = () => {
+  if (typeof navigator === 'undefined') return false;
+  const uaMobile = (navigator as Navigator & { userAgentData?: { mobile?: boolean } }).userAgentData?.mobile === true;
+  const ipad = /Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1;                 // iPadOS reports itself as a Mac
+  const coarse = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
+  return uaMobile || ipad || coarse;
+};
 const safeName = (s: string) => (s.trim().replace(/[^\w\- .()]+/g, '_').replace(/\s+/g, ' ').slice(0, 80) || 'Scan');
 
 /* corner helpers for keeping a crop correct when the image is turned or flipped */
@@ -63,7 +70,10 @@ function Thumb({ page, index, url, selected, onSelect, multi, onToggle }: { page
 /* ── main view ────────────────────────────────────────────────────────────────────────────── */
 export function ScanView() {
   const { toast, canUser, addDocument } = useStore();
-  const touch = useMemo(isTouch, []);
+  const mobile = useMemo(isMobileDevice, []);
+  const [webcam, setWebcam] = useState(() => { try { return sessionStorage.getItem('cortexa.scan.webcam') === '1'; } catch { return false; } });
+  const cameraMode = mobile || webcam;                                  // desktops only use a camera when the person asks for it
+  const chooseWebcam = (on: boolean) => { setWebcam(on); try { sessionStorage.setItem('cortexa.scan.webcam', on ? '1' : '0'); } catch { /* not remembered */ } };
   const [pages, setPages] = useState<ScanPage[]>([]); const [selId, setSelId] = useState<string | null>(null); const [multi, setMulti] = useState<Set<string>>(new Set());
   const [tool, setTool] = useState<Tool>(null); const [cropMode, setCropMode] = useState<'rect' | 'straighten'>('rect');
   const [cam, setCam] = useState<'add' | 'retake' | null>(null); const [busy, setBusy] = useState(''); const [progress, setProgress] = useState<[number, number] | null>(null);
@@ -214,20 +224,29 @@ export function ScanView() {
   const placed = sheet && preview ? fitInSheet({ w: preview.width, h: preview.height }, sheet) : null;
 
   /* ── empty state ──────────────────────────────────────────────────────────────────────── */
-  const sources = (
-    <div className="grid gap-3 sm:grid-cols-3">
-      {([
-        { key: 'cam', node: <button onClick={() => setCam('add')} className={cx('card p-5 text-left min-h-[132px] cursor-pointer', touch && 'ring-2 ring-pine-700')}><IcCamera size={26} /><div className="font-bold mt-2">Scan with the camera</div><p className="text-xs text-ink-soft mt-1">Photograph pages one after another. Nothing is cropped for you.</p></button> },
-        { key: 'imp', node: <button onClick={() => fileIn.current?.click()} className={cx('card p-5 text-left min-h-[132px] cursor-pointer', !touch && 'ring-2 ring-pine-700')}><IcUpload size={26} /><div className="font-bold mt-2">Import images</div><p className="text-xs text-ink-soft mt-1">Choose files, drop them here or paste from the clipboard. JPEG, PNG and WebP work everywhere.</p></button> },
-        { key: 'scn', node: <div className="card p-5 min-h-[132px] sm:col-span-3"><ScannerPanel onPages={(items) => addBlobs(items, 'scanner')} /></div> },
-      ] as { key: string; node: React.ReactNode }[]).filter((x) => !(touch && x.key === 'scn')).sort((a, b) => (touch ? (a.key === 'cam' ? -1 : b.key === 'cam' ? 1 : 0) : (a.key === 'imp' ? -1 : b.key === 'imp' ? 1 : 0))).map((s) => <React.Fragment key={s.key}>{s.node}</React.Fragment>)}
+  const importCard = (
+    <button onClick={() => fileIn.current?.click()} className="card p-5 text-left min-h-[132px] cursor-pointer"><IcUpload size={26} /><div className="font-bold mt-2">{mobile ? 'Choose photos or files' : 'Import images'}</div><p className="text-xs text-ink-soft mt-1">{mobile ? 'Pick photos from your gallery or files.' : 'Choose files, drop them here or paste from the clipboard. Useful for scans your scanner software saved to a folder.'} JPEG, PNG and WebP work everywhere.</p></button>
+  );
+  const sources = cameraMode ? (
+    <div className="grid gap-3 sm:grid-cols-2">
+      <button onClick={() => setCam('add')} className="card p-5 text-left min-h-[132px] cursor-pointer ring-2 ring-pine-700"><IcCamera size={26} /><div className="font-bold mt-2">Scan with the camera</div><p className="text-xs text-ink-soft mt-1">Photograph pages one after another. Nothing is cropped for you.</p></button>
+      {importCard}
+      {!mobile && <div className="sm:col-span-2"><button className="btn-ghost min-h-[44px]" onClick={() => chooseWebcam(false)}>Back to scanner</button></div>}
+    </div>
+  ) : (
+    <div className="grid gap-3 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+      <div className="card p-5"><ScannerPanel onPages={(items) => addBlobs(items, 'scanner')} /></div>
+      <div className="grid gap-3 content-start">
+        {importCard}
+        <button className="btn-ghost min-h-[44px] text-xs" onClick={() => chooseWebcam(true)}>Use a webcam or document camera instead</button>
+      </div>
     </div>
   );
 
   return (
     <div onDragOver={(e) => { e.preventDefault(); setDragOver(true); }} onDragLeave={() => setDragOver(false)} onDrop={(e) => { e.preventDefault(); setDragOver(false); if (e.dataTransfer.files.length) void addFiles(e.dataTransfer.files); }}
       className={cx(dragOver && 'outline-2 outline-dashed outline-pine-700 rounded-xl')}>
-      <PageHead kicker="Records vault" title="CORTEXA Scan" sub="Capture paper and image documents, tidy them by hand, and file them into the office record. Available to everyone. Filing follows your role." />
+      <PageHead kicker="Records vault" title="CORTEXA Scan" sub={cameraMode ? 'Photograph paper documents, tidy them by hand, and file them into the office record. Available to everyone. Filing follows your role.' : 'Scan paper documents with a scanner or printer, tidy them by hand, and file them into the office record. Available to everyone. Filing follows your role.'} />
       <input ref={fileIn} type="file" accept="image/*,.heic,.heif,.tif,.tiff" multiple className="hidden" onChange={(e) => { if (e.target.files) void addFiles(e.target.files); e.target.value = ''; }} />
       <input ref={retakeIn} type="file" accept="image/*" className="hidden" onChange={async (e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) { setCam('retake'); await camShot(f); setCam(null); } }} />
       {busy && <div role="status" className="card p-3 mb-3 text-sm flex items-center gap-3"><span className="w-4 h-4 rounded-full border-2 border-pine-700 border-t-transparent animate-spin" /> <span className="flex-1">{busy}{progress ? ` ${progress[0]} of ${progress[1]}` : ''}</span>{progress && <button className="btn-ghost" onClick={() => { cancelRef.current = true; }}>Cancel</button>}</div>}
@@ -239,8 +258,8 @@ export function ScanView() {
             <div className="flex items-center gap-2 mb-2 flex-wrap">
               <span className="text-xs font-semibold text-ink-soft">{pages.length} {pages.length === 1 ? 'page' : 'pages'}{multi.size ? ` · ${multi.size} selected` : ''}</span>
               <span className="ml-auto flex gap-2">
-                <button className="btn-ghost min-h-[44px]" onClick={() => setCam('add')}><IcCamera size={15} /> Camera</button>
-                {!touch && <button className="btn-ghost min-h-[44px]" onClick={() => setScannerOpen(true)}><IcScan size={15} /> Scanner</button>}
+                {cameraMode && <button className="btn-ghost min-h-[44px]" onClick={() => setCam('add')}><IcCamera size={15} /> Camera</button>}
+                {!cameraMode && <button className="btn-ghost min-h-[44px]" onClick={() => setScannerOpen(true)}><IcScan size={15} /> Scanner</button>}
                 <button className="btn-ghost min-h-[44px]" onClick={() => fileIn.current?.click()}><IcPlus size={15} /> Import</button>
               </span>
             </div>
@@ -295,7 +314,7 @@ export function ScanView() {
                 ] as { id: Exclude<Tool, null>; label: string; icon: (p: { size?: number }) => React.ReactElement }[]).map((t) => (
                   <button key={t.id} onClick={() => setTool(tool === t.id ? null : t.id)} aria-pressed={tool === t.id} className={cx('min-h-[56px] rounded-xl border flex flex-col items-center justify-center gap-1 text-[11px] font-semibold cursor-pointer', tool === t.id ? 'bg-pine-700 text-white border-pine-700' : 'border-line')}><t.icon size={20} />{t.label}</button>
                 ))}
-                <button onClick={() => (touch ? setCam('retake') : retakeIn.current?.click())} className="min-h-[56px] rounded-xl border border-line flex flex-col items-center justify-center gap-1 text-[11px] font-semibold cursor-pointer"><IcRetake size={20} />Retake</button>
+                <button onClick={() => (cameraMode ? setCam('retake') : retakeIn.current?.click())} className="min-h-[56px] rounded-xl border border-line flex flex-col items-center justify-center gap-1 text-[11px] font-semibold cursor-pointer"><IcRetake size={20} />Retake</button>
                 <button onClick={() => setConfirmDel(true)} className="min-h-[56px] rounded-xl border border-line flex flex-col items-center justify-center gap-1 text-[11px] font-semibold text-red-700 cursor-pointer"><IcTrash size={20} />Delete</button>
               </div>
 

@@ -1,7 +1,7 @@
 'use strict';
 /* eSCL (AirScan / Mopria Scan): the open protocol most current network and wireless scanners speak over plain HTTP.
    Works on Windows, Mac and Linux with no driver. The scan always covers the whole glass or sheet: nothing is cropped. */
-const http = require('node:http'); const https = require('node:https'); const crypto = require('node:crypto');
+const http = require('node:http'); const https = require('node:https'); const crypto = require('node:crypto'); const net = require('node:net'); const dns = require('node:dns').promises;
 
 const tag = (xml, name) => { const m = new RegExp(`<(?:\\w+:)?${name}>([\\s\\S]*?)</(?:\\w+:)?${name}>`).exec(xml); return m ? m[1].trim() : null; };
 const tags = (xml, name) => [...xml.matchAll(new RegExp(`<(?:\\w+:)?${name}>([\\s\\S]*?)</(?:\\w+:)?${name}>`, 'g'))].map((m) => m[1].trim());
@@ -58,8 +58,8 @@ function settingsXml({ source, duplex, color, dpi, area, format = 'image/jpeg' }
 </scan:ScanSettings>`;
 }
 
-async function capabilities(url) {
-  const r = await request(baseOf(url) + '/ScannerCapabilities');
+async function capabilities(url, timeout) {
+  const r = await request(baseOf(url) + '/ScannerCapabilities', timeout ? { timeout } : {});
   if (r.status !== 200) throw new Error(`The scanner answered with status ${r.status}. Check the address and that the scanner is switched on.`);
   return parseCaps(r.body.toString('utf8'));
 }
@@ -88,5 +88,23 @@ async function scan(url, o, onPage, signal) {
   if (!pages) throw Object.assign(new Error(o.source === 'feeder' ? 'No paper was found in the feeder. Load the pages and try again.' : 'The scanner returned no image.'), { code: 'empty' });
 }
 
+/* ── adding a scanner by address ── */
+const isPrivateIp = (ip) => (net.isIPv4(ip) ? /^(10\.|127\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.)/.test(ip) : net.isIPv6(ip) ? /^(::1$|fe80:|f[cd])/i.test(ip) : false);
+const notLocal = () => Object.assign(new Error('That address is not on this computer or your office network. Only local scanners can be added.'), { code: 'not_local' });
+/** Only addresses that resolve to this computer or the local network are allowed, so the bridge cannot be used to reach the internet. */
+async function assertLocal(host) {
+  const h = host.replace(/^\[|\]$/g, '');
+  if (net.isIP(h)) { if (!isPrivateIp(h)) throw notLocal(); return; }
+  let addrs; try { addrs = await dns.lookup(h, { all: true }); } catch { throw Object.assign(new Error('That name could not be found. Check the address.'), { code: 'bad_address' }); }
+  if (!addrs.length || !addrs.every((a) => isPrivateIp(a.address))) throw notLocal();
+}
+/** Turns what a person types (192.168.1.50, printer.local, http://host:8080/eSCL) into addresses worth trying. */
+function candidates(input) {
+  const t = String(input || '').trim();
+  if (!t || t.length > 200 || /\s/.test(t)) throw Object.assign(new Error('Enter the scanner address, for example 192.168.1.50.'), { code: 'bad_address' });
+  const list = /^https?:\/\//i.test(t) ? [t] : [`http://${t}`, `https://${t}`];
+  return list.map((c) => { let u; try { u = new URL(c); } catch { throw Object.assign(new Error('That does not look like a scanner address. Use something like 192.168.1.50.'), { code: 'bad_address' }); }
+    if (u.username || u.password) throw Object.assign(new Error('Do not include a user name or password in the address.'), { code: 'bad_address' }); return u.toString(); });
+}
 const idFor = (url) => 'escl:' + crypto.createHash('sha1').update(baseOf(url)).digest('hex').slice(0, 10);
-module.exports = { capabilities, scan, parseCaps, settingsXml, baseOf, idFor, request, tag, tags };
+module.exports = { capabilities, scan, parseCaps, settingsXml, baseOf, idFor, request, tag, tags, assertLocal, candidates, isPrivateIp };

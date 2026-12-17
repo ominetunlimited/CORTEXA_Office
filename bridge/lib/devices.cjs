@@ -1,6 +1,6 @@
 'use strict';
 /* One list of scanners from every backend, and one capability format for the web app. */
-const escl = require('./escl.cjs'); const sane = require('./sane.cjs'); const wia = require('./wia.cjs');
+const fs = require('node:fs'); const path = require('node:path'); const escl = require('./escl.cjs'); const sane = require('./sane.cjs'); const wia = require('./wia.cjs');
 const STD_DPI = [100, 150, 200, 300, 600];
 
 class Devices {
@@ -11,6 +11,29 @@ class Devices {
     if (this.cfg.sane && await sane.available()) for (const d of await sane.list()) out.push({ id: 'sane:' + encodeURIComponent(d.dev), name: d.name, kind: 'sane', connection: 'local', dev: d.dev });
     if (this.cfg.wia && await wia.available()) for (const d of await wia.list()) out.push({ id: 'wia:' + encodeURIComponent(d.dev), name: d.name, kind: 'wia', connection: 'usb', dev: d.dev });
     this.byId = new Map(out.map((d) => [d.id, d])); return out.map(({ id, name, kind, connection }) => ({ id, name, kind, connection }));
+  }
+  /** Adds a network scanner by address. Checks it is local and that it really answers as a scanner, then remembers it. */
+  async addEscl(input, name) {
+    const tried = []; let lastErr = null;
+    for (const c of escl.candidates(input)) {
+      await escl.assertLocal(new URL(c).hostname);
+      try {
+        const caps = await escl.capabilities(c, 6000); const id = escl.idFor(c);
+        const exists = this.cfg.escl.some((e) => escl.idFor(e.url) === id);
+        const label = String(name || '').trim().slice(0, 60) || caps.name || new URL(c).hostname;
+        if (!exists) { this.cfg.escl.push({ url: c, name: label }); this.save(); }
+        this.byId.delete(id); return { id, name: exists ? (this.cfg.escl.find((e) => escl.idFor(e.url) === id).name || label) : label, kind: 'escl', connection: 'network', existed: exists };
+      } catch (e) { lastErr = e; tried.push(c); }
+    }
+    throw Object.assign(new Error('No scanner answered at that address. Check the address, that the scanner is switched on, and that it is on the same network.'), { code: 'not_a_scanner', cause: lastErr });
+  }
+  save() {
+    if (!this.cfg.persist) return;
+    try {
+      const f = path.join(this.cfg.stateDir, 'config.json'); let cur = {}; try { cur = JSON.parse(fs.readFileSync(f, 'utf8')); } catch { /* new file */ }
+      const known = new Set((cur.escl || []).map((e) => escl.idFor(e.url))); cur.escl = [...(cur.escl || []), ...this.cfg.escl.filter((e) => !known.has(escl.idFor(e.url)))];
+      fs.mkdirSync(this.cfg.stateDir, { recursive: true, mode: 0o700 }); fs.writeFileSync(f + '.tmp', JSON.stringify(cur, null, 2), { mode: 0o600 }); fs.renameSync(f + '.tmp', f);
+    } catch { /* the scanner works until the bridge restarts */ }
   }
   async get(id) { if (!this.byId.has(id)) await this.refresh(); return this.byId.get(id) || null; }
   async capabilities(dev) {
