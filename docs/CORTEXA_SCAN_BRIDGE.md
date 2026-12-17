@@ -1,0 +1,84 @@
+# CORTEXA Scan Bridge (spike)
+
+The bridge is a small program on the person's own computer. It lets CORTEXA Scan in the browser use scanners that a browser cannot reach by itself. Phones never use it: they use the camera.
+
+This is a spike. It proves the path browser, bridge, scanner on one machine. It is not an installer, and it has not been run on Windows, macOS or a real scanner.
+
+## How it fits together
+
+Browser page (CORTEXA) -> `http://127.0.0.1:47631` (bridge) -> scanner.
+
+- Network and wireless scanners: eSCL (AirScan, Mopria), plain HTTP, no driver. Works the same on Windows, Mac and Linux. Added by address for now.
+- Linux (and Mac with sane-backends): SANE through `scanimage`.
+- Windows USB scanners: WIA through PowerShell. Written, not run.
+- Mac USB scanners: not covered yet. Most Mac scanners that are on a network are reachable through eSCL.
+
+Code: `bridge/` (Node 20 or later, no dependencies). Browser side: `src/scan/bridge.ts` and `src/views/scan/ScannerPanel.tsx`.
+
+## Running it
+
+```
+CSB_ORIGINS=https://your-cortexa-address node bridge/cortexa-scan-bridge.cjs
+```
+
+- `CSB_ORIGINS`: the exact web addresses allowed to use the bridge. No wildcards. `CSB_DEV=1` allows any localhost address for testing.
+- `CSB_ESCL`: comma separated eSCL scanner addresses, for example `http://192.168.1.50/eSCL`.
+- `CSB_PORT` (default 47631; the page also tries the next four), `CSB_TOKEN_HOURS` (default 8), `CSB_SANE=0`, `CSB_WIA=0`.
+- Settings can also live in a `config.json` in the bridge's settings folder.
+
+The bridge prints a six digit pairing code. The same code is at `http://127.0.0.1:47631/pair`, which only shows it when the person opens it themselves.
+
+## Protocol (version 1)
+
+| Request | Needs token | Purpose |
+|---|---|---|
+| GET /v1/health | no | Is the bridge here. Name, version, protocol, instance id. |
+| POST /v1/pair | no | Exchange the pairing code for a token tied to the site's origin. |
+| DELETE /v1/pair | yes | Disconnect. Revokes the token and wipes that person's scans. |
+| GET /v1/devices | yes | List scanners from every backend. |
+| GET /v1/devices/{id}/capabilities | yes | Paper sources, two-sided, colour modes, resolutions. |
+| POST /v1/jobs | yes | Start a scan: device, source, colour, dpi, duplex. |
+| GET /v1/jobs/{id} | yes | State and the list of pages ready. |
+| GET /v1/jobs/{id}/pages/{n} | yes | One page. Deleted from the bridge as soon as it is sent. |
+| DELETE /v1/jobs/{id} | yes | Cancel and wipe. |
+
+Scans always cover the whole glass or sheet. The bridge never crops or straightens. The browser keeps the original and the person crops by hand in the editor.
+
+## Security design
+
+- Listens on 127.0.0.1 only. Host header must match, which stops DNS rebinding.
+- A site must be on the exact origin allowlist. Anything else gets no CORS permission.
+- Pairing: six digit code, single use, five minutes, five wrong tries lock it for a minute. The code is shown only on the computer itself.
+- Tokens are random, kept as hashes, expire (8 hours by default), are tied to one origin, and can be revoked.
+- Every setting is checked against what the scanner reported. Scanner programs get arguments as a list, never through a shell.
+- Pages live in memory (temporary files for SANE and WIA are in a private folder and deleted at once). A page is handed over once. Idle jobs are wiped after ten minutes.
+- No document content is logged. The log has events only.
+- One person's scan cannot be read or cancelled by another person's connection.
+
+## Browser permission
+
+Chrome now asks before a public website may reach a program on the person's own computer (Local Network Access). The page therefore does not probe on load. It asks first, on a button press, explains what the browser will ask, and shows how to fix a block. The bridge needs no special setup for this.
+
+## What was verified here
+
+- 22 bridge tests (`npm run test:bridge`), including real scans through SANE's virtual scanner (flatbed and a multi-page feeder) and a mock eSCL scanner (flatbed, feeder, two-sided, busy, empty feeder, cancel).
+- 16 browser checks (`tests/scan-e2e/04_bridge_end_to_end.py`): not found, pairing, wrong code, scanner list, capability limits, feeder scan, glass scan, SANE scan, resume after reload, disconnect, a site that is not allowed.
+- 4 browser checks (`tests/scan-e2e/05_public_https_local_network_permission.py`): an https page treated as a public site asks first, then, with the permission granted, reaches the bridge, pairs and scans.
+- All earlier Scan browser suites still pass.
+
+## Not verified
+
+- Windows (WIA backend, PowerShell, SmartScreen), macOS, and any real scanner or MFP. WIA property numbers must be checked on real devices.
+- Safari and Firefox. Safari has historically blocked a secure page from calling `http://127.0.0.1`. If it still does, the bridge needs an HTTPS option with a certificate trusted on that computer.
+- What the permission prompt looks like to real users in Chrome and Edge, and the enterprise policy that can pre-allow it.
+- Finding network scanners automatically (mDNS). Today they are added by address.
+- Packaging: a signed installer per system, start at login, an icon for pairing and status, updates.
+- A privacy and Data Protection Act review of the design.
+
+## Next steps, in order
+
+1. Run the bridge against a real network scanner and a real Windows USB scanner.
+2. Automatic discovery of network scanners (mDNS `_uscan._tcp`).
+3. Safari and Firefox check, and an HTTPS option if needed.
+4. Packaging and an administrator guide for allowing the browser permission across the office.
+5. Tray icon with the pairing code and a connection list.

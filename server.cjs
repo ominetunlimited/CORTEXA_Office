@@ -49,7 +49,7 @@ const SECURITY_HEADERS = {
   'Permissions-Policy': 'geolocation=(), microphone=(), camera=(self)',
   'Content-Security-Policy':
     "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; " +
-    "font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'" + (EXTRA_CONNECT ? ' ' + EXTRA_CONNECT : '') + "; " +
+    "font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' http://127.0.0.1:47631 http://127.0.0.1:47632 http://127.0.0.1:47633 http://127.0.0.1:47634 http://127.0.0.1:47635" + (EXTRA_CONNECT ? ' ' + EXTRA_CONNECT : '') + "; " +
     "manifest-src 'self'; worker-src 'self'; base-uri 'self'; form-action 'self'",
   'Strict-Transport-Security': 'max-age=63072000; includeSubDomains',
 };

@@ -15,7 +15,7 @@ Branch: feature/cortexa-scan. Phase 1 of the build prompt, in progress. Nothing 
 Import, camera capture, batch, retake, manual crop (rectangle and straighten, magnifier), rotate, flip, fine angle, all ten filters, sizes, PDF and JPEG export, EXIF stripping, page reorder, duplicate, delete, filing to the vault.
 
 ## Not done yet
-- Direct desktop scanner connection (needs the CORTEXA Scan Bridge, a separate installed program).
+- Installers, automatic scanner discovery and Windows, Mac and real-scanner testing for the CORTEXA Scan Bridge. A working spike is in `bridge/`; see `docs/CORTEXA_SCAN_BRIDGE.md`.
 - PDF import, HEIC and TIFF decoding in browsers that cannot read them, book and passport and ID modes, QR and barcode reading.
 - Eraser, annotate, sign, redact, watermark, undo and redo, autosave drafts, split and merge.
 - Print preview options beyond the system print dialog, searchable PDF, PDF/A, password protection, share links.
@@ -23,4 +23,4 @@ Import, camera capture, batch, retake, manual crop (rectangle and straighten, ma
 - Encrypted drafts, offline PWA behaviour for Scan, and the full 100-page performance test.
 
 ## Not tested
-Real Android and iPhone devices (torch, focus, level guide, vertical sliders in Safari), real scanners and printers, Firefox and Safari, the Data Protection Act review.
+The bridge on Windows, Mac and real scanners (see the bridge document), real Android and iPhone devices (torch, focus, level guide, vertical sliders in Safari), real scanners and printers, Firefox and Safari, the Data Protection Act review.

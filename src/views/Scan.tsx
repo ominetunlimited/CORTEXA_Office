@@ -13,6 +13,7 @@ import { SIZES, fitInSheet, sheetFor, type Orientation, type SizeId } from '../s
 import { exportJpeg, exportPdf, pageFromBlob, renderOriented, renderPage } from '../scan/pipeline';
 import { CropEditor } from './scan/CropEditor';
 import { CameraOverlay } from './scan/CameraOverlay';
+import { ScannerPanel } from './scan/ScannerPanel';
 
 type Tool = 'filter' | 'crop' | 'size' | 'rotate' | null;
 const isTouch = () => typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
@@ -67,7 +68,7 @@ export function ScanView() {
   const [tool, setTool] = useState<Tool>(null); const [cropMode, setCropMode] = useState<'rect' | 'straighten'>('rect');
   const [cam, setCam] = useState<'add' | 'retake' | null>(null); const [busy, setBusy] = useState(''); const [progress, setProgress] = useState<[number, number] | null>(null);
   const [confirmDel, setConfirmDel] = useState(false); const [saveOpen, setSaveOpen] = useState(false); const [title, setTitle] = useState(''); const [security, setSecurity] = useState<SecurityLevel>('Internal');
-  const [more, setMore] = useState(false); const [dragOver, setDragOver] = useState(false);
+  const [scannerOpen, setScannerOpen] = useState(false); const [more, setMore] = useState(false); const [dragOver, setDragOver] = useState(false);
   const fileIn = useRef<HTMLInputElement>(null); const retakeIn = useRef<HTMLInputElement>(null); const cancelRef = useRef(false);
 
   const sel = pages.find((p) => p.id === selId) ?? null; const selIdx = sel ? pages.indexOf(sel) : -1;
@@ -218,8 +219,8 @@ export function ScanView() {
       {([
         { key: 'cam', node: <button onClick={() => setCam('add')} className={cx('card p-5 text-left min-h-[132px] cursor-pointer', touch && 'ring-2 ring-pine-700')}><IcCamera size={26} /><div className="font-bold mt-2">Scan with the camera</div><p className="text-xs text-ink-soft mt-1">Photograph pages one after another. Nothing is cropped for you.</p></button> },
         { key: 'imp', node: <button onClick={() => fileIn.current?.click()} className={cx('card p-5 text-left min-h-[132px] cursor-pointer', !touch && 'ring-2 ring-pine-700')}><IcUpload size={26} /><div className="font-bold mt-2">Import images</div><p className="text-xs text-ink-soft mt-1">Choose files, drop them here or paste from the clipboard. JPEG, PNG and WebP work everywhere.</p></button> },
-        { key: 'scn', node: <div className="card p-5 min-h-[132px]"><IcScan size={26} /><div className="font-bold mt-2">Desktop scanner</div><p className="text-xs text-ink-soft mt-1">Direct connection to scanners needs the CORTEXA Scan Bridge, which is not built yet. Until then, scan to a folder from your scanner software and import the files here.</p></div> },
-      ] as { key: string; node: React.ReactNode }[]).sort((a, b) => (touch ? (a.key === 'cam' ? -1 : b.key === 'cam' ? 1 : 0) : (a.key === 'imp' ? -1 : b.key === 'imp' ? 1 : 0))).map((s) => <React.Fragment key={s.key}>{s.node}</React.Fragment>)}
+        { key: 'scn', node: <div className="card p-5 min-h-[132px] sm:col-span-3"><ScannerPanel onPages={(items) => addBlobs(items, 'scanner')} /></div> },
+      ] as { key: string; node: React.ReactNode }[]).filter((x) => !(touch && x.key === 'scn')).sort((a, b) => (touch ? (a.key === 'cam' ? -1 : b.key === 'cam' ? 1 : 0) : (a.key === 'imp' ? -1 : b.key === 'imp' ? 1 : 0))).map((s) => <React.Fragment key={s.key}>{s.node}</React.Fragment>)}
     </div>
   );
 
@@ -239,6 +240,7 @@ export function ScanView() {
               <span className="text-xs font-semibold text-ink-soft">{pages.length} {pages.length === 1 ? 'page' : 'pages'}{multi.size ? ` · ${multi.size} selected` : ''}</span>
               <span className="ml-auto flex gap-2">
                 <button className="btn-ghost min-h-[44px]" onClick={() => setCam('add')}><IcCamera size={15} /> Camera</button>
+                {!touch && <button className="btn-ghost min-h-[44px]" onClick={() => setScannerOpen(true)}><IcScan size={15} /> Scanner</button>}
                 <button className="btn-ghost min-h-[44px]" onClick={() => fileIn.current?.click()}><IcPlus size={15} /> Import</button>
               </span>
             </div>
@@ -377,6 +379,7 @@ export function ScanView() {
       {/* rendered on the document body so no part of the app, such as the phone navigation bar, can sit on top of the shutter */}
       {cam && createPortal(<CameraOverlay single={cam === 'retake'} onShot={camShot} onClose={() => setCam(null)} />, document.body)}
 
+      <Modal open={scannerOpen} onClose={() => setScannerOpen(false)} title="Scan from a scanner" subtitle="Pages are added after the pages you already have."><ScannerPanel onPages={(items) => addBlobs(items, 'scanner')} /></Modal>
       <Confirm open={confirmDel} onClose={() => setConfirmDel(false)} onConfirm={removeSelected} title={multi.size > 1 ? `Delete ${multi.size} pages?` : 'Delete this page?'} body="The page is removed from this scan. The original photo on your device is not touched." confirmLabel="Delete" />
       <Modal open={saveOpen} onClose={() => setSaveOpen(false)} title="Save to the records vault" subtitle="The scan is filed as a PDF in the Scan category. Its fingerprint and history are recorded by the vault."
         footer={<><button className="btn-ghost" onClick={() => setSaveOpen(false)}>Cancel</button><button className="btn-primary" disabled={!title.trim() || !!busy} onClick={toVault}>Save</button></>}>
