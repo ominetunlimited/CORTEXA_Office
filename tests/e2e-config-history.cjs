@@ -107,6 +107,7 @@ const ok = (c, m) => { c ? pass++ : fail++; console.log(`${c ? 'PASS' : 'FAIL'} 
   await page.getByRole('button', { name: 'Preview' }).nth(1).click();
   await page.waitForSelector('text=Going back to revision 1', { timeout: 5000 });
   ok(calls.some((c) => c.n === 'config_revision_diff' && c.b.p_revision === 1), 'previewing asks the server for the diff');
+  await page.waitForSelector('text=Gone: procurement', { timeout: 5000 }).catch(() => {});
   ok(await page.locator('text=Gone: procurement').count() === 1, 'the preview names what would disappear');
   ok(await page.locator('text=Privacy safeguards would').count() === 0, 'privacy is never offered as something that will change');
   ok(!calls.some((c) => c.n === 'rollback_org_config'), 'previewing restores nothing');

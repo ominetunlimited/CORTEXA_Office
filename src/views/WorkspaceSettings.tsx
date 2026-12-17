@@ -95,10 +95,86 @@ export function WorkspaceTab() {
         <button className="btn btn-primary btn-sm mt-3" disabled={!changed || busy} onClick={save}>Save terminology</button>
       </section>
 
+      <Specialisation orgId={orgId} />
+
       <ConfigHistory orgId={orgId} />
 
       <LockPolicySection orgId={orgId} />
     </div>
+  );
+}
+
+/** Turn a preview path such as "departments:food_safety" into plain words. */
+function additionText(paths: string[]): string[] {
+  const by: Record<string, string[]> = {};
+  for (const p of paths) {
+    const [sec, item] = p.split(':');
+    const top = sec.split('.')[0];
+    (by[top] ??= []).push(item ? item.replace(/_/g, ' ') : '');
+  }
+  return Object.entries(by).map(([sec, items]) => {
+    const named = items.filter(Boolean);
+    return `${sectionName(sec)}: ${named.length ? named.join(', ') : 'new section'}`;
+  });
+}
+
+function Specialisation({ orgId }: { orgId: string }) {
+  const { toast, reloadWorkspace } = useStore();
+  const list = useLoad(() => idn.subsectorOverlays(orgId), [orgId]);
+  const [pick, setPick] = useState<string | null>(null);
+  const [adds, setAdds] = useState<string[] | null>(null);
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+  const rows = (list.data ?? []) as idn.SubsectorOverlay[];
+  const applied = rows.find((r) => r.applied);
+  if (list.data && rows.length === 0) return null;
+  const preview = async (key: string) => {
+    setPick(key); setAdds(null); setErr('');
+    const r = await idn.previewSubsectorOverlay(orgId, key);
+    if (r.ok) setAdds(r.data ?? []); else setErr(r.error ?? 'Could not preview.');
+  };
+  const apply = async () => {
+    if (!pick) return;
+    setBusy(true);
+    const r = await idn.applySubsectorOverlay(orgId, pick);
+    setBusy(false);
+    if (!r.ok) return toast(r.error ?? 'Could not apply.', 'error');
+    toast('Specialisation added to your workspace.', 'success');
+    setPick(null); setAdds(null); list.reload(); await reloadWorkspace();
+  };
+  return (
+    <section className="card p-4" aria-labelledby="cfg-subsector">
+      <p id="cfg-subsector" className="text-[13px] font-semibold text-ink">Specialisation</p>
+      <p className="text-[12px] text-ink-soft mt-1 mb-3">A specialisation adds departments, workflows, document types and reports that suit your kind of organisation. It only adds. Nothing you have is removed, and any module it suggests stays switched off until you turn it on. You can undo it from the configuration history.</p>
+      {list.err && <p className="text-[11.5px] text-clay-600" role="alert">{list.err}</p>}
+      {!list.err && !list.data && <p className="text-[12px] text-ink-faint">Loading…</p>}
+      {applied && <p className="text-[12.5px] text-ink mb-2">Applied: <span className="font-semibold">{applied.label}</span></p>}
+      {!applied && rows.length > 0 && (
+        <ul className="divide-y divide-line">
+          {rows.map((r) => (
+            <li key={r.key} className="py-2 flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-[12.5px] text-ink">{r.label}</p>
+                <p className="text-[11.5px] text-ink-faint">{r.description}</p>
+              </div>
+              <button className="btn btn-sm shrink-0" aria-pressed={pick === r.key} onClick={() => preview(r.key)}>Preview</button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {pick && !applied && (
+        <div className="mt-3 rounded-lg bg-line-soft p-3" role="region" aria-live="polite" aria-label="Specialisation preview">
+          <p className="text-[12.5px] font-semibold text-ink">What would be added</p>
+          {err && <p className="text-[11.5px] text-clay-600" role="alert">{err}</p>}
+          {adds && adds.length === 0 && <p className="text-[11.5px] text-ink-soft mt-1">Your workspace already has everything in this specialisation.</p>}
+          {adds && additionText(adds).map((t) => <p key={t} className="text-[11.5px] text-ink-soft mt-1">{t}</p>)}
+          <div className="flex gap-2 mt-2">
+            <button className="btn btn-primary btn-sm" disabled={busy || !adds || adds.length === 0} onClick={apply}>Add to my workspace</button>
+            <button className="btn btn-sm" disabled={busy} onClick={() => { setPick(null); setAdds(null); }}>Cancel</button>
+          </div>
+        </div>
+      )}
+    </section>
   );
 }
 

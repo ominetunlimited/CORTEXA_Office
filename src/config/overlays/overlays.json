@@ -1,0 +1,613 @@
+[
+ {
+  "sector_key": "manufacturing",
+  "label": "Food and beverage",
+  "version": 1,
+  "description": "Adds food safety, hygiene and product recall practice to a manufacturing workspace.",
+  "config": {
+   "departments": [
+    {
+     "key": "food_safety",
+     "name": "Food Safety and Hygiene",
+     "code": "FSH",
+     "recommended": true
+    }
+   ],
+   "document_categories": [
+    "Food safety plan",
+    "Hygiene inspection record",
+    "Allergen declaration",
+    "Product recall record"
+   ],
+   "correspondence_categories": [
+    "Food regulator correspondence"
+   ],
+   "workflows": [
+    {
+     "key": "product_recall",
+     "name": "Product recall",
+     "stages": [
+      "Issue Reported",
+      "Batch Traced",
+      "Hold and Quarantine",
+      "Management Decision",
+      "Notification",
+      "Recovery",
+      "Closure Report"
+     ]
+    }
+   ],
+   "reports": [
+    {
+     "key": "hygiene_audits",
+     "title": "Hygiene audit findings"
+    }
+   ],
+   "dashboard": [
+    {
+     "key": "recall_open",
+     "title": "Open recalls and holds"
+    }
+   ],
+   "modules": {
+    "optional": [
+     "health_safety"
+    ]
+   }
+  }
+ },
+ {
+  "sector_key": "manufacturing",
+  "label": "Pharmaceutical and chemical",
+  "version": 1,
+  "description": "Adds batch documentation, change control, deviations and a hazardous material register.",
+  "config": {
+   "departments": [
+    {
+     "key": "regulatory_affairs",
+     "name": "Regulatory Affairs",
+     "code": "REG",
+     "recommended": true
+    },
+    {
+     "key": "analytical_lab",
+     "name": "Analytical Laboratory",
+     "code": "LAB",
+     "recommended": true
+    }
+   ],
+   "document_categories": [
+    "Batch manufacturing record",
+    "Change control request",
+    "Deviation report",
+    "Analytical test certificate",
+    "Hazardous material register"
+   ],
+   "correspondence_categories": [
+    "Drug and chemical regulator correspondence"
+   ],
+   "workflows": [
+    {
+     "key": "change_control",
+     "name": "Change control",
+     "stages": [
+      "Request",
+      "Impact Assessment",
+      "QA Review",
+      "Authorisation",
+      "Implementation",
+      "Verification",
+      "Closure"
+     ]
+    },
+    {
+     "key": "deviation_report",
+     "name": "Deviation report",
+     "stages": [
+      "Reported",
+      "Investigation",
+      "Root Cause",
+      "Corrective Action",
+      "QA Approval",
+      "Closure"
+     ]
+    }
+   ],
+   "reports": [
+    {
+     "key": "open_deviations",
+     "title": "Open deviations and corrective actions"
+    }
+   ],
+   "dashboard": [
+    {
+     "key": "open_deviations",
+     "title": "Open deviations"
+    }
+   ],
+   "modules": {
+    "optional": [
+     "quality_control",
+     "health_safety"
+    ]
+   }
+  }
+ },
+ {
+  "sector_key": "manufacturing",
+  "label": "Building materials and cement",
+  "version": 1,
+  "description": "Adds kiln and plant uptime, bulk dispatch and environmental compliance.",
+  "config": {
+   "departments": [
+    {
+     "key": "plant_operations",
+     "name": "Plant Operations",
+     "code": "PLO",
+     "recommended": true
+    },
+    {
+     "key": "environment",
+     "name": "Environment and Community Affairs",
+     "code": "ENV",
+     "recommended": true
+    }
+   ],
+   "document_categories": [
+    "Kiln and plant log",
+    "Weighbridge record",
+    "Environmental monitoring report",
+    "Community agreement"
+   ],
+   "correspondence_categories": [
+    "Community and host-community correspondence",
+    "Environmental regulator correspondence"
+   ],
+   "workflows": [
+    {
+     "key": "bulk_dispatch",
+     "name": "Bulk dispatch",
+     "stages": [
+      "Order Confirmed",
+      "Loading Authorised",
+      "Weighbridge",
+      "Dispatch Note",
+      "Delivery",
+      "Customer Acknowledgement"
+     ]
+    }
+   ],
+   "reports": [
+    {
+     "key": "plant_uptime",
+     "title": "Plant uptime and stoppages"
+    }
+   ],
+   "dashboard": [
+    {
+     "key": "plant_uptime",
+     "title": "Plant uptime"
+    }
+   ],
+   "modules": {
+    "optional": [
+     "health_safety"
+    ]
+   }
+  }
+ },
+ {
+  "sector_key": "manufacturing",
+  "label": "Metals and engineering",
+  "version": 1,
+  "description": "Adds drawing release, bills of materials and inspection of fabricated parts.",
+  "config": {
+   "departments": [
+    {
+     "key": "engineering_design",
+     "name": "Engineering and Design",
+     "code": "ENG",
+     "recommended": true
+    }
+   ],
+   "document_categories": [
+    "Engineering drawing",
+    "Bill of materials",
+    "Inspection and test plan",
+    "Welding procedure record"
+   ],
+   "correspondence_categories": [
+    "Technical enquiry"
+   ],
+   "workflows": [
+    {
+     "key": "drawing_release",
+     "name": "Drawing release",
+     "stages": [
+      "Draft",
+      "Design Check",
+      "Approval",
+      "Release to Production",
+      "Revision Control"
+     ]
+    }
+   ],
+   "reports": [
+    {
+     "key": "rework_scrap",
+     "title": "Rework and scrap"
+    }
+   ],
+   "modules": {
+    "optional": [
+     "quality_control"
+    ]
+   }
+  }
+ },
+ {
+  "sector_key": "education",
+  "label": "University",
+  "version": 1,
+  "description": "Adds senate, faculty and academic records practice for a university.",
+  "config": {
+   "departments": [
+    {
+     "key": "faculties",
+     "name": "Faculties and Schools",
+     "code": "FAC",
+     "recommended": true
+    },
+    {
+     "key": "academic_planning",
+     "name": "Academic Planning",
+     "code": "APL",
+     "recommended": true
+    },
+    {
+     "key": "research_office",
+     "name": "Research and Innovation",
+     "code": "RES",
+     "recommended": true
+    }
+   ],
+   "document_categories": [
+    "Senate paper",
+    "Faculty board minutes",
+    "Academic regulation",
+    "Research grant record"
+   ],
+   "correspondence_categories": [
+    "Affiliated institution correspondence",
+    "Accreditation body correspondence"
+   ],
+   "workflows": [
+    {
+     "key": "senate_paper",
+     "name": "Senate paper",
+     "stages": [
+      "Drafting",
+      "Faculty Endorsement",
+      "Registrar Review",
+      "Senate Agenda",
+      "Senate Decision",
+      "Communication of Decision"
+     ]
+    }
+   ],
+   "reports": [
+    {
+     "key": "senate_decisions",
+     "title": "Senate decisions and actions"
+    }
+   ],
+   "modules": {
+    "optional": [
+     "senate_committee",
+     "exam_admin",
+     "student_affairs"
+    ]
+   }
+  }
+ },
+ {
+  "sector_key": "education",
+  "label": "Secondary school",
+  "version": 1,
+  "description": "Adds the routines of a secondary school: term planning, parents and examinations.",
+  "config": {
+   "departments": [
+    {
+     "key": "year_groups",
+     "name": "Year Groups and Heads of Department",
+     "code": "YRG",
+     "recommended": true
+    },
+    {
+     "key": "boarding",
+     "name": "Boarding and Welfare",
+     "code": "BRD",
+     "recommended": true
+    }
+   ],
+   "document_categories": [
+    "Termly scheme of work",
+    "Parent notice",
+    "Staff duty roster",
+    "Examination timetable"
+   ],
+   "correspondence_categories": [
+    "Parent correspondence",
+    "Examination body correspondence"
+   ],
+   "workflows": [
+    {
+     "key": "parent_notice",
+     "name": "Parent notice",
+     "stages": [
+      "Drafted",
+      "Principal Approval",
+      "Published",
+      "Acknowledged"
+     ]
+    }
+   ],
+   "reports": [
+    {
+     "key": "term_summary",
+     "title": "Termly summary"
+    }
+   ],
+   "modules": {
+    "optional": [
+     "exam_admin",
+     "student_affairs"
+    ]
+   }
+  }
+ },
+ {
+  "sector_key": "healthcare",
+  "label": "Teaching or specialist hospital",
+  "version": 1,
+  "description": "Adds clinical governance, teaching duties and medical committee practice.",
+  "config": {
+   "departments": [
+    {
+     "key": "clinical_governance",
+     "name": "Clinical Governance",
+     "code": "CLG",
+     "recommended": true
+    },
+    {
+     "key": "medical_education",
+     "name": "Medical Education and Training",
+     "code": "MET",
+     "recommended": true
+    },
+    {
+     "key": "health_records",
+     "name": "Health Records",
+     "code": "HRC",
+     "recommended": true
+    }
+   ],
+   "document_categories": [
+    "Clinical governance report",
+    "Training rotation schedule",
+    "Incident report",
+    "Medical committee paper"
+   ],
+   "correspondence_categories": [
+    "Referring facility correspondence",
+    "Professional council correspondence"
+   ],
+   "workflows": [
+    {
+     "key": "incident_review",
+     "name": "Clinical incident review",
+     "stages": [
+      "Reported",
+      "Triage",
+      "Investigation",
+      "Committee Review",
+      "Action Plan",
+      "Closure"
+     ]
+    }
+   ],
+   "reports": [
+    {
+     "key": "incident_trends",
+     "title": "Clinical incident trends"
+    }
+   ],
+   "modules": {
+    "optional": [
+     "medical_committee",
+     "health_safety"
+    ]
+   }
+  }
+ },
+ {
+  "sector_key": "government",
+  "label": "Local government",
+  "version": 1,
+  "description": "Adds council, ward and community-facing practice.",
+  "config": {
+   "departments": [
+    {
+     "key": "council_secretariat",
+     "name": "Council Secretariat",
+     "code": "CSC",
+     "recommended": true
+    },
+    {
+     "key": "works_services",
+     "name": "Works and Services",
+     "code": "WKS",
+     "recommended": true
+    },
+    {
+     "key": "revenue_unit",
+     "name": "Revenue and Rates",
+     "code": "REV",
+     "recommended": true
+    }
+   ],
+   "document_categories": [
+    "Council resolution",
+    "Ward committee report",
+    "Revenue collection record",
+    "Public notice"
+   ],
+   "correspondence_categories": [
+    "Citizen petition",
+    "State government correspondence"
+   ],
+   "workflows": [
+    {
+     "key": "council_resolution",
+     "name": "Council resolution",
+     "stages": [
+      "Proposal",
+      "Committee Review",
+      "Council Agenda",
+      "Council Decision",
+      "Gazette or Notice",
+      "Implementation Tracking"
+     ]
+    }
+   ],
+   "reports": [
+    {
+     "key": "resolutions_status",
+     "title": "Council resolutions and their status"
+    }
+   ],
+   "modules": {
+    "optional": [
+     "policy_tracking",
+     "inter_agency"
+    ]
+   }
+  }
+ },
+ {
+  "sector_key": "ngo",
+  "label": "International NGO",
+  "version": 1,
+  "description": "Adds country-office reporting, donor compliance and safeguarding practice.",
+  "config": {
+   "departments": [
+    {
+     "key": "country_office",
+     "name": "Country Office Management",
+     "code": "COM",
+     "recommended": true
+    },
+    {
+     "key": "safeguarding",
+     "name": "Safeguarding and Compliance",
+     "code": "SGC",
+     "recommended": true
+    }
+   ],
+   "document_categories": [
+    "Country strategy paper",
+    "Donor compliance record",
+    "Safeguarding report",
+    "Partner assessment"
+   ],
+   "correspondence_categories": [
+    "Headquarters correspondence",
+    "Donor correspondence"
+   ],
+   "workflows": [
+    {
+     "key": "safeguarding_concern",
+     "name": "Safeguarding concern",
+     "stages": [
+      "Concern Raised",
+      "Confidential Triage",
+      "Investigation",
+      "Decision",
+      "Follow-up",
+      "Closure"
+     ]
+    }
+   ],
+   "reports": [
+    {
+     "key": "donor_compliance",
+     "title": "Donor compliance summary"
+    }
+   ],
+   "modules": {
+    "optional": [
+     "grants",
+     "partners",
+     "meal"
+    ]
+   }
+  }
+ },
+ {
+  "sector_key": "corporate",
+  "label": "Financial services",
+  "version": 1,
+  "description": "Adds compliance, risk and customer-complaint practice for a financial institution.",
+  "config": {
+   "departments": [
+    {
+     "key": "risk_compliance",
+     "name": "Risk and Compliance",
+     "code": "RSK",
+     "recommended": true
+    },
+    {
+     "key": "internal_audit",
+     "name": "Internal Audit",
+     "code": "IAU",
+     "recommended": true
+    }
+   ],
+   "document_categories": [
+    "Risk register entry",
+    "Compliance attestation",
+    "Customer complaint file",
+    "Audit finding"
+   ],
+   "correspondence_categories": [
+    "Regulator correspondence",
+    "Customer complaint"
+   ],
+   "workflows": [
+    {
+     "key": "customer_complaint",
+     "name": "Customer complaint",
+     "stages": [
+      "Received",
+      "Acknowledged",
+      "Investigation",
+      "Resolution Offer",
+      "Customer Response",
+      "Closure"
+     ]
+    }
+   ],
+   "reports": [
+    {
+     "key": "complaints_ageing",
+     "title": "Complaints and ageing"
+    }
+   ],
+   "modules": {
+    "optional": [
+     "audit_compliance"
+    ]
+   }
+  }
+ }
+]
