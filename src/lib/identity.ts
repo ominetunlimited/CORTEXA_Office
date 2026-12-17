@@ -40,6 +40,8 @@ export function friendly(m?: string): string | undefined {
   if (s.includes('failed to fetch') || s.includes('network')) return 'Cannot reach the secure service. Check your connection and try again.';
   if (s.includes('already matches this revision')) return 'Your workspace already matches that revision, so there is nothing to restore.';
   if (s.includes('revision not found')) return 'That revision no longer exists. Refresh the history and try again.';
+  if (s.includes('specialisation is already applied')) return 'A specialisation is already applied. Restore an earlier revision in the configuration history if you want to change it.';
+  if (s.includes('unknown specialisation')) return 'That specialisation is not available for this organisation.';
   if (s.includes('verify your email')) return 'Verify your email address first.';
   return undefined;
 }
@@ -425,6 +427,24 @@ export async function configRevisionDiff(orgId: string, revision: number): Promi
 export async function rollbackOrgConfig(orgId: string, revision: number): Promise<Result<number>> {
   const { data, error } = await supabase().rpc('rollback_org_config', { p_org: orgId, p_revision: revision });
   return error ? fail(error) : { ok: true, data: Number(data) };
+}
+
+export interface SubsectorOverlay { key: string; label: string; description: string; version: number; applied: boolean }
+
+export async function subsectorOverlays(orgId: string): Promise<Result<SubsectorOverlay[]>> {
+  const { data, error } = await supabase().rpc('list_subsector_overlays', { p_org: orgId });
+  if (error) return fail(error);
+  return { ok: true, data: ((data ?? []) as Row[]).map((r) => ({ key: str(r.subsector_key), label: str(r.label), description: str(r.description), version: Number(r.version), applied: !!r.applied })) };
+}
+
+export async function previewSubsectorOverlay(orgId: string, key: string): Promise<Result<string[]>> {
+  const { data, error } = await supabase().rpc('preview_subsector_overlay', { p_org: orgId, p_subsector: key });
+  return error ? fail(error) : { ok: true, data: (data as string[] | null) ?? [] };
+}
+
+export async function applySubsectorOverlay(orgId: string, key: string): Promise<Result<string[]>> {
+  const { data, error } = await supabase().rpc('apply_subsector_overlay', { p_org: orgId, p_subsector: key });
+  return error ? fail(error) : { ok: true, data: (data as string[] | null) ?? [] };
 }
 
 export async function myEntitlements(orgId: string): Promise<Result<EntitlementRow[]>> {

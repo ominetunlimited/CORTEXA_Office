@@ -2680,5 +2680,59 @@ ok((await fails(`select public.update_billing_profile($1,'a@b.org')`, [delta])) 
   ok((await fails(`update public.org_config_revisions set reason='x' where org_id=$1`, [org])) !== null, 'history cannot be edited');
 }
 
+// --- Stage 2C: subsector overlays
+{
+  await db.exec('reset role');
+  const [own, stf, out] = [await mk('own@s2c.test'), await mk('stf@s2c.test'), await mk('out@s2c.test')];
+  await as(own); const org = (await q(`select public.create_organisation('Overlay Mfg','manufacturing') id`))[0].id;
+  await q(`select public.choose_sector($1,'manufacturing')`, [org]);
+  await as(out); const org2 = (await q(`select public.create_organisation('Overlay Other','business') id`))[0].id;
+  await q(`select public.choose_sector($1,'corporate')`, [org2]);
+  await as(own); await q(`select public.invite_staff($1,'stf@s2c.test','staff')`, [org]);
+  await as(stf); await q(`select public.accept_invitations()`);
+  await as(own);
+  const list = await q(`select * from public.list_subsector_overlays($1)`, [org]);
+  ok(list.length === 4 && list.every(x => x.applied === false), 'a Manufacturing organisation is offered its four specialisations');
+  ok(!list.some(x => x.subsector_key === 'university'), 'specialisations of other sectors are not offered');
+  const pre = await q(`select public.preview_subsector_overlay($1,'food_and_beverage') a`, [org]);
+  ok(pre[0].a.some(x => x.includes('food_safety')) && pre[0].a.some(x => x.includes('product_recall')), 'the preview lists what would be added');
+  const revs0 = (await q(`select count(*)::int n from public.config_revisions($1)`, [org]))[0].n;
+  ok((await q(`select (config ? 'subsector') s from public.org_config where org_id=$1`, [org]))[0].s === false, 'previewing applies nothing');
+  const mBefore = (await q(`select count(*)::int n from public.org_modules where org_id=$1 and enabled`, [org]))[0].n;
+  await q(`select public.apply_subsector_overlay($1,'food_and_beverage')`, [org]);
+  const cfg = (await q(`select config c from public.org_config where org_id=$1`, [org]))[0].c;
+  ok(cfg.departments.some(d => d.key === 'food_safety') && cfg.departments.some(d => d.key === 'production'), 'the overlay adds departments and keeps the sector ones');
+  ok(cfg.subsector.key === 'food_and_beverage' && cfg.subsector.version === 1, 'the applied specialisation is recorded in the configuration');
+  ok(cfg.document_categories.includes('Product recall record') && cfg.document_categories.includes('Work order'), 'document categories are added, not replaced');
+  ok((await q(`select count(*)::int n from public.org_modules where org_id=$1 and enabled`, [org]))[0].n === mBefore, 'applying an overlay never switches a module on');
+  const revs = await q(`select * from public.config_revisions($1)`, [org]);
+  ok(revs.length === revs0 + 1 && revs[0].reason === 'specialisation: Food and beverage', 'applying writes one named configuration revision');
+  ok((await q(`select count(*)::int n from public.audit_log where org_id=$1 and action='config.subsector_applied'`, [org]))[0].n === 1, 'applying is audited');
+  ok((await q(`select * from public.list_subsector_overlays($1)`, [org])).find(x => x.subsector_key === 'food_and_beverage').applied === true, 'the list shows which one is applied');
+  ok((await fails(`select public.apply_subsector_overlay($1,'metals_and_engineering')`, [org])) !== null, 'a second specialisation is refused');
+  // rollback through the history undoes it
+  const first = revs[revs.length - 1].revision;
+  await q(`select public.rollback_org_config($1,$2)`, [org, revs[1].revision]);
+  const cfg2 = (await q(`select config c from public.org_config where org_id=$1`, [org]))[0].c;
+  ok(!cfg2.subsector && !cfg2.departments.some(d => d.key === 'food_safety'), 'the configuration history undoes a specialisation');
+  await q(`select public.apply_subsector_overlay($1,'pharmaceutical_and_chemical')`, [org]);
+  ok(true, 'after undoing, a different specialisation can be applied');
+  ok((await fails(`select public.apply_subsector_overlay($1,'university')`, [org2])) !== null, 'an organisation cannot apply another sector\'s specialisation');
+  ok((await fails(`select public.apply_subsector_overlay($1,'nonsense')`, [org2])) !== null, 'an unknown specialisation is refused');
+  // protected sections cannot ride in an overlay
+  await db.exec('reset role');
+  ok((await fails(`insert into public.subsector_overlays (sector_key, subsector_key, label, config) values ('corporate','bad','Bad','{"privacy":{"x":1}}')`)) !== null, 'an overlay cannot carry privacy');
+  ok((await fails(`insert into public.subsector_overlays (sector_key, subsector_key, label, config) values ('corporate','bad2','Bad','{"roles":[]}')`)) !== null, 'an overlay cannot carry roles');
+  ok((await fails(`insert into public.subsector_overlays (sector_key, subsector_key, label, config) values ('corporate','bad3','Bad','{"terminology":{}}')`)) !== null, 'an overlay cannot carry terminology');
+  // access
+  await as(stf);
+  ok((await fails(`select * from public.list_subsector_overlays($1)`, [org])) !== null, 'ordinary staff cannot list specialisations');
+  ok((await fails(`select public.apply_subsector_overlay($1,'food_and_beverage')`, [org])) !== null, 'ordinary staff cannot apply one');
+  await as(out);
+  ok((await fails(`select public.apply_subsector_overlay($1,'food_and_beverage')`, [org])) !== null, 'another organisation cannot apply one to this organisation');
+  await as(null);
+  ok((await fails(`select * from public.list_subsector_overlays($1)`, [org])) !== null, 'anon cannot list specialisations');
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
