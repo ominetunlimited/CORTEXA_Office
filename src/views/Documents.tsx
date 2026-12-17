@@ -43,6 +43,7 @@ export function Documents() {
     <div>
       <PageHead kicker="Records vault" title="Institutional documents"
         sub="Policies, minutes, contracts, scans and memos — versioned, security-classified and searchable, including OCR text.">
+        <button className="btn-ghost" onClick={() => nav({ name: 'scan' })}><IcScan size={15} /> Scan</button>
         {canUser('create') && <button className="btn-primary" onClick={() => setQa(true)}><IcPlus size={15} /> Upload document</button>}
       </PageHead>
 

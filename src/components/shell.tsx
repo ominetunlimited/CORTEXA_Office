@@ -12,7 +12,7 @@ import {
   IcGrid, IcInbox, IcStamp, IcBranch, IcEnvelope, IcSeal, IcFile, IcUsers, IcCheckSquare,
   IcCalendar, IcBook, IcColumns, IcChart, IcArchive, IcShield, IcBell, IcSearch,
   IcSpark, IcPlus, IcLogout, IcLock, IcMenu, IcSidebar, IcX, IcSend, CortexaSeal, IcChevD, IcMail,
-  IcPaperclip, IcEdit, IcRegistry, IcClock, IcCheck,
+  IcPaperclip, IcEdit, IcRegistry, IcClock, IcCheck, IcScan,
 } from './icons';
 import { SESSION_ABS_MS } from '../lib/security';
 import { BrandLockup, BrandSymbol } from './brand';
@@ -23,7 +23,7 @@ import { getThemeChoice, setThemeChoice, type ThemeChoice } from '../lib/theme';
 const TITLES: Record<string, string> = {
   dashboard: 'Dashboard', 'desk-secretary': 'Secretary Desk', 'desk-executive': 'Executive Desk',
   correspondence: 'Correspondence Register', matters: 'Matters & Case Files', matter: 'Matter File',
-  documents: 'Records Vault', meetings: 'Meetings & Invitations', meeting: 'Meeting',
+  documents: 'Records Vault', scan: 'CORTEXA Scan', meetings: 'Meetings & Invitations', meeting: 'Meeting',
   tasks: 'Tasks & Actions', calendar: 'Institutional Calendar', contacts: 'Contact Directory',
   departments: 'Departments', reports: 'Reports & Analytics', archive: 'Institutional Archive',
   admin: 'Administration', search: 'Registry Search', account: 'Profile & Security',
@@ -217,6 +217,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
         { name: 'correspondence', label: 'Correspondence', icon: IcEnvelope },
         { name: 'matters', label: 'Matters', icon: IcSeal },
         { name: 'documents', label: 'Documents', icon: IcFile },
+        { name: 'scan', label: 'Scan', icon: IcScan },
         { name: 'meetings', label: 'Meetings', icon: IcUsers },
         { name: 'approvals', label: 'Approvals', icon: IcStamp, badge: pendingApprovals, badgeTone: 'bg-[#b34f08]' },
         { name: 'workflows', label: 'Pipelines', icon: IcBranch },

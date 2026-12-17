@@ -849,7 +849,7 @@ export type RouteName =
   | 'correspondence' | 'matters' | 'matter' | 'documents' | 'meetings' | 'meeting'
   | 'tasks' | 'calendar' | 'contacts' | 'departments' | 'reports' | 'archive'
   | 'admin' | 'search' | 'account'
-  | 'finance' | 'assets' | 'announcements' | 'deadlines' | 'approvals' | 'notes' | 'workflows';
+  | 'finance' | 'assets' | 'announcements' | 'deadlines' | 'approvals' | 'notes' | 'workflows' | 'scan';
 
 export interface Route {
   name: RouteName;

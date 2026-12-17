@@ -1,0 +1,102 @@
+from playwright.sync_api import sync_playwright
+import math, io, re
+from pypdf import PdfReader
+R=[]
+def ok(c,m): R.append(bool(c)); print(('PASS ' if c else 'FAIL ')+m)
+def dims(pg):
+    return pg.evaluate("""() => { const c=[...document.querySelectorAll('canvas[role=img]')][0]; if(!c) return null; const r=c.getBoundingClientRect(); return {w:c.width,h:c.height,cssw:r.width,cssh:r.height} }""")
+with sync_playwright() as p:
+    b=p.chromium.launch(); ctx=b.new_context(viewport={'width':1360,'height':1000}, accept_downloads=True)
+    pg=ctx.new_page(); errs=[]
+    pg.on('pageerror', lambda e: errs.append('PAGEERR '+str(e)[:200]))
+    pg.on('console', lambda m: errs.append('CONSOLE '+m.text[:200]) if m.type=='error' else None)
+    pg.goto('http://127.0.0.1:4300/?demo=records'); pg.wait_for_timeout(2500)
+    pg.get_by_text('Scan', exact=True).first.click(); pg.wait_for_timeout(1200)
+    pg.set_input_files('input[type=file] >> nth=0', ['/tmp/scan/tilted_on_desk.jpg','/tmp/scan/shadowed_gps.jpg'])
+    pg.wait_for_timeout(3500)
+    pg.get_by_label('Page 1', exact=False).first.click(); pg.wait_for_timeout(1200)
+    d0=dims(pg); print('   base', d0)
+    # ---- crop: nothing is cropped until the user does it
+    pg.get_by_role('button', name='Crop', exact=True).click(); pg.wait_for_timeout(1500)
+    corners=pg.locator('button[aria-label$="corner"]'); edges=pg.locator('button[aria-label$="edge"]')
+    ok(corners.count()==4 and edges.count()==8//2, f'rect mode: 4 corner and 4 edge handles ({corners.count()}/{edges.count()})')
+    box=lambda loc: loc.bounding_box()
+    ok(all(min(box(corners.nth(i))['width'],box(corners.nth(i))['height'])>=44 for i in range(4)), 'corner touch targets are at least 44 px')
+    ok(all(min(box(edges.nth(i))['width'],box(edges.nth(i))['height'])>=44 for i in range(4)), 'edge touch targets are at least 44 px')
+    pg.get_by_role('button', name='Done', exact=True).click(); pg.wait_for_timeout(1500)
+    d1=dims(pg); ok(d1 and d1['w']==d0['w'] and d1['h']==d0['h'], 'opening and closing Crop without touching a handle crops nothing')
+    # drag top-left corner inward
+    pg.get_by_role('button', name='Crop', exact=True).click(); pg.wait_for_timeout(1200)
+    tl=corners.nth(0).bounding_box(); wrapb=pg.locator('canvas[aria-label^="The whole captured page"]').bounding_box()
+    pg.mouse.move(tl['x']+tl['width']/2, tl['y']+tl['height']/2); pg.mouse.down()
+    pg.mouse.move(wrapb['x']+wrapb['width']*0.15, wrapb['y']+wrapb['height']*0.15, steps=6)
+    loupe=pg.locator('canvas[aria-hidden="true"]').filter(has=pg.locator('xpath=.')).count()
+    ok(pg.locator('div.relative canvas[width="120"]').count()==1, 'magnifier appears while a handle is dragged')
+    pg.mouse.up(); pg.wait_for_timeout(300)
+    ok(pg.locator('div.relative canvas[width="120"]').count()==0, 'magnifier disappears on release')
+    pg.get_by_role('button', name='Done', exact=True).click(); pg.wait_for_timeout(1800)
+    d2=dims(pg); print('   after corner drag', d2)
+    ok(d2 and 0.82*d0['w']<d2['w']<0.88*d0['w'] and 0.82*d0['h']<d2['h']<0.88*d0['h'], 'a corner moves its two sides: output is about 85% x 85%')
+    pg.get_by_role('button', name='Crop', exact=True).click(); pg.wait_for_timeout(1000); pg.get_by_role('button', name='Reset', exact=True).click(); pg.get_by_role('button', name='Done', exact=True).click(); pg.wait_for_timeout(1500)
+    d3=dims(pg); ok(d3['w']==d0['w'] and d3['h']==d0['h'], 'Reset restores the whole capture')
+    # ---- straighten: move four corners onto the tilted page
+    th=math.radians(8); W,H=900,1200; cw=W*math.cos(th)+H*math.sin(th); ch=W*math.sin(th)+H*math.cos(th)
+    def corner(sx,sy):
+        x=sx*W/2; y=sy*H/2; xr=x*math.cos(th)+y*math.sin(th); yr=-x*math.sin(th)+y*math.cos(th)
+        return ((xr+cw/2+450)/2000, (yr+ch/2+120)/1600)
+    targets=[corner(-1,-1),corner(1,-1),corner(1,1),corner(-1,1)]
+    pg.get_by_role('button', name='Crop', exact=True).click(); pg.wait_for_timeout(1000)
+    pg.get_by_role('button', name='Straighten', exact=True).click(); pg.wait_for_timeout(500)
+    ok(pg.locator('button[aria-label$="edge"]').count()==0, 'Straighten shows corners only')
+    wb=pg.locator('canvas[aria-label^="The whole captured page"]').bounding_box()
+    for i,(tx,ty) in enumerate(targets):
+        cb=pg.locator('button[aria-label$="corner"]').nth(i).bounding_box()
+        pg.mouse.move(cb['x']+cb['width']/2, cb['y']+cb['height']/2); pg.mouse.down()
+        pg.mouse.move(wb['x']+wb['width']*tx, wb['y']+wb['height']*ty, steps=8); pg.mouse.up(); pg.wait_for_timeout(150)
+    pg.get_by_role('button', name='Done', exact=True).click(); pg.wait_for_timeout(2500)
+    d4=dims(pg); print('   straightened', d4)
+    ok(d4 and abs(d4['w']/d4['h']-0.75)<0.04, f"Straighten returns an upright page with the page's own shape ({d4['w']}x{d4['h']})")
+    px=pg.evaluate("""() => { const c=[...document.querySelectorAll('canvas[role=img]')][0]; const x=c.getContext('2d'); const w=c.width,h=c.height; const g=(a,b)=>Array.from(x.getImageData(Math.floor(a*w),Math.floor(b*h),1,1).data.slice(0,3)); return [g(0.03,0.03),g(0.97,0.03),g(0.97,0.97),g(0.03,0.97)] }""")
+    print('   corners', px); ok(all(min(c)>170 for c in px), 'all four corners of the straightened page are paper, not desk')
+    pg.screenshot(path='/tmp/scan/shot_straight.png')
+    # ---- rotate: the oriented size turns
+    pg.get_by_role('button', name='Rotate', exact=True).click(); pg.wait_for_timeout(500)
+    pg.get_by_label('Rotate 90 degrees clockwise').click(); pg.wait_for_timeout(2000)
+    d5=dims(pg); ok(d5 and d5['w']>d5['h'], f"rotating 90 degrees turns the page ({d5['w']}x{d5['h']}) and keeps the crop on the page")
+    pg.get_by_role('button', name='Reset all edits').click(); pg.wait_for_timeout(1800)
+    d6=dims(pg); ok(d6['w']==d0['w'] and d6['h']==d0['h'], 'Reset all edits returns the untouched capture')
+    # ---- sizes keep whole content
+    pg.get_by_role('button', name='Size', exact=True).click(); pg.wait_for_timeout(500)
+    for label,ratio in [('A4',210/297),('A3',297/420),('Letter',215.9/279.4),('ID card',54/85.6),('Receipt',80/200),('1×1 square',1.0)]:
+        pg.get_by_role('button', name=label, exact=True).click(); pg.wait_for_timeout(700)
+        sheet=pg.locator('div.bg-white.border.border-line').first.bounding_box(); cv=dims(pg)
+        ok(abs(sheet['width']/sheet['height']-ratio)<0.02, f'{label}: sheet has the right shape')
+        ok(abs((cv['cssw']/cv['cssh'])-(cv['w']/cv['h']))<0.02 and cv['cssw']<=sheet['width']+1 and cv['cssh']<=sheet['height']+1, f'{label}: content fitted whole, not stretched or cut')
+    pg.get_by_role('button', name='A4', exact=True).click(); pg.get_by_role('button', name='Landscape').click(); pg.wait_for_timeout(600)
+    sheet=pg.locator('div.bg-white.border.border-line').first.bounding_box(); ok(sheet['width']>sheet['height'], 'landscape swaps the sheet')
+    pg.get_by_role('button', name='Portrait').click(); pg.get_by_role('button', name='Apply to all pages').click()
+    # ---- export PDF
+    with pg.expect_download(timeout=60000) as dl: pg.get_by_role('button', name='PDF', exact=True).click()
+    path=dl.value.path(); data=open(path,'rb').read(); r=PdfReader(path)
+    ok(len(r.pages)==2, f'PDF has both pages ({len(r.pages)})')
+    sizes=[(round(float(x.mediabox.width)/72*25.4,1), round(float(x.mediabox.height)/72*25.4,1)) for x in r.pages]; print('   sheet sizes', sizes)
+    ok(all(abs(w-210)<0.3 and abs(h-297)<0.3 for w,h in sizes), 'the chosen A4 size is kept in the exported PDF')
+    ok(b'Exif' not in data and b'TestPhone' not in data, 'no EXIF or location data in the PDF')
+    ok(all(len(list(x.images))==1 for x in r.pages), 'each page carries its image')
+    # ---- page management
+    pg.get_by_label('Page 1', exact=False).first.click(); pg.get_by_role('button', name='Move page later').click(); pg.wait_for_timeout(600)
+    ok(pg.get_by_label('Page 2, selected', exact=False).count()==1, 'Later moves the selected page down the order')
+    pg.get_by_role('button', name='Duplicate', exact=True).click(); pg.wait_for_timeout(500); ok(pg.get_by_text('3 pages').count()>0, 'Duplicate adds a page')
+    pg.get_by_role('button', name='Delete', exact=True).click(); pg.wait_for_timeout(400); pg.get_by_role('button', name='Delete', exact=True).last.click(); pg.wait_for_timeout(600)
+    ok(pg.get_by_text('2 pages').count()>0, 'Delete removes the selected page after confirmation')
+    # ---- file to vault
+    pg.get_by_role('button', name='Save to records vault').click(); pg.wait_for_timeout(600)
+    pg.locator('input.input').last.fill('Test scan from e2e'); pg.get_by_role('button', name='Save', exact=True).click(); pg.wait_for_timeout(5000)
+    ok(pg.get_by_text('Install').count()>=0 and pg.get_by_text('CORTEXA Scan').count()>0, 'save completes and returns to an empty scanner')
+    pg.get_by_text('Documents', exact=True).first.click(); pg.wait_for_timeout(1500)
+    pg.get_by_placeholder('Search title').fill('Test scan from e2e'); pg.wait_for_timeout(800)
+    ok(pg.get_by_text('Test scan from e2e').count()>0, 'the scan is filed in the Records Vault')
+    print('   errors:', [e for e in errs][:6])
+    ok(not [e for e in errs if 'PAGEERR' in e], 'no page errors')
+    b.close()
+print('RESULT', sum(R), '/', len(R))

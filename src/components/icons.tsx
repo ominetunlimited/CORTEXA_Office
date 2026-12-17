@@ -141,3 +141,18 @@ export function CortexaSeal({ size = 34, className }: { size?: number; className
     </svg>
   );
 }
+
+/* CORTEXA Scan icons (outline, 24px grid, same stroke rules as the set above) */
+export const IcCamera = (p: P) => (
+  <Svg {...p}><path d="M4 8.5A1.5 1.5 0 0 1 5.5 7H8l1.2-2h5.6L16 7h2.5A1.5 1.5 0 0 1 20 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5z" /><circle cx="12" cy="13" r="3.2" /></Svg>
+);
+export const IcCrop = (p: P) => (<Svg {...p}><path d="M7 3v14h14" /><path d="M3 7h14v14" /></Svg>);
+export const IcRotateCw = (p: P) => (<Svg {...p}><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3" /><path d="M19.5 4v4.5H15" /></Svg>);
+export const IcRotateCcw = (p: P) => (<Svg {...p}><path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3" /><path d="M4.5 4v4.5H9" /></Svg>);
+export const IcPageSize = (p: P) => (<Svg {...p}><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /><rect x="8.5" y="8.5" width="7" height="7" rx="1" /></Svg>);
+export const IcFilters = (p: P) => (<Svg {...p}><path d="M4 7h9M17 7h3M4 17h3M11 17h9" /><circle cx="15" cy="7" r="2" /><circle cx="9" cy="17" r="2" /></Svg>);
+export const IcTrash = (p: P) => (<Svg {...p}><path d="M5 7h14M10 7V4.5h4V7M7 7l.8 12.5h8.4L17 7" /><path d="M10.5 11v5M13.5 11v5" /></Svg>);
+export const IcRetake = (p: P) => (<Svg {...p}><path d="M4 12a8 8 0 0 1 13.5-5.8L20 8.5" /><path d="M20 4v4.5h-4.5" /><path d="M20 12a8 8 0 0 1-13.5 5.8L4 15.5" /><path d="M4 20v-4.5h4.5" /></Svg>);
+export const IcFlipH = (p: P) => (<Svg {...p}><path d="M12 3.5v17" strokeDasharray="2 2.4" /><path d="M9 7 4 17h5zM15 7l5 10h-5z" /></Svg>);
+export const IcFlipV = (p: P) => (<Svg {...p}><g transform="rotate(90 12 12)"><path d="M12 3.5v17" strokeDasharray="2 2.4" /><path d="M9 7 4 17h5zM15 7l5 10h-5z" /></g></Svg>);
+export const IcBolt = (p: P) => (<Svg {...p}><path d="M13 3 5.5 13.5H11L10 21l7.5-10.5H12z" /></Svg>);

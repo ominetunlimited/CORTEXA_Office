@@ -1,0 +1,68 @@
+from playwright.sync_api import sync_playwright
+R=[]
+def ok(c,m): R.append(bool(c)); print(('PASS ' if c else 'FAIL ')+m)
+with sync_playwright() as p:
+    b=p.chromium.launch(args=['--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream'])
+    ctx=b.new_context(viewport={'width':360,'height':740}, has_touch=True, is_mobile=True, device_scale_factor=2, permissions=['camera'], user_agent='Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 Chrome/158 Mobile Safari/537.36')
+    pg=ctx.new_page(); errs=[]
+    pg.on('pageerror', lambda e: errs.append('PAGEERR '+str(e)[:200]))
+    pg.on('console', lambda m: errs.append('CONSOLE '+m.text[:200]) if m.type=='error' else None)
+    pg.goto('http://127.0.0.1:4300/?demo=records'); pg.wait_for_timeout(3000)
+    pg.get_by_text('Files', exact=True).first.tap(); pg.wait_for_timeout(1500)
+    pg.locator('#main-content').get_by_role('button', name='Scan', exact=True).tap(); pg.wait_for_timeout(1500)
+    ok(pg.get_by_role('heading', name='CORTEXA Scan').count()>0, 'Scan reachable from the Documents screen on a phone')
+    cards=pg.locator('div.grid >> button.card, div.grid >> div.card')
+    first=pg.locator('button.card').first.inner_text()
+    ok('camera' in first.lower(), 'on a touch device the camera is the first and highlighted source')
+    pg.get_by_text('Scan with the camera').tap(); pg.wait_for_timeout(2500)
+    ok(pg.locator('video').count()==1, 'camera overlay opens')
+    vid=pg.evaluate("() => { const v=document.querySelector('video'); return [v.videoWidth, v.videoHeight, v.readyState] }"); print('   video', vid)
+    ok(vid[0]>0, 'live camera stream is playing')
+    sh=pg.get_by_role('button', name='Take photo').bounding_box(); ok(sh['width']>=44 and sh['height']>=44, 'shutter is a large touch target')
+    for name in ['Cancel','Grid','Level guide']:
+        bb=pg.get_by_role('button', name=name, exact=True).bounding_box(); ok(bb['height']>=44 and bb['width']>=44, f'camera control {name} is at least 44 px')
+    ok(pg.get_by_role('button', name='Phone camera app').count()==1, 'phone camera app fallback is offered')
+    pg.get_by_role('button', name='Take photo').tap(); pg.wait_for_timeout(2000)
+    pg.get_by_role('button', name='Take photo').tap(); pg.wait_for_timeout(2000)
+    ok(pg.get_by_text('2 captured').count()>0, 'manual shutter takes pages one at a time (batch)')
+    pg.get_by_role('button', name='Done').tap(); pg.wait_for_timeout(2500)
+    ok(pg.get_by_text('2 pages').count()>0, 'captured photos become pages')
+    # layout on 360 px
+    ov=pg.evaluate("() => [document.documentElement.scrollWidth, window.innerWidth]"); ok(ov[0]<=ov[1]+1, f'no sideways scrolling of the page at 360 px ({ov})')
+    tb=pg.locator('[role=toolbar] button'); n=tb.count(); ok(n==6, f'all six tools shown ({n})')
+    allin=True; small=[]
+    for i in range(n):
+        bb=tb.nth(i).bounding_box()
+        if bb['x']<0 or bb['x']+bb['width']>361: allin=False
+        if bb['height']<44 or bb['width']<44: small.append(i)
+    ok(allin, 'every toolbar button is fully on screen, in a wrapping grid'); ok(not small, 'toolbar buttons are at least 44 px')
+    pg.get_by_role('button', name='Filter', exact=True).tap(); pg.wait_for_timeout(3500)
+    info=pg.evaluate("""() => { const r=document.querySelector('[role=group][aria-label=filters]'); return [r.scrollWidth, r.clientWidth] }""")
+    ok(info[0]>info[1], f'filter row overflows and can be swiped ({info})')
+    left0=pg.evaluate("() => document.querySelector('[role=group][aria-label=filters]').scrollLeft")
+    pg.get_by_role('button', name='Scroll filters right').tap(); pg.wait_for_timeout(700)
+    left1=pg.evaluate("() => document.querySelector('[role=group][aria-label=filters]').scrollLeft"); ok(left1>left0, 'the visible arrow scrolls the filter row')
+    arrows=[pg.get_by_role('button', name=f'Scroll filters {d}').bounding_box() for d in ['left','right']]; ok(all(a['width']>=44 and a['height']>=44 for a in arrows), 'filter arrows are at least 44 px')
+    # swipe by touch
+    row=pg.locator('[role=group][aria-label=filters]'); rb=row.bounding_box(); cdp=ctx.new_cdp_session(pg)
+    y=int(rb['y']+rb['height']/2); x0=int(rb['x']+rb['width']*0.85)
+    cdp.send('Input.dispatchTouchEvent',{'type':'touchStart','touchPoints':[{'x':x0,'y':y}]})
+    for i in range(1,13):
+        cdp.send('Input.dispatchTouchEvent',{'type':'touchMove','touchPoints':[{'x':x0-i*14,'y':y}]}); pg.wait_for_timeout(16)
+    cdp.send('Input.dispatchTouchEvent',{'type':'touchEnd','touchPoints':[]}); pg.wait_for_timeout(800)
+    left2=pg.evaluate("() => document.querySelector('[role=group][aria-label=filters]').scrollLeft"); ok(left2>left1, 'a touch swipe scrolls the filter row')
+    last=pg.get_by_role('button', name='B&W3', exact=True)
+    for _ in range(4): pg.get_by_role('button', name='Scroll filters right').tap(); pg.wait_for_timeout(300)
+    lb=last.bounding_box(); ok(lb and lb['x']>=0 and lb['x']+lb['width']<=361, 'the last filter can be reached and tapped')
+    last.tap(); pg.wait_for_timeout(1200)
+    pg.get_by_role('button', name='Size', exact=True).tap(); pg.wait_for_timeout(500)
+    for _ in range(12): pg.get_by_role('button', name='Scroll sizes right').tap(); pg.wait_for_timeout(120)
+    cb=pg.get_by_role('button', name='Custom', exact=True).bounding_box(); ok(cb and cb['x']+cb['width']<=361, 'the last size (Custom) can be reached')
+    sl=[pg.get_by_label(n_, exact=True).bounding_box() for n_ in ['Contrast','Brightness']]; ok(all(s and s['x']>=0 and s['x']+s['width']<=361 for s in sl), 'brightness and contrast sliders are on screen')
+    pg.screenshot(path='/tmp/scan/shot_mobile.png', full_page=False)
+    # retake via camera
+    pg.get_by_role('button', name='Retake', exact=True).tap(); pg.wait_for_timeout(2500); pg.get_by_role('button', name='Take photo').tap(); pg.wait_for_timeout(2500)
+    ok(pg.locator('video').count()==0 and pg.get_by_text('2 pages').count()>0, 'retake replaces the one page and keeps the page count')
+    print('   errors:', errs[:5]); ok(not [e for e in errs if 'PAGEERR' in e], 'no page errors on mobile')
+    b.close()
+print('RESULT', sum(R), '/', len(R))

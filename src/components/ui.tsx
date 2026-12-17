@@ -84,7 +84,7 @@ export function Modal({ open, onClose, title, subtitle, children, footer, w = 'm
   return (
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-6">
       <div className="absolute inset-0 bg-pine-950/55 anim-fade" onClick={onClose} />
-      <div className={cx('relative bg-card border border-line rounded-t-xl sm:rounded-xl shadow-2xl w-full anim-pop flex flex-col max-h-[92vh]', w)}>
+      <div role="dialog" aria-modal="true" aria-label={typeof title === 'string' ? title : undefined} className={cx('relative bg-card border border-line rounded-t-xl sm:rounded-xl shadow-2xl w-full anim-pop flex flex-col max-h-[92vh]', w)}>
         <div className="flex items-start justify-between gap-4 px-5 pt-4 pb-3 border-b border-line-soft">
           <div>
             <h3 className="font-display font-bold text-[15px] text-ink leading-tight">{title}</h3>
