@@ -38,6 +38,8 @@ export function friendly(m?: string): string | undefined {
   if (s.includes('already used its trial')) return 'This organisation has already used its trial.';
   if (s.includes('does not include this feature')) return 'This feature is not included in your current plan.';
   if (s.includes('failed to fetch') || s.includes('network')) return 'Cannot reach the secure service. Check your connection and try again.';
+  if (s.includes('already matches this revision')) return 'Your workspace already matches that revision, so there is nothing to restore.';
+  if (s.includes('revision not found')) return 'That revision no longer exists. Refresh the history and try again.';
   if (s.includes('verify your email')) return 'Verify your email address first.';
   return undefined;
 }
@@ -401,6 +403,28 @@ export async function templateUpgradeStatus(orgId: string): Promise<Result<Upgra
 export async function applyTemplateUpgrade(orgId: string): Promise<Result<string[]>> {
   const { data, error } = await supabase().rpc('apply_template_upgrade', { p_org: orgId });
   return error ? fail(error) : { ok: true, data: (data as string[] | null) ?? [] };
+}
+
+export interface ConfigRevision { revision: number; templateVersion: number | null; reason: string; sections: string[]; actor: string; at: string; current: boolean }
+export interface ConfigDiffRow { section: string; change: 'added' | 'removed' | 'changed'; added: string[]; removed: string[] }
+
+export async function configRevisions(orgId: string): Promise<Result<ConfigRevision[]>> {
+  const { data, error } = await supabase().rpc('config_revisions', { p_org: orgId });
+  if (error) return fail(error);
+  return { ok: true, data: ((data ?? []) as Row[]).map((r) => ({
+    revision: Number(r.revision), templateVersion: r.template_version == null ? null : Number(r.template_version), reason: str(r.reason),
+    sections: (r.sections as string[] | null) ?? [], actor: str(r.actor_name), at: str(r.created_at), current: !!r.is_current })) };
+}
+
+export async function configRevisionDiff(orgId: string, revision: number): Promise<Result<ConfigDiffRow[]>> {
+  const { data, error } = await supabase().rpc('config_revision_diff', { p_org: orgId, p_revision: revision });
+  if (error) return fail(error);
+  return { ok: true, data: ((data ?? []) as Row[]).map((r) => ({ section: str(r.section), change: str(r.change) as ConfigDiffRow['change'], added: (r.added as string[] | null) ?? [], removed: (r.removed as string[] | null) ?? [] })) };
+}
+
+export async function rollbackOrgConfig(orgId: string, revision: number): Promise<Result<number>> {
+  const { data, error } = await supabase().rpc('rollback_org_config', { p_org: orgId, p_revision: revision });
+  return error ? fail(error) : { ok: true, data: Number(data) };
 }
 
 export async function myEntitlements(orgId: string): Promise<Result<EntitlementRow[]>> {

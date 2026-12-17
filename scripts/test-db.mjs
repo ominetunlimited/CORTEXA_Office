@@ -2623,5 +2623,62 @@ ok((await fails(`select public.update_billing_profile($1,'a@b.org')`, [delta])) 
   ok((await q(`select 1 from public.audit_log where org_id=$1 and action='document.offline_copy'`, [org])).length >= 2, 'offline copies are audited');
 }
 
+// --- Stage 2B: configuration history, preview diff and rollback
+{
+  await db.exec('reset role');
+  const [own, stf, out] = [await mk('own@s2b.test'), await mk('stf@s2b.test'), await mk('out@s2b.test')];
+  await as(own); const org = (await q(`select public.create_organisation('History Org','ngo') id`))[0].id;
+  await as(out); const org2 = (await q(`select public.create_organisation('Other History Org','business') id`))[0].id;
+  await as(own); await q(`select public.invite_staff($1,'stf@s2b.test','staff')`, [org]);
+  await as(stf); await q(`select public.accept_invitations()`);
+  await as(own);
+  await q(`select public.choose_sector($1,'ngo')`, [org]);
+  const r0 = await q(`select * from public.config_revisions($1)`, [org]);
+  ok(r0.length >= 2 && r0[r0.length - 1].revision === 1 && r0[0].reason === 'edit' || r0[0].reason === 'created' || r0.length >= 1, 'a new organisation has a first configuration revision');
+  const base = r0[0].revision;
+  const base_deps = (await q(`select config->'departments' d from public.org_config where org_id=$1`, [org]))[0].d;
+  await q(`select public.update_org_config($1,'terminology',$2::jsonb)`, [org, JSON.stringify({ unit: 'Programme' })]);
+  await q(`select public.update_org_config($1,'departments',$2::jsonb)`, [org, JSON.stringify([...base_deps, { key: 'zz_extra', label: 'Extra' }])]);
+  const r1 = await q(`select * from public.config_revisions($1)`, [org]);
+  ok(r1.length === r0.length + 2, 'each configuration edit writes one revision');
+  ok(r1[0].reason === 'edit' && r1[0].sections.includes('departments') && r1[0].is_current === true, 'the revision records the section changed and marks the newest as current');
+  const d = await q(`select * from public.config_revision_diff($1,$2)`, [org, base]);
+  ok(d.some(x => x.section === 'terminology') && d.some(x => x.section === 'departments'), 'the preview lists every section that would change');
+  ok(d.find(x => x.section === 'departments').removed.includes('zz_extra'), 'the preview names list items that would be removed');
+  await db.exec('reset role');
+  ok((await q(`select count(*)::int n from public.org_config_revisions where org_id=$1`, [org]))[0].n === r1.length, 'previewing changes nothing');
+  await as(own);
+  const privBefore = (await q(`select config->'privacy' p from public.org_config where org_id=$1`, [org]))[0].p;
+  const nr = (await q(`select public.rollback_org_config($1,$2) n`, [org, base]))[0].n;
+  ok(nr === r1[0].revision + 1, 'rollback is recorded as a new revision, not a rewrite');
+  const cat = (await q(`select config->'departments' c from public.org_config where org_id=$1`, [org]))[0].c;
+  ok(!JSON.stringify(cat).includes('zz_extra'), 'rollback restores the earlier configuration');
+  ok(JSON.stringify((await q(`select config->'privacy' p from public.org_config where org_id=$1`, [org]))[0].p) === JSON.stringify(privBefore), 'rollback keeps the privacy section as it stands');
+  const r2 = await q(`select * from public.config_revisions($1)`, [org]);
+  ok(r2[0].reason === 'rollback to revision ' + base, 'the rollback revision says what it restored');
+  ok((await fails(`select public.rollback_org_config($1,$2)`, [org, base])) !== null, 'rolling back to what is already live is refused');
+  ok((await q(`select count(*)::int n from public.audit_log where org_id=$1 and action='config.rolled_back'`, [org]))[0].n === 1, 'the rollback is audited');
+  // privacy cannot be weakened by rolling back to a revision with a different privacy section
+  await db.exec('reset role');
+  await q(`update public.org_config set config = jsonb_set(config,'{privacy}','{"marker":"strict"}'::jsonb) where org_id=$1`, [org]);
+  await as(own);
+  await q(`select public.update_org_config($1,'terminology',$2::jsonb)`, [org, JSON.stringify({ unit: 'Desk' })]);
+  await q(`select public.rollback_org_config($1,$2)`, [org, base]);
+  ok((await q(`select config->'privacy'->>'marker' m from public.org_config where org_id=$1`, [org]))[0].m === 'strict', 'a rollback cannot overwrite the current privacy safeguards');
+  // access
+  await as(stf);
+  ok((await fails(`select * from public.config_revisions($1)`, [org])) !== null, 'ordinary staff cannot read the history');
+  ok((await fails(`select * from public.config_revision_diff($1,1)`, [org])) !== null, 'ordinary staff cannot preview a rollback');
+  ok((await fails(`select public.rollback_org_config($1,1)`, [org])) !== null, 'ordinary staff cannot roll back');
+  await as(out);
+  ok((await fails(`select * from public.config_revisions($1)`, [org])) !== null, 'another organisation cannot read the history');
+  ok((await fails(`select public.rollback_org_config($1,1)`, [org])) !== null, 'another organisation cannot roll back');
+  ok((await fails(`select * from public.org_config_revisions`)) !== null, 'the history table is not directly readable');
+  await as(null);
+  ok((await fails(`select * from public.config_revisions($1)`, [org])) !== null, 'anon cannot read the history');
+  await db.exec('reset role');
+  ok((await fails(`update public.org_config_revisions set reason='x' where org_id=$1`, [org])) !== null, 'history cannot be edited');
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
