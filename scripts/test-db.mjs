@@ -2734,5 +2734,135 @@ ok((await fails(`select public.update_billing_profile($1,'a@b.org')`, [delta])) 
   ok((await fails(`select * from public.list_subsector_overlays($1)`, [org])) !== null, 'anon cannot list specialisations');
 }
 
+// --- Stage 10B: account lifecycle (deactivate, export, delete)
+{
+  await db.exec('reset role');
+  const [own, adm, stf, out] = [await mk('own@s10b.test'), await mk('adm@s10b.test'), await mk('stf@s10b.test'), await mk('out@s10b.test')];
+  const recent = async (minsAgo = 0, method = 'password') => {
+    const t = Math.floor(Date.now() / 1000) - minsAgo * 60;
+    await db.exec(`select set_config('request.jwt.claims','${JSON.stringify({ amr: [{ method, timestamp: t }] })}',false)`);
+  };
+  const noClaims = async () => { await db.exec(`select set_config('request.jwt.claims','',false)`); };
+  await as(own); const org = (await q(`select public.create_organisation('Lifecycle Org','business') id`))[0].id;
+  await q(`select public.invite_staff($1,'adm@s10b.test','admin')`, [org]);
+  await q(`select public.invite_staff($1,'stf@s10b.test','staff')`, [org]);
+  await as(adm); await q(`select public.accept_invitations()`);
+  await as(stf); await q(`select public.accept_invitations()`);
+  await db.exec('reset role');
+  await db.query(`insert into public.notes (org_id, author_id, title, body, visibility) values ($1,$2,'My private note','secret','Private'), ($1,$2,'Shared note','for all','Organisation')`, [org, stf]);
+  await db.query(`insert into public.tasks (org_id, ref, title, assignee_id, created_by) values ($1,'T-LC-1','Open task',$2,$3)`, [org, stf, own]);
+  await db.query(`insert into public.documents (org_id, file_number, title, owner_id, created_by) values ($1,'LC/1','Staff owned file',$2,$2)`, [org, stf]);
+  await db.query(`insert into public.document_minutes (org_id, document_id, kind, author_id, text) select $1, id, 'Minute', $2, 'Noted for action' from public.documents where file_number='LC/1'`, [org, stf]);
+
+  // status
+  await as(stf); await noClaims();
+  let st = (await q(`select public.my_account_status() s`))[0].s;
+  ok(st.status === 'active' && st.open_tasks === 1 && st.owned_documents === 1 && st.blockers.length === 0, 'status reports an active account with its open items');
+  // export
+  const ex = (await q(`select public.export_my_data() d`))[0].d;
+  ok(ex.profile.email === 'stf@s10b.test' && ex.notes.length === 2 && ex.tasks.length === 1 && ex.minutes_you_wrote.length === 1, 'export contains the person\'s own notes, tasks, documents and minutes');
+  ok(ex.memberships.length === 1 && ex.documents_you_own.length === 1, 'export lists memberships and owned document metadata');
+  st = (await q(`select public.my_account_status() s`))[0].s;
+  ok(st.last_export_at !== null, 'an export is recorded in the personal history');
+  await as(adm);
+  const exAdm = (await q(`select public.export_my_data() d`))[0].d;
+  ok(exAdm.notes.length === 0 && exAdm.profile.email === 'adm@s10b.test', 'export never includes another person\'s data');
+  await as(null);
+  ok((await fails(`select public.export_my_data()`)) !== null && (await fails(`select public.my_account_status()`)) !== null, 'anonymous callers cannot use the account functions');
+
+  // recent sign-in is enforced by the database
+  await as(stf); await noClaims();
+  ok((await fails(`select public.deactivate_my_account()`)) !== null, 'deactivation needs a recent sign-in (no claim)');
+  await recent(60);
+  ok((await fails(`select public.deactivate_my_account()`)) !== null, 'a sign-in an hour ago is not recent enough');
+  await recent(0, 'token_refresh');
+  ok((await fails(`select public.request_account_deletion()`)) !== null, 'a token refresh does not count as signing in');
+  ok((await q(`select account_status s from public.profiles where id=$1`, [stf]))[0].s === 'active', 'nothing changed after the refused attempts');
+
+  // deactivate
+  await recent(1);
+  await q(`select public.deactivate_my_account()`);
+  ok((await q(`select account_status s from public.profiles where id=$1`, [stf]))[0].s === 'deactivated', 'deactivation marks the account deactivated');
+  ok((await q(`select private.is_active_member($1) a`, [org]))[0].a === false, 'a deactivated person no longer reaches the workspace');
+  await db.exec('reset role');
+  ok((await q(`select count(*)::int n from public.audit_log where org_id=$1 and action='member.account_deactivated'`, [org]))[0].n === 1, 'deactivation is recorded in the organisation audit log');
+  ok((await q(`select count(*)::int n from public.documents where file_number='LC/1'`))[0].n === 1, 'deactivation removes nothing');
+  await as(adm); await noClaims();
+  ok((await fails(`select public.set_member_status($1,$2,'active')`, [org, stf])) !== null, 'an administrator cannot reactivate someone who deactivated themselves');
+  await as(stf);
+  ok((await fails(`select public.deactivate_my_account()`)) !== null, 'deactivating twice is refused');
+  await q(`select public.reactivate_my_account()`);
+  ok((await q(`select private.is_active_member($1) a`, [org]))[0].a === true, 'reactivation restores access');
+  ok((await fails(`select public.reactivate_my_account()`)) !== null, 'reactivating an active account is refused');
+
+  // an administrator's own suspension survives a deactivate and reactivate cycle
+  await as(adm); await q(`select public.set_member_status($1,$2,'suspended','test')`, [org, stf]);
+  await as(stf); await recent(1);
+  ok((await q(`select public.my_account_status() s`)).length === 1, 'a suspended member can still read their account status');
+  await as(adm); await q(`select public.set_member_status($1,$2,'active','test')`, [org, stf]);
+
+  // deletion with grace period, cancel, then real deletion
+  await as(stf); await recent(1);
+  const due = (await q(`select public.request_account_deletion() d`))[0].d;
+  const days = Math.round((new Date(due).getTime() - Date.now()) / 86400000);
+  ok(days === 30, 'deletion is scheduled after the 30 day grace period');
+  ok((await q(`select account_status s from public.profiles where id=$1`, [stf]))[0].s === 'deletion_pending', 'the account is marked deletion pending');
+  ok((await q(`select private.is_active_member($1) a`, [org]))[0].a === false, 'access stops as soon as deletion is requested');
+  ok((await fails(`select public.request_account_deletion()`)) !== null, 'requesting deletion twice is refused');
+  await db.exec('reset role');
+  ok((await q(`select count(*)::int n from public.audit_log where org_id=$1 and action='member.account_deletion_requested'`, [org]))[0].n === 1, 'administrators can see the request in the audit log');
+  ok((await q(`select count(*)::int n from public.profiles where id=$1`, [stf]))[0].n === 1, 'nothing is erased during the grace period');
+  await as(stf); await q(`select public.cancel_account_deletion()`);
+  ok((await q(`select account_status s from public.profiles where id=$1`, [stf]))[0].s === 'active' && (await q(`select private.is_active_member($1) a`, [org]))[0].a, 'cancelling restores the account and access');
+  await db.exec('reset role');
+  ok((await q(`select count(*)::int n from public.account_membership_holds where user_id=$1`, [stf]))[0].n === 0, 'no holds are left after cancelling');
+
+  await as(stf); await recent(1); await q(`select public.request_account_deletion()`);
+  await db.exec('reset role');
+  ok((await q(`select private.purge_due_accounts() n`))[0].n === 0, 'a deletion that is not yet due is not carried out');
+  await db.exec(`update public.profiles set deletion_due_at = now() - interval '1 day' where id='${stf}'`);
+  ok((await q(`select private.purge_due_accounts() n`))[0].n === 1, 'the scheduled job carries out a due deletion');
+  ok((await q(`select count(*)::int n from auth.users where id=$1`, [stf]))[0].n === 0, 'the sign-in identity is erased');
+  const tomb = (await q(`select email, full_name, account_status, phone from public.profiles where id=$1`, [stf]))[0];
+  ok(tomb.account_status === 'deleted' && tomb.full_name === 'Former staff member' && tomb.email.endsWith('@deleted.invalid') && tomb.phone === null, 'the profile becomes an anonymous tombstone');
+  ok((await q(`select status s from public.memberships where org_id=$1 and user_id=$2`, [org, stf]))[0].s === 'removed', 'the membership is removed');
+  ok((await q(`select count(*)::int n from public.notes where author_id=$1 and visibility='Private'`, [stf]))[0].n === 0, 'private notes are erased');
+  ok((await q(`select count(*)::int n from public.notes where author_id=$1 and visibility='Organisation'`, [stf]))[0].n === 1, 'notes shared with the organisation stay');
+  ok((await q(`select assignee_id a from public.tasks where ref='T-LC-1'`))[0].a === null, 'open tasks become unassigned instead of disappearing');
+  ok((await q(`select count(*)::int n from public.documents where file_number='LC/1' and owner_id=$1`, [stf]))[0].n === 1, 'documents the person owned stay with the organisation');
+  ok((await q(`select count(*)::int n from public.document_minutes where author_id=$1`, [stf]))[0].n === 1, 'official minutes are preserved');
+  ok((await q(`select count(*)::int n from public.audit_log where org_id=$1 and action='member.account_deleted'`, [org]))[0].n === 1, 'the erasure is audited for the organisation');
+  ok((await q(`select count(*)::int n from public.audit_log where entity_id=$1`, [stf]))[0].n >= 3, 'earlier audit history is untouched');
+  ok((await q(`select count(*)::int n from public.account_events where user_id=$1 and kind='deleted'`, [stf]))[0].n === 1, 'the personal history records the deletion');
+  const again = await mk('stf@s10b.test');
+  ok(again !== stf, 'the same email address can register again afterwards as a new person');
+  await as(adm);
+  ok((await fails(`select public.set_member_status($1,$2,'active')`, [org, stf])) !== null, 'a deleted person cannot be brought back by an administrator');
+
+  // sole administrator guard
+  await as(out); await recent(1);
+  const org2 = (await q(`select public.create_organisation('Solo Org','business') id`))[0].id;
+  st = (await q(`select public.my_account_status() s`))[0].s;
+  ok(st.blockers.length === 1 && st.blockers[0].org_id === org2, 'status names the organisation the person alone administers');
+  ok((await fails(`select public.deactivate_my_account()`)) !== null, 'the only administrator cannot deactivate');
+  ok((await fails(`select public.request_account_deletion()`)) !== null, 'the only administrator cannot request deletion');
+  await db.exec('reset role');
+  ok((await q(`select account_status s from public.profiles where id=$1`, [out]))[0].s === 'active', 'a refused request changes nothing');
+
+  // a person with an invitation-created organisation FK can still be erased (created_by no longer blocks)
+  await as(adm); await recent(1);
+  ok((await q(`select jsonb_array_length(public.my_account_status()->'blockers') n`))[0].n === 0, 'an administrator with another administrator present is not blocked');
+  await q(`select public.request_account_deletion()`);
+  await db.exec('reset role');
+  await db.exec(`update public.profiles set deletion_due_at = now() - interval '1 day' where id='${adm}'`);
+  ok((await q(`select private.purge_due_accounts() n`))[0].n === 1, 'a person who sent invitations and issued grants can still be erased');
+  ok((await q(`select count(*)::int n from public.invitations where invited_by=$1`, [own]))[0].n >= 2, 'invitations they sent are kept');
+  // no direct table access
+  await as(own);
+  ok((await fails(`select * from public.account_events`)) !== null && (await fails(`select * from public.account_membership_holds`)) !== null, 'the lifecycle tables are not readable directly');
+  ok((await fails(`select private.purge_due_accounts()`)) !== null, 'the erasure function is not callable by signed-in users');
+  await noClaims();
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
