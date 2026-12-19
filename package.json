@@ -14,6 +14,7 @@
     "test:notify": "node scripts/test-notify.mjs",
     "test:contrast": "node tests/audit-contrast.cjs",
     "test:scan": "node --experimental-strip-types --test tests/unit/scan-core.test.mts",
+    "test:platform": "node --experimental-strip-types --test tests/unit/platform.test.mts",
     "test:bridge": "node --test bridge/test/bridge.test.cjs"
   },
   "dependencies": {

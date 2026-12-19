@@ -3,6 +3,7 @@ import ReactDOM from "react-dom/client";
 import "./index.css";
 import App from "./App.tsx";
 import { applyTheme, watchSystemTheme } from "./lib/theme";
+import { platform, shouldRegisterServiceWorker } from "./platform";
 
 applyTheme();
 watchSystemTheme();
@@ -35,12 +36,22 @@ function Started({ children }: { children: React.ReactNode }) {
   return <>{children}</>;
 }
 
+/* The device check is a standalone page: it must work with no account, no network and no workspace. It opens at
+   /#device-check in any browser, and first in the proof-of-concept shells (built with VITE_POC_SHELL=1). */
+const DeviceCheck = React.lazy(() => import("./platform/DeviceCheck"));
+const wantsCheck = window.location.hash === "#device-check" ||
+  (import.meta.env.VITE_POC_SHELL === "1" && window.location.hash !== "#app");
+
 try {
   if (!rootEl) throw new Error("Missing #root mount node.");
   ReactDOM.createRoot(rootEl).render(
     <React.StrictMode>
       <Started>
-        <App />
+        {wantsCheck ? (
+          <React.Suspense fallback={null}><DeviceCheck /></React.Suspense>
+        ) : (
+          <App />
+        )}
       </Started>
     </React.StrictMode>
   );
@@ -59,7 +70,7 @@ try {
    server is never hijacked by a stale cache). Registration resolves relative
    to the app base path so sub-path deployments scope correctly, and any
    failure is silent — offline support is progressive enhancement.           */
-if ("serviceWorker" in navigator && import.meta.env.PROD) {
+if ("serviceWorker" in navigator && import.meta.env.PROD && shouldRegisterServiceWorker(platform())) {
   window.addEventListener("load", () => {
     /* Only reload for a genuine update. On a first visit the new worker also
        claims the page, and reloading then would restart the app (and cut the

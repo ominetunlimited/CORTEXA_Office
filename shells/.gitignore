@@ -1,0 +1,5 @@
+node_modules/
+tauri/src-tauri/target/
+tauri/src-tauri/gen/
+tauri/src-tauri/icons/
+capacitor/android/app/build/

@@ -1,0 +1,7 @@
+{
+  "appId": "app.cortexa.office.poc",
+  "appName": "CORTEXA Office",
+  "webDir": "../../dist",
+  "server": { "androidScheme": "https" },
+  "android": { "allowMixedContent": false }
+}
