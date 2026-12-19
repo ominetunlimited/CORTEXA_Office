@@ -1,10 +1,23 @@
 {
   "name": "cortexa-scan-bridge",
-  "version": "0.1.0-spike",
+  "version": "0.2.0",
   "private": true,
   "description": "Local helper that lets CORTEXA Scan in the browser use desktop and network scanners. Spike. No runtime dependencies.",
   "main": "cortexa-scan-bridge.cjs",
-  "bin": { "cortexa-scan-bridge": "cortexa-scan-bridge.cjs" },
-  "engines": { "node": ">=20" },
-  "scripts": { "start": "node cortexa-scan-bridge.cjs", "test": "node --test test/bridge.test.cjs" }
+  "bin": {
+    "cortexa-scan-bridge": "cortexa-scan-bridge.cjs"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node cortexa-scan-bridge.cjs",
+    "test": "node --test test/bridge.test.cjs",
+    "build": "node packaging/make.cjs",
+    "smoke": "node test/packaged-smoke.cjs"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0",
+    "postject": "^1.0.0-alpha.6"
+  }
 }

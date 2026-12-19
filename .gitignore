@@ -9,3 +9,6 @@ build/
 .vercel/
 supabase/.temp/
 .DS_Store
+
+# CORTEXA Scan Bridge program output
+bridge/out/
