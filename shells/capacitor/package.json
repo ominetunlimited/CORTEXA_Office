@@ -1,0 +1,17 @@
+{
+  "name": "cortexa-shell-capacitor",
+  "private": true,
+  "description": "Android (and later iOS) shell for CORTEXA Office. Wraps the web build in /dist. Needs Node 24 or newer.",
+  "engines": { "node": ">=24" },
+  "scripts": {
+    "sync": "cap sync",
+    "build:apk": "cap sync android && cd android && ./gradlew assembleDebug"
+  },
+  "dependencies": {
+    "@capacitor/android": "9.2.0",
+    "@capacitor/core": "9.2.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "9.2.0"
+  }
+}

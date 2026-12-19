@@ -1,0 +1,12 @@
+{
+  "name": "cortexa-shell-tauri",
+  "private": true,
+  "description": "Windows shell for CORTEXA Office (Tauri 2). Wraps the web build in /dist.",
+  "scripts": {
+    "icons": "tauri icon ../../public/icons/icon-512.png",
+    "build:windows": "tauri build"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "2.13.1"
+  }
+}
