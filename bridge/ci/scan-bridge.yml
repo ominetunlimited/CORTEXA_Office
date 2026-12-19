@@ -1,0 +1,115 @@
+name: Scan Bridge
+# TO TURN ON: copy this file to .github/workflows/scan-bridge.yml (it needs someone with permission to change workflows).
+# Builds the CORTEXA Scan Bridge as one program on Windows, macOS and Linux, tests it on each system, and tests the installers.
+# Tag bridge-vX.Y.Z to publish the programs and installers as a GitHub release.
+on:
+  pull_request:
+    paths: ['bridge/**', '.github/workflows/scan-bridge.yml']
+  push:
+    branches: [main]
+    paths: ['bridge/**', '.github/workflows/scan-bridge.yml']
+    tags: ['bridge-v*']
+  workflow_dispatch:
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Windows, os: windows-latest }
+          - { name: macOS, os: macos-latest }
+          - { name: Linux, os: ubuntu-latest }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: bridge/package-lock.json
+      - run: npm ci --prefix bridge
+      - name: Bridge tests (the real operating system is the point)
+        run: npm test --prefix bridge
+      - name: Build the single program
+        run: npm run build --prefix bridge
+        env:
+          # Optional signing. Without these the program is unsigned (Windows SmartScreen will warn, macOS gets an ad hoc signature).
+          CSB_WIN_PFX: ${{ secrets.CSB_WIN_PFX }}
+          CSB_WIN_PFX_PASSWORD: ${{ secrets.CSB_WIN_PFX_PASSWORD }}
+          CSB_MAC_IDENTITY: ${{ secrets.CSB_MAC_IDENTITY }}
+      - name: Packaged program works with no Node (pair, add scanner, scan)
+        run: node bridge/test/packaged-smoke.cjs
+
+      - name: Installer (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          export HOME="$RUNNER_TEMP/home"; mkdir -p "$HOME"
+          sh bridge/install/install-linux.sh --origin https://office.example.org --binary bridge/out/cortexa-scan-bridge --no-pair
+          sleep 2; curl -fsS http://127.0.0.1:47631/v1/health
+          sh bridge/install/install-linux.sh --uninstall --purge
+          sleep 1; ! curl -fsS http://127.0.0.1:47631/v1/health
+      - name: Installer (macOS), files and settings
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          export HOME="$RUNNER_TEMP/home"; mkdir -p "$HOME"
+          sh bridge/install/install-macos.sh --origin https://office.example.org --binary bridge/out/cortexa-scan-bridge --no-start --no-pair
+          test -x "$HOME/Library/Application Support/CORTEXA Scan Bridge/cortexa-scan-bridge"
+          plutil -lint "$HOME/Library/LaunchAgents/org.ominet.cortexa-scan-bridge.plist"
+          sh bridge/install/install-macos.sh --uninstall --purge
+      - name: Installer (macOS), launch agent starts the bridge (informational)
+        if: runner.os == 'macOS'
+        continue-on-error: true   # hosted runners may not have a login session for launchd
+        shell: bash
+        run: |
+          sh bridge/install/install-macos.sh --origin https://office.example.org --binary bridge/out/cortexa-scan-bridge --no-pair
+          sleep 3; curl -fsS http://127.0.0.1:47631/v1/health
+          sh bridge/install/install-macos.sh --uninstall --purge
+      - name: Installer (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          .\bridge\install\install-windows.ps1 -Origin https://office.example.org -BinaryPath .\bridge\out\cortexa-scan-bridge.exe -NoPair
+          $ok = $false; for ($i = 0; $i -lt 20 -and -not $ok; $i++) { try { Invoke-RestMethod http://127.0.0.1:47631/v1/health | Out-Null; $ok = $true } catch { Start-Sleep -Seconds 1 } }
+          if (-not $ok) { throw 'The bridge did not start after install.' }
+          if (-not (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run').CORTEXAScanBridge) { throw 'Start at sign-in was not set up.' }
+          .\bridge\install\install-windows.ps1 -Uninstall -Purge
+          Start-Sleep -Seconds 1
+          try { Invoke-RestMethod http://127.0.0.1:47631/v1/health | Out-Null; throw 'The bridge is still running after uninstall.' } catch { if ($_.Exception.Message -like '*still running*') { throw } }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: scan-bridge-${{ runner.os }}
+          path: |
+            bridge/out/cortexa-scan-bridge*
+            bridge/install/*
+          if-no-files-found: error
+
+  release:
+    name: Publish release
+    if: startsWith(github.ref, 'refs/tags/bridge-v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+      - name: Package
+        run: |
+          mkdir release
+          for os in Windows macOS Linux; do
+            d="artifacts/scan-bridge-$os"; n="cortexa-scan-bridge-$os-${GITHUB_REF_NAME#bridge-v}"
+            mkdir -p "pkg/$n"; cp "$d"/out/cortexa-scan-bridge* "pkg/$n/" 2>/dev/null || cp "$d"/cortexa-scan-bridge* "pkg/$n/"
+            case $os in Windows) cp "$d"/install/install-windows.ps1 "pkg/$n/" 2>/dev/null || cp "$d"/install-windows.ps1 "pkg/$n/" ;; macOS) cp "$d"/install/install-macos.sh "pkg/$n/" 2>/dev/null || cp "$d"/install-macos.sh "pkg/$n/" ;; Linux) cp "$d"/install/install-linux.sh "pkg/$n/" 2>/dev/null || cp "$d"/install-linux.sh "pkg/$n/" ;; esac
+            (cd pkg && zip -qr "../release/$n.zip" "$n")
+          done
+          (cd release && sha256sum *.zip > SHA256SUMS.txt)
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release create "$GITHUB_REF_NAME" release/* --title "CORTEXA Scan Bridge ${GITHUB_REF_NAME#bridge-v}" --notes "Unsigned unless signing secrets are configured. See docs/CORTEXA_SCAN_BRIDGE_ADMIN.md." --repo "$GITHUB_REPOSITORY"

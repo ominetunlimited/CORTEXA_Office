@@ -38,4 +38,13 @@ function load(env = process.env, overrides = {}) {
     wia: overrides.wia ?? (env.CSB_WIA !== '0'),
   };
 }
-module.exports = { load, cleanOrigin, DEFAULT_PORT, PORT_SPAN };
+/** Adds sites and scanners to config.json without losing what is already there. Used by the installers. */
+function saveConfig(env = process.env, patch = {}) {
+  const dir = stateDir(env); const file = path.join(dir, 'config.json'); let cur = {};
+  try { cur = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { /* new file */ }
+  cur.origins = [...new Set([...(cur.origins || []), ...(patch.origins || []).map(cleanOrigin)])];
+  const have = new Set((cur.escl || []).map((e) => e.url)); cur.escl = [...(cur.escl || []), ...(patch.escl || []).filter((e) => !have.has(e.url))];
+  fs.mkdirSync(dir, { recursive: true, mode: 0o700 }); fs.writeFileSync(file + '.tmp', JSON.stringify(cur, null, 2), { mode: 0o600 }); fs.renameSync(file + '.tmp', file);
+  return file;
+}
+module.exports = { load, saveConfig, cleanOrigin, DEFAULT_PORT, PORT_SPAN };
