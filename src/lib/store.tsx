@@ -32,6 +32,8 @@ import * as finsvc from './fin-service';
 import * as decsvc from './dec-service';
 import * as execsvc from './exec-service';
 import * as xedit from './external-edit';
+import * as acctSvc from './account';
+import type { AccountStatus } from './account';
 import * as idn from './identity';
 import * as dev from './devices';
 import { bundledSector, sectorForOrgType, type SectorConfig } from './sectors';
@@ -51,7 +53,7 @@ if (BACKEND_MODE && typeof window !== 'undefined') {
 }
 
 type MaybeP<T> = T | Promise<T>;
-export type AuthState = { status: 'booting' | 'out' | 'in' | 'orphan' | 'device_limit' | 'offline_unavailable'; email?: string; devices?: dev.DeviceRow[]; max?: number };
+export type AuthState = { status: 'booting' | 'out' | 'in' | 'orphan' | 'device_limit' | 'offline_unavailable' | 'account_hold'; email?: string; devices?: dev.DeviceRow[]; max?: number; account?: AccountStatus };
 
 /* Backend mode starts from an empty workspace: no demo records, nothing read
    from a previous demo session. Business records are session-only in this
@@ -605,6 +607,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       const dv = await dev.registerDevice();
       if (dv.status === 'revoked') { toast('This device was signed out from another device. Sign in again.', 'info'); await idn.signOut(); setAuthState({ status: 'out' }); return; }
       if (dv.status === 'limit') { pendingUser.current = user; setAuthState({ status: 'device_limit', email, devices: dv.devices, max: dv.max }); return; }
+      /* A deactivated account, or one waiting to be deleted, gets its own screen with a way back, never a workspace. */
+      const acc = await acctSvc.myAccountStatus();
+      if (acc.ok && acc.data && (acc.data.status === 'deactivated' || acc.data.status === 'deletion_pending')) { setAuthState({ status: 'account_hold', email, account: acc.data }); return; }
       const draft = user.user_metadata?.org_draft as idn.OrgDraft | undefined;
       const r = await idn.bootstrap(user.id, email, draft);
       if (!r.ok && idn.isNetworkFailure(r)) {

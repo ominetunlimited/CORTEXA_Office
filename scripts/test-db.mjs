@@ -2857,6 +2857,11 @@ ok((await fails(`select public.update_billing_profile($1,'a@b.org')`, [delta])) 
   await db.exec(`update public.profiles set deletion_due_at = now() - interval '1 day' where id='${adm}'`);
   ok((await q(`select private.purge_due_accounts() n`))[0].n === 1, 'a person who sent invitations and issued grants can still be erased');
   ok((await q(`select count(*)::int n from public.invitations where invited_by=$1`, [own]))[0].n >= 2, 'invitations they sent are kept');
+
+  // the only active owner is blocked even when other administrators exist (database rule: one active owner minimum)
+  await as(own); await recent(1);
+  ok((await q(`select jsonb_array_length(public.my_account_status()->'blockers') n`))[0].n === 1, 'the only owner is a blocker even with another administrator present');
+  ok((await fails(`select public.deactivate_my_account()`)) !== null, 'the only owner cannot deactivate');
   // no direct table access
   await as(own);
   ok((await fails(`select * from public.account_events`)) !== null && (await fails(`select * from public.account_membership_holds`)) !== null, 'the lifecycle tables are not readable directly');

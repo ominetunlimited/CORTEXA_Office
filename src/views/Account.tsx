@@ -4,6 +4,7 @@ import { MyTemporaryAccess } from '../components/AccessGrants';
 import { usePrefs } from '../lib/usePrefs';
 import { LOCK_BACKGROUNDS, LOCK_EVENT, LOCK_MINUTE_CHOICES, backgroundStyle, normalisePolicy, photoToAvatar } from '../lib/lock';
 import { CloudConnections } from '../components/CloudStorage';
+import { AccountTab } from '../components/AccountLifecycle';
 import { NotificationPreferences } from '../components/NotificationSettings';
 import { useStore } from '../lib/store';
 import { PageHead, Tabs, Field, Chip, Avatar, Confirm } from '../components/ui';
@@ -46,6 +47,7 @@ export function Account() {
         { id: 'notifications', label: 'Notifications' },
         { id: 'cloud', label: 'Cloud storage' },
         { id: 'offline', label: 'Offline files' },
+        ...(backend ? [{ id: 'account', label: 'Your data & account' }] : []),
       ]} />
       <div className="pt-4">
         {tab === 'profile' && <ProfileTab />}
@@ -57,6 +59,7 @@ export function Account() {
         {tab === 'notifications' && <NotificationPreferences />}
         {tab === 'cloud' && <CloudConnections scope="personal" />}
         {tab === 'offline' && <OfflineTab />}
+        {tab === 'account' && backend && <AccountTab />}
       </div>
     </div>
   );

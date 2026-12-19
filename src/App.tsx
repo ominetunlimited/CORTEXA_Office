@@ -5,6 +5,8 @@ import { GlobalSearch } from './components/shell';
 import { Login } from './views/Login';
 import { Welcome } from './views/Welcome';
 import { NoWorkspace } from './views/NoWorkspace';
+import { ToastHost } from './components/ui';
+import { AccountHold } from './views/AccountHold';
 import { DeviceLimit } from './views/DeviceLimit';
 import { Join, type JoinInvite } from './views/Join';
 import { SetupWizard } from './views/Login';
@@ -127,8 +129,9 @@ function Router() {
     </div>
   );
   if (!me && authState.status === 'orphan') return <NoWorkspace />;
+  if (!me && authState.status === 'account_hold') return <AccountHold />;
   if (!me && authState.status === 'device_limit') return <DeviceLimit />;
-  if (!me) return <PublicGate />;
+  if (!me) return <><PublicGate /><ToastHost /></>;
   if (org && !org.setupComplete && canUser('manageOrg')) return <SetupWizard />;
 
   let view: React.ReactNode;
