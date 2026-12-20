@@ -36,6 +36,7 @@ import * as acctSvc from './account';
 import type { AccountStatus } from './account';
 import * as idn from './identity';
 import * as dev from './devices';
+import { resumeNativePush, disableNativePush, nativePushSupported, OPEN_NOTIFICATION_EVENT } from '../platform/push';
 import { bundledSector, sectorForOrgType, type SectorConfig } from './sectors';
 
 /* Remember a notification link (/?n=<id>) from an email or push alert until the person is signed in. */
@@ -758,16 +759,26 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
      The server returns the notification only to its recipient, and the record opens through its own permission checks. */
   useEffect(() => {
     if (!BACKEND_MODE || authState.status !== 'in' || !activeOrgId) return;
+    const open = (id: string) => {
+      void tsk.getNotification(id).then((r) => {
+        if (r.ok && r.data && r.data.userId === dbRef.current.session.userId) {
+          void tsk.markNotificationsRead(r.data.orgId, r.data.id);
+          if (r.data.link) nav(r.data.link);
+        } else toast('That item is no longer available to you.', 'info');
+      });
+    };
     let id: string | null = null;
     try { id = sessionStorage.getItem(PENDING_NOTIFICATION); sessionStorage.removeItem(PENDING_NOTIFICATION); } catch { /* ignore */ }
-    if (!id) return;
-    void tsk.getNotification(id).then((r) => {
-      if (r.ok && r.data && r.data.userId === dbRef.current.session.userId) {
-        void tsk.markNotificationsRead(r.data.orgId, r.data.id);
-        if (r.data.link) nav(r.data.link);
-      } else toast('That item is no longer available to you.', 'info');
-    });
+    if (id) open(id);
+    /* A tap on a phone alert while the app is already open (Stage 10C). */
+    const onTap = (e: Event) => { const t = (e as CustomEvent<{ id?: string }>).detail?.id; if (t) open(t); };
+    window.addEventListener(OPEN_NOTIFICATION_EVENT, onTap);
+    return () => window.removeEventListener(OPEN_NOTIFICATION_EVENT, onTap);
   }, [authState.status, activeOrgId, nav, toast]);
+  /* Phone notifications: keep this phone's registration current for whoever is signed in. */
+  useEffect(() => {
+    if (BACKEND_MODE && authState.status === 'in' && nativePushSupported()) void resumeNativePush();
+  }, [authState.status]);
   const workAction = useCallback(async (run: () => Promise<{ ok: boolean; error?: string }>, okMsg?: string) => {
     const r = await run();
     await reloadWork();
@@ -973,7 +984,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           !window.confirm(`${unsent} change${unsent === 1 ? ' has' : 's have'} not reached the server yet. Signing out will delete ${unsent === 1 ? 'it' : 'them'} from this device. Sign out anyway?`)) return;
       if (!reason || /another device/i.test(reason)) { const uidOut = me.id; void wipeUser(uidOut); void vaultWipe(uidOut); opsRef.current = []; setSyncOps([]); }
     }
-    if (BACKEND_MODE) void idn.signOut();
+    if (BACKEND_MODE) void (async () => { if (nativePushSupported()) await disableNativePush(true); await idn.signOut(); })();
     mutate((dd) => {
       const sid = dd.session.sessionId;
       if (sid) dd.sessions = dd.sessions.filter((s) => s.id !== sid);

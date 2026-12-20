@@ -6,6 +6,7 @@
 // Secrets (Supabase > Edge Functions > Secrets, never in the repository):
 //   Email:     Mailgun (MAILGUN_API_KEY, MAILGUN_DOMAIN, MAILGUN_FROM, MAILGUN_REGION) or SMTP (SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS, SMTP_FROM), plus SITE_URL
 //   Web push:  VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, VAPID_SUBJECT (a mailto: or https: contact)
+//   Android:   FCM_SERVICE_ACCOUNT_JSON (the whole Firebase service account key file, pasted as one secret)
 //   Optional:  DISPATCH_SECRET. When set, callers must send it in the x-dispatch-secret header.
 // Provided automatically: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY
 // A channel that is not configured is simply not claimed, so nothing is lost or counted as failed.
@@ -13,6 +14,7 @@ import { createClient } from 'npm:@supabase/supabase-js@2';
 import webpush from 'npm:web-push@3.6.7';
 import { buildDigest, buildEmail, buildPush, type Delivery } from '../_shared/notify.ts';
 import { resolveMailer } from '../_shared/mailer.ts';
+import { fetchAccessToken, parseServiceAccount, sendFcm, type AccessToken, type FcmResult } from '../_shared/fcm.ts';
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 
@@ -27,7 +29,8 @@ Deno.serve(async (req) => {
   const vapid = Deno.env.get('VAPID_PUBLIC_KEY') && Deno.env.get('VAPID_PRIVATE_KEY') && Deno.env.get('VAPID_SUBJECT') && site
     ? { pub: Deno.env.get('VAPID_PUBLIC_KEY')!, priv: Deno.env.get('VAPID_PRIVATE_KEY')!, subject: Deno.env.get('VAPID_SUBJECT')! } : null;
 
-  const channels = [...(mailer ? ['email'] : []), ...(vapid ? ['push'] : [])];
+  const fcm = site ? parseServiceAccount(Deno.env.get('FCM_SERVICE_ACCOUNT_JSON')) : null;
+  const channels = [...(mailer ? ['email'] : []), ...(vapid || fcm ? ['push'] : [])];
   if (!channels.length) return json({ claimed: 0, note: 'no channel is configured' });
   if (vapid) webpush.setVapidDetails(vapid.subject, vapid.pub, vapid.priv);
 
@@ -56,22 +59,40 @@ Deno.serve(async (req) => {
     for (const r of g) await done(r.id, { p_ok: res.ok, p_error: res.error ?? null, p_ref: res.ref ?? null, p_permanent: res.permanent ?? false });
   }
 
-  // Web push to every device the person has registered. A device the browser has dropped (404 or 410) is forgotten.
+  // Push to every device the person has registered: browsers through Web Push, the Android app through Firebase.
+  // A device the service has dropped (404, 410, UNREGISTERED) is forgotten. The text is the same generic line everywhere.
+  let fcmToken: AccessToken | null = null;
+  const fcmAccess = async () => {
+    const now = Math.floor(Date.now() / 1000);
+    if (!fcmToken || fcmToken.expiresAt - 60 < now) fcmToken = await fetchAccessToken(fetch, fcm!, now);
+    return fcmToken.token;
+  };
   for (const r of rows.filter((x) => x.channel === 'push')) {
     const { data: targets } = await sb.rpc('push_targets', { p_user: r.user_id });
-    const devices = (targets ?? []) as { endpoint: string; p256dh: string; auth: string }[];
-    if (!devices.length) { await done(r.id, { p_ok: false, p_error: 'no registered device', p_suppress: true }); continue; }
-    const payload = JSON.stringify(buildPush(r, site));
+    const { data: phones } = await sb.rpc('native_push_targets', { p_user: r.user_id });
+    const web = vapid ? (targets ?? []) as { endpoint: string; p256dh: string; auth: string }[] : [];
+    const native = fcm ? ((phones ?? []) as { token: string; platform: string }[]).filter((p) => p.platform === 'android') : [];
+    if (!web.length && !native.length) { await done(r.id, { p_ok: false, p_error: 'no registered device that can be reached', p_suppress: true }); continue; }
+    const payload = buildPush(r, site);
+    const body = JSON.stringify(payload);
     let delivered = 0, transient = false, lastErr = '';
-    for (const d of devices) {
+    for (const d of web) {
       try {
-        await webpush.sendNotification({ endpoint: d.endpoint, keys: { p256dh: d.p256dh, auth: d.auth } }, payload, { TTL: 3600 });
+        await webpush.sendNotification({ endpoint: d.endpoint, keys: { p256dh: d.p256dh, auth: d.auth } }, body, { TTL: 3600 });
         delivered++;
       } catch (e) {
         const code = (e as { statusCode?: number }).statusCode ?? 0;
         if (code === 404 || code === 410) await sb.rpc('drop_push_subscription', { p_endpoint: d.endpoint });
         else { transient = true; lastErr = `push service returned ${code || 'an error'}`; }
       }
+    }
+    for (const d of native) {
+      let res: FcmResult;
+      try { res = await sendFcm(fetch, fcm!.project_id, await fcmAccess(), d.token, payload); }
+      catch (e) { res = { ok: false, transient: true, error: (e as Error).message }; }
+      if (res.ok) delivered++;
+      else if (res.unregistered) await sb.rpc('drop_native_push_token', { p_token: d.token });
+      else { transient = true; lastErr = res.error ?? 'Firebase error'; }
     }
     if (delivered > 0) await done(r.id, { p_ok: true });
     else if (transient) await done(r.id, { p_ok: false, p_error: lastErr });
