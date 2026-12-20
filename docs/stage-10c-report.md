@@ -46,7 +46,7 @@ Firebase Cloud Messaging (code only, no Firebase project exists yet). `@capacito
 - No real FCM delivery. There is no Firebase project yet, and the sender and the Android registration path are untested against Google.
 - No test on a real phone. The simulated bridge proves our code, not the Android notification stack.
 - The Edge Function was syntax-checked (esbuild) but not type-checked (no Deno here), and **it is not deployed yet**. I will deploy it once the Firebase secret exists, so a live run follows immediately.
-- The final Android application ID is still the placeholder `app.cortexa.office.poc`. Firebase binds to it, and it is permanent once on Google Play.
+- The Android application ID is now the final `app.cortexa.office` (chosen by Omini on 20 December). Firebase binds to it, and it is permanent once on Google Play. The Windows shell keeps its placeholder identifier until 10F.
 
 ## Outstanding issues
 Device check reports from Windows and Android (10A) are still owed. Windows has no push route. iOS is deferred.

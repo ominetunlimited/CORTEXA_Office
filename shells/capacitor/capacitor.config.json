@@ -1,5 +1,5 @@
 {
-  "appId": "app.cortexa.office.poc",
+  "appId": "app.cortexa.office",
   "appName": "CORTEXA Office",
   "webDir": "../../dist",
   "server": { "androidScheme": "https" },
