@@ -77,12 +77,12 @@ export function ScannerPanel({ onPages }: { onPages: (items: { blob: Blob; name:
         <div><button className="btn-ghost min-h-[44px]" onClick={() => void connect(true)}>Try again</button></div>
       </>)}
       {st.k === 'absent' && (<>
-        <p className="text-sm text-ink-soft">The CORTEXA Scan Bridge was not found. It is a small program that lets this page use a scanner or printer connected to this computer or to your office network. Ask your administrator to install it and to allow this site. If it is installed, make sure it is running and, if your browser asks, allow this site to connect to devices on your computer.</p>
+        <p className="text-sm text-ink-soft">The CORTEXA Scan Bridge was not found. It is a small program that lets this page use a scanner or printer connected to this computer or to your office network. Ask your administrator to install it on this computer and to allow this site. If it is installed, make sure it is running and, if your browser asks, allow this site to connect to devices on your computer.</p>
         <p className="text-xs text-ink-soft">Meanwhile, scan to a folder with your scanner software and use Import images.</p>
         <div><button className="btn-ghost min-h-[44px]" onClick={() => void connect(true)}>Look again</button></div>
       </>)}
       {st.k === 'pair' && (<>
-        <p className="text-sm text-ink-soft">The bridge is running. To connect, enter the six-digit code shown by the bridge on this computer, or open <span className="font-mono">{st.found.base}/pair</span> in a new tab.</p>
+        <p className="text-sm text-ink-soft">The bridge is running. To connect, enter the six-digit pairing code. To see it, open <b>CORTEXA Scan pairing code</b> from your Start menu or Applications, or type <span className="font-mono">{st.found.base.replace('http://', '')}/pair</span> into your browser's address bar.</p>
         <div className="flex flex-wrap gap-2 items-end">
           <label className="text-xs font-semibold">Pairing code<input className="input block min-h-[44px] w-40 text-lg tracking-widest" inputMode="numeric" autoComplete="one-time-code" maxLength={7} value={code} onChange={(e) => setCode(e.target.value.replace(/[^\d ]/g, ''))} onKeyDown={(e) => { if (e.key === 'Enter' && code.replace(/\s/g, '').length === 6) void doPair(); }} aria-describedby="pairerr" /></label>
           <button className="btn-primary min-h-[44px]" disabled={busy || code.replace(/\s/g, '').length !== 6} onClick={() => void doPair()}>{busy ? 'Connecting…' : 'Connect'}</button>
