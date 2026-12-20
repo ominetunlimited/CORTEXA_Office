@@ -2942,5 +2942,64 @@ ok((await fails(`select public.update_billing_profile($1,'a@b.org')`, [delta])) 
   ok((await fails(`select public.save_native_push_token('android',$1)`, [tok(31)])) !== null, 'an anonymous caller cannot register a phone');
 }
 
+// --- Stage 10C follow-up: reminders fired by the server
+{
+  await db.exec('reset role');
+  const [own, ana, ben, cat] = [await mk('own@rem.test'), await mk('ana@rem.test'), await mk('ben@rem.test'), await mk('cat@rem.test')];
+  await as(own); const org = (await q(`select public.create_organisation('Reminder Org','business','Africa/Lagos') id`))[0].id;
+  for (const e of ['ana', 'ben', 'cat']) await q(`select public.invite_staff($1,$2,'staff')`, [org, e + '@rem.test']);
+  for (const u of [ana, ben, cat]) { await as(u); await q(`select public.accept_invitations()`); }
+  await db.exec('reset role');
+  // a meeting 10 minutes from now in Lagos wall-clock time (UTC+1), one in 3 hours, one cancelled, one declined by its organiser
+  const lagos = (mins) => `(((now() + interval '${mins} minutes') at time zone 'Africa/Lagos'))`;
+  const mtg = async (ref, mins, status, resp) => (await q(
+    `insert into public.meetings (org_id, ref, title, meeting_date, start_time, end_time, organiser_id, status, response)
+     select $1, $2, $3, ${lagos(mins)}::date, ${lagos(mins)}::time, (${lagos(mins)}::time + interval '30 minutes')::time, $4, $5, $6 returning id`, [org, ref, 'Meeting ' + ref, own, status, resp]))[0].id;
+  const soon = await mtg('R-1', 10, 'Scheduled', 'Accepted');
+  const later = await mtg('R-2', 180, 'Scheduled', 'Accepted');
+  const gone = await mtg('R-3', 10, 'Cancelled', 'Accepted');
+  const declined = await mtg('R-4', 10, 'Scheduled', 'Declined');
+  await q(`insert into public.meeting_participants (meeting_id, org_id, user_id) values ($1,$2,$3),($1,$2,$4),($5,$2,$3),($6,$2,$3),($7,$2,$3)`, [soon, org, ana, ben, later, gone, declined]);
+  const count = async (title, user) => (await q(`select count(*)::int n from public.notifications where title='Meeting starting soon' and body like $1 and user_id=$2`, ['Meeting ' + title + '%', user]))[0].n;
+
+  let r = (await q(`select private.send_due_reminders() j`))[0].j;
+  ok(r.meetings === 4, 'the organiser and both participants of the imminent meeting are told (plus the one participant of the declined one), and nobody else');
+  ok(await count('R-1', own) === 1 && await count('R-1', ana) === 1 && await count('R-1', ben) === 1, 'each person is told once, with the start time read in the organisation timezone');
+  ok(await count('R-1', cat) === 0, 'a member who is not at the meeting is not told');
+  ok(await count('R-2', own) === 0 && await count('R-2', ana) === 0, 'a meeting three hours away is not announced yet');
+  ok(await count('R-3', own) === 0 && await count('R-3', ana) === 0, 'a cancelled meeting is not announced');
+  ok(await count('R-4', own) === 0 && await count('R-4', ana) === 1, 'an organiser who declined is not reminded, participants still are');
+  r = (await q(`select private.send_due_reminders() j`))[0].j;
+  ok(r.meetings === 0 && await count('R-1', own) === 1, 'running again does not repeat a reminder');
+  ok((await q(`select count(*)::int n from public.notification_deliveries d join public.notifications n on n.id = d.notification_id where n.title = 'Meeting starting soon'`))[0].n >= 3, 'reminders go through the normal delivery queue (email and push follow each person settings)');
+  // a meeting moved to a new time is announced again for the new time
+  await q(`update public.meetings set meeting_date = ${lagos(8)}::date, start_time = ${lagos(8)}::time, end_time = (${lagos(8)}::time + interval '30 minutes')::time where id = $1`, [later]);
+  r = (await q(`select private.send_due_reminders() j`))[0].j;
+  ok(await count('R-2', own) === 1, 'a meeting brought forward is announced when its new start is near');
+  // members who left are not messaged
+  await q(`update public.memberships set status = 'suspended' where org_id = $1 and user_id = $2`, [org, ben]);
+  const m5 = await mtg('R-5', 12, 'Scheduled', 'Accepted');
+  await q(`insert into public.meeting_participants (meeting_id, org_id, user_id) values ($1,$2,$3)`, [m5, org, ben]);
+  await q(`select private.send_due_reminders()`);
+  ok(await count('R-5', ben) === 0 && await count('R-5', own) === 1, 'a suspended member is not reminded');
+
+  // note reminders
+  await as(ana);
+  await q(`select public.save_note($1, null, 'Call the printer', 'before noon', 'Private', null, now() - interval '1 minute', false)`, [org]);
+  await q(`select public.save_note($1, null, 'Far away', 'next week', 'Private', null, now() + interval '7 days', false)`, [org]);
+  await db.exec('reset role');
+  r = (await q(`select private.send_due_reminders() j`))[0].j;
+  ok(r.notes === 1, 'a due note reminder is sent even though nobody has the app open');
+  ok((await q(`select count(*)::int n from public.notifications where title='Reminder' and body='Call the printer' and user_id=$1`, [ana]))[0].n === 1, 'it goes to the note author only');
+  await as(ana);
+  ok((await q(`select public.fire_note_reminders($1) n`, [org]))[0].n === 0, 'the app does not send it a second time');
+  await db.exec('reset role');
+  r = (await q(`select private.send_due_reminders() j`))[0].j;
+  ok(r.notes === 0, 'the job does not repeat it either');
+  await as(ana);
+  ok((await fails(`select private.send_due_reminders()`)) !== null, 'ordinary users cannot run the reminder job');
+  await db.exec('reset role');
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

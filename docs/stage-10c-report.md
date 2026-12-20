@@ -53,3 +53,12 @@ Device check reports from Windows and Android (10A) are still owed. Windows has 
 
 ## Next stage
 10D: Android internal testing build (final application ID, signing, Play internal track once a Google Play account exists), then 10E iOS, 10F Windows installer and tray notifications, 10G device matrix report.
+
+## Addendum, 20 December: first real-phone test
+Omini installed the build on an Infinix phone (Android 13, WebView 159) and ran the Device check. Results: storage, durability across app restarts (records from 62 minutes earlier intact), encryption, camera present, and backend reach (HTTP 200) all passed. Fingerprint unlock is unavailable (needs a native biometric adapter, a later item). The phone registered with the server (one token row), so the registration path works on real hardware.
+
+Two findings from the same test:
+1. **No alert when a meeting was due.** Not a push fault. The server only ever notified for invitations, reschedules, cancellations and replies, never for a meeting about to start (the Stage 5B migration deferred it to "Stage 8" and it was not built), and note reminders fired only while the app was open. Fixed with migration `20261229090000_due_reminders.sql`: a per-minute job `send-due-reminders` that tells the organiser and non-declining participants once, 15 minutes before the start (setting `meeting.reminder_minutes`), reading times in the organisation's timezone, and fires due note reminders for closed apps. Applied live; the job is active. Database tests now 1114 passing (14 new).
+2. **App icon.** The launcher icon and splash screen were the Capacitor defaults. Replaced with the CORTEXA logo (adaptive icon on the brand navy, legacy and round variants, splash on navy).
+
+Still not verified: delivery of a real FCM alert to the phone and tap-to-open on the device. That is the next test after rebuilding the APK.
