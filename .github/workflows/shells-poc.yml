@@ -64,6 +64,16 @@ jobs:
         with: { distribution: temurin, java-version: 21 }
       - name: Accept Android SDK licences
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+      - name: Add the Firebase file (only if the secret exists)
+        env:
+          GOOGLE_SERVICES_JSON_B64: ${{ secrets.GOOGLE_SERVICES_JSON_B64 }}
+        run: |
+          if [ -n "$GOOGLE_SERVICES_JSON_B64" ]; then
+            echo "$GOOGLE_SERVICES_JSON_B64" | base64 -d > shells/capacitor/android/app/google-services.json
+            echo "Firebase file added: phone notifications can register in this build."
+          else
+            echo "No GOOGLE_SERVICES_JSON_B64 secret: building without Firebase. The app works; phone notifications will not register."
+          fi
       - name: Build the debug APK
         working-directory: shells/capacitor
         run: |

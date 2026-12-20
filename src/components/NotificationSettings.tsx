@@ -1,5 +1,6 @@
 /* Notification preferences (Account) and organisation delivery policy with the failure queue (Administration). Stage 8.
    Only available against the live backend: email and push are sent by the server, so the demo has nothing to configure. */
+import { nativePushSupported, nativePushState, enableNativePush, disableNativePush, type NativePushState } from '../platform/push';
 import React, { useCallback, useEffect, useState } from 'react';
 import { useStore } from '../lib/store';
 import * as ns from '../lib/notif-service';
@@ -22,11 +23,14 @@ export function NotificationPreferences() {
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   const [push, setPush] = useState<ns.PushState>('off');
+  const phone = nativePushSupported();
+  const [phoneState, setPhoneState] = useState<NativePushState>('unsupported');
   const load = useCallback(async () => {
     const r = await ns.mySettings(orgId);
     if (r.ok && r.data) { setS(r.data.tz === 'UTC' && !r.data.quietStart ? { ...r.data, tz: browserTz() } : r.data); setErr(''); } else setErr(r.error ?? 'Could not load your settings.');
     setPush(await ns.pushState());
-  }, [orgId]);
+    if (phone) setPhoneState(await nativePushState());
+  }, [orgId, phone]);
   useEffect(() => { if (backend && orgId) void load(); }, [backend, orgId, load]);
 
   if (!backend) return <div className="card p-4 max-w-2xl"><p className="text-[13px] text-ink-soft">Email and browser notifications are sent by the live workspace. This demonstration only shows the in-app inbox, so there is nothing to set up here.</p></div>;
@@ -47,6 +51,18 @@ export function NotificationPreferences() {
     setBusy(false);
     if (!r.ok) toast(r.error ?? 'That could not be done.', 'error'); else toast(on ? 'This browser will now receive notifications' : 'Browser notifications turned off for this device');
     await load();
+  };
+  const togglePhone = async (on: boolean) => {
+    setBusy(true);
+    const r = on ? await enableNativePush() : (await disableNativePush(), { ok: true } as { ok: boolean; error?: string });
+    setBusy(false);
+    if (!r.ok) toast(r.error ?? 'That could not be done.', 'error'); else toast(on ? 'This phone will now receive notifications' : 'Notifications turned off for this phone');
+    await load();
+  };
+  const phoneNote: Record<NativePushState, string> = {
+    unsupported: 'This device cannot receive phone notifications.',
+    denied: 'Notifications are blocked for CORTEXA in the phone settings. Allow them under Settings, Apps, CORTEXA, Notifications, then come back.',
+    off: 'Off on this phone.', on: 'On for this phone. Alerts say only that something needs your attention; the details stay inside CORTEXA.',
   };
   const pushNote: Record<ns.PushState, string> = {
     unsupported: 'This browser cannot receive push notifications.',
@@ -102,13 +118,23 @@ export function NotificationPreferences() {
         </div>
       </div>
 
-      <div className="card p-4 flex items-center gap-3">
-        <div className="flex-1">
-          <p className="label">Browser notifications on this device</p>
-          <p className="text-[12.5px] text-ink-soft">{pushNote[push]}{s.pushDevices > 0 && ` ${s.pushDevices} device${s.pushDevices === 1 ? ' is' : 's are'} registered in total.`}</p>
+      {phone ? (
+        <div className="card p-4 flex items-center gap-3">
+          <div className="flex-1">
+            <p className="label">Notifications on this phone</p>
+            <p className="text-[12.5px] text-ink-soft">{phoneNote[phoneState]}{s.pushDevices > 0 && ` ${s.pushDevices} device${s.pushDevices === 1 ? ' is' : 's are'} registered in total.`}</p>
+          </div>
+          <Toggle checked={phoneState === 'on'} disabled={busy || phoneState === 'unsupported' || phoneState === 'denied'} onChange={(v) => void togglePhone(v)} />
         </div>
-        <Toggle checked={push === 'on'} disabled={busy || push === 'unsupported' || push === 'not-configured' || push === 'denied'} onChange={(v) => void togglePush(v)} />
-      </div>
+      ) : (
+        <div className="card p-4 flex items-center gap-3">
+          <div className="flex-1">
+            <p className="label">Browser notifications on this device</p>
+            <p className="text-[12.5px] text-ink-soft">{pushNote[push]}{s.pushDevices > 0 && ` ${s.pushDevices} device${s.pushDevices === 1 ? ' is' : 's are'} registered in total.`}</p>
+          </div>
+          <Toggle checked={push === 'on'} disabled={busy || push === 'unsupported' || push === 'not-configured' || push === 'denied'} onChange={(v) => void togglePush(v)} />
+        </div>
+      )}
 
       <button className="btn-primary" disabled={busy} onClick={() => void save()}>{busy ? 'Saving…' : 'Save notification settings'}</button>
     </div>

@@ -8,10 +8,10 @@ def androidxJunitVersion = rootProject.ext.androidxJunitVersion
 def androidxEspressoCoreVersion = rootProject.ext.androidxEspressoCoreVersion
 
 android {
-    namespace = "app.cortexa.office.poc"
+    namespace = "app.cortexa.office"
     compileSdk = rootProject.ext.compileSdkVersion
     defaultConfig {
-        applicationId "app.cortexa.office.poc"
+        applicationId "app.cortexa.office"
         minSdkVersion rootProject.ext.minSdkVersion
         versionCode 1
         versionName "1.0"

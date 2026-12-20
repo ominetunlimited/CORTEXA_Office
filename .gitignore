@@ -10,5 +10,7 @@ build/
 supabase/.temp/
 .DS_Store
 
+# Firebase client file: supplied by CI from a secret, never committed
+shells/capacitor/android/app/google-services.json
 # CORTEXA Scan Bridge program output
 bridge/out/

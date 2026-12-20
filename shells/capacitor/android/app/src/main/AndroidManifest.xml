@@ -24,6 +24,11 @@
 
         </activity>
 
+        <!-- Push alerts (Stage 10C): a monochrome small icon, the brand colour and the channel the server names. -->
+        <meta-data android:name="com.google.firebase.messaging.default_notification_icon" android:resource="@drawable/ic_stat_cortexa" />
+        <meta-data android:name="com.google.firebase.messaging.default_notification_color" android:resource="@color/cortexa_notification" />
+        <meta-data android:name="com.google.firebase.messaging.default_notification_channel_id" android:value="cortexa" />
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"
@@ -40,5 +45,6 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Scanning with the camera. Not required: the app still installs on devices without one. -->
     <uses-permission android:name="android.permission.CAMERA" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
 </manifest>

@@ -1,4 +1,4 @@
-package app.cortexa.office.poc;
+package app.cortexa.office;
 
 import android.os.Bundle;
 import androidx.activity.EdgeToEdge;

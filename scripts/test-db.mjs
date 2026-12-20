@@ -2869,5 +2869,78 @@ ok((await fails(`select public.update_billing_profile($1,'a@b.org')`, [delta])) 
   await noClaims();
 }
 
+// --- Stage 10C: native push registration
+{
+  await db.exec('reset role');
+  const [own, ana, ben] = [await mk('own@s10c.test'), await mk('ana@s10c.test'), await mk('ben@s10c.test')];
+  await as(own); const org = (await q(`select public.create_organisation('Push Org','business') id`))[0].id;
+  await q(`select public.invite_staff($1,'ana@s10c.test','staff')`, [org]);
+  await q(`select public.invite_staff($1,'ben@s10c.test','staff')`, [org]);
+  await as(ana); await q(`select public.accept_invitations()`);
+  await as(ben); await q(`select public.accept_invitations()`);
+  const tok = (n) => 'fcm-token-' + String(n).padStart(4, '0') + 'x'.repeat(40);
+  const notify = async (user, title) => { await db.exec('reset role'); await db.exec(`select set_config('request.jwt.claim.sub','',false)`);
+    await q(`select private.notify($1,$2,'Tasks',$3,'secret body',null::jsonb)`, [org, user, title]); };
+
+  await as(ana);
+  ok((await fails(`select public.save_native_push_token('windows',$1)`, [tok(1)])) !== null, 'only android and ios are accepted as phone platforms');
+  ok((await fails(`select public.save_native_push_token('android','short')`)) !== null, 'a malformed token is refused');
+  await q(`select public.save_native_push_token('android',$1,'app.cortexa.office.poc')`, [tok(1)]);
+  ok((await q(`select count(*)::int n from public.device_push_tokens`))[0].n === 1, 'a person sees their own registered phone');
+  ok((await fails(`select token from public.device_push_tokens`)) !== null, 'the token itself cannot be read back by the app');
+  await as(ben); ok((await q(`select count(*)::int n from public.device_push_tokens`))[0].n === 0, 'nobody else sees it');
+  ok((await fails(`select public.native_push_targets($1)`, [ana])) !== null, 'phone tokens are not readable by signed-in callers');
+  ok((await q(`select jsonb_extract_path_text(public.my_notification_settings($1),'push_devices') d`, [org]))[0].d === '0', 'another person is not counted');
+  await as(ana);
+  ok((await q(`select jsonb_extract_path_text(public.my_notification_settings($1),'push_devices') d`, [org]))[0].d === '1', 'the settings screen counts the phone');
+
+  // delivery is queued for a person who has only a phone
+  await notify(ana, 'Phone only task');
+  await notify(ben, 'No device task');
+  await db.exec('reset role');
+  ok((await q(`select count(*)::int n from public.notification_deliveries d join public.notifications n on n.id=d.notification_id where n.title='Phone only task' and d.channel='push'`))[0].n === 1, 'a phone alone is enough to queue a push delivery');
+  ok((await q(`select count(*)::int n from public.notification_deliveries d join public.notifications n on n.id=d.notification_id where n.title='No device task' and d.channel='push'`))[0].n === 0, 'nothing is queued for a person with no device');
+
+  // the sender
+  await db.exec('set role service_role');
+  const t = (await q(`select public.native_push_targets($1) j`, [ana]))[0].j;
+  ok(t.length === 1 && t[0].token === tok(1) && t[0].platform === 'android', 'the sender can read a person\'s phone tokens');
+  await q(`select public.drop_native_push_token($1)`, [tok(1)]);
+  ok((await q(`select jsonb_array_length(public.native_push_targets($1)) n`, [ana]))[0].n === 0, 'an expired token is forgotten');
+  await db.exec('reset role');
+
+  // a token follows whoever signed in last
+  await as(ana); await q(`select public.save_native_push_token('android',$1)`, [tok(2)]);
+  await as(ben); await q(`select public.save_native_push_token('android',$1)`, [tok(2)]);
+  await db.exec('reset role');
+  ok((await q(`select user_id u from public.device_push_tokens where token=$1`, [tok(2)]))[0].u === ben, 'a phone handed to someone else moves with the new sign-in');
+  ok((await q(`select count(*)::int n from public.device_push_tokens where user_id=$1`, [ana]))[0].n === 0, 'and leaves the previous person');
+
+  // at most ten phones
+  await as(ben);
+  for (let i = 10; i < 25; i++) { await q(`select public.save_native_push_token('android',$1)`, [tok(i)]); await db.exec(`select pg_sleep(0.001)`); }
+  ok((await q(`select count(*)::int n from public.device_push_tokens`))[0].n === 10, 'a person keeps at most ten phones');
+  await db.exec('reset role');
+  ok((await q(`select count(*)::int n from public.device_push_tokens where token=$1`, [tok(24)]))[0].n === 1, 'the newest phone is kept');
+  await as(ben); await q(`select public.remove_native_push_token($1)`, [tok(24)]);
+  await db.exec('reset role');
+  ok((await q(`select count(*)::int n from public.device_push_tokens where token=$1`, [tok(24)]))[0].n === 0, 'a person can remove their own phone');
+  await as(ana); await q(`select public.remove_native_push_token($1)`, [tok(23)]);
+  await db.exec('reset role');
+  ok((await q(`select count(*)::int n from public.device_push_tokens where token=$1`, [tok(23)]))[0].n === 1, 'but not somebody else\'s');
+
+  // a deactivated account cannot register, and deactivation forgets its phones
+  await as(ben);
+  await db.exec(`select set_config('request.jwt.claims','${JSON.stringify({ amr: [{ method: 'password', timestamp: Math.floor(Date.now() / 1000) }] })}',false)`);
+  await q(`select public.deactivate_my_account()`);
+  await db.exec(`select set_config('request.jwt.claims','',false)`);
+  await db.exec('reset role');
+  ok((await q(`select count(*)::int n from public.device_push_tokens where user_id=$1`, [ben]))[0].n === 0, 'deactivation forgets every phone');
+  await as(ben);
+  ok((await fails(`select public.save_native_push_token('android',$1)`, [tok(30)])) !== null, 'a deactivated account cannot register a phone');
+  await as(null);
+  ok((await fails(`select public.save_native_push_token('android',$1)`, [tok(31)])) !== null, 'an anonymous caller cannot register a phone');
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
