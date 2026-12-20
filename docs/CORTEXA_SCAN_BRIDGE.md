@@ -2,7 +2,7 @@
 
 The bridge is a small program on the person's own computer. It lets CORTEXA Scan in the browser use scanners that a browser cannot reach by itself. Phones and tablets never use it: they use the camera. Desktops lead with the scanner and never open the camera unless the person asks for a webcam.
 
-This is a spike. It proves the path browser, bridge, scanner on one machine. It is not an installer, and it has not been run on Windows, macOS or a real scanner.
+This started as a spike. It now has a packaged program and per-person installers for Windows, macOS and Linux (see `CORTEXA_SCAN_BRIDGE_ADMIN.md`). It has been run by hand on Linux only, and never on a real scanner.
 
 ## How it fits together
 
@@ -17,9 +17,16 @@ Code: `bridge/` (Node 20 or later, no dependencies). Browser side: `src/scan/bri
 
 ## Running it
 
+For normal use, install it with the installer for the system (see the administrator guide). For development:
+
 ```
-CSB_ORIGINS=https://your-cortexa-address node bridge/cortexa-scan-bridge.cjs
+node bridge/cortexa-scan-bridge.cjs --origin https://your-cortexa-address
+node bridge/cortexa-scan-bridge.cjs pair        # shows a fresh pairing code and opens the pairing page
+node bridge/cortexa-scan-bridge.cjs configure --origin https://your-cortexa-address --escl http://192.168.1.50/eSCL
+npm --prefix bridge run build                   # one self-contained program in bridge/out/
 ```
+
+The options below can also be set with environment variables.
 
 - `CSB_ORIGINS`: the exact web addresses allowed to use the bridge. No wildcards. `CSB_DEV=1` allows any localhost address for testing.
 - `CSB_ESCL`: comma separated eSCL scanner addresses, for example `http://192.168.1.50/eSCL`.
@@ -68,6 +75,8 @@ Chrome now asks before a public website may reach a program on the person's own 
 - 16 browser checks (`tests/scan-e2e/04_bridge_end_to_end.py`): not found, pairing, wrong code, scanner list, capability limits, feeder scan, glass scan, SANE scan, resume after reload, disconnect, a site that is not allowed.
 - 20 browser checks (`tests/scan-e2e/06_device_aware_and_add_scanner.py`): a desktop never opens the camera and has no camera button, a phone and an iPad-style tablet lead with the camera and show no scanner wording, a webcam is available on desktop only on request, and a network scanner is added by address from the page (an internet address and a wrong address are refused with plain reasons) and then scans.
 - 4 browser checks (`tests/scan-e2e/05_public_https_local_network_permission.py`): an https page treated as a public site asks first, then, with the permission granted, reaches the bridge, pairs and scans.
+- The packaged single-file program (no Node installed): `bridge/test/packaged-smoke.cjs`, 8 checks (version, start, the pair command, pairing, add a scanner, glass and feeder scans byte for byte, settings remembered).
+- The Linux installer in a throwaway home directory, both with and without systemd (the systemd calls were checked with a stand-in).
 - All earlier Scan browser suites still pass.
 
 ## Not verified
@@ -76,7 +85,7 @@ Chrome now asks before a public website may reach a program on the person's own 
 - Safari and Firefox. Safari has historically blocked a secure page from calling `http://127.0.0.1`. If it still does, the bridge needs an HTTPS option with a certificate trusted on that computer.
 - What the permission prompt looks like to real users in Chrome and Edge, and the enterprise policy that can pre-allow it.
 - Finding network scanners automatically (mDNS). Today the person adds the address once.
-- Packaging: a signed installer per system, start at login, an icon for pairing and status, updates.
+- Signing and notarisation, a tray icon for pairing and status, automatic updates.
 - A privacy and Data Protection Act review of the design.
 
 ## Next steps, in order
@@ -84,5 +93,5 @@ Chrome now asks before a public website may reach a program on the person's own 
 1. Run the bridge against a real network scanner and a real Windows USB scanner.
 2. Automatic discovery of network scanners (mDNS `_uscan._tcp`).
 3. Safari and Firefox check, and an HTTPS option if needed.
-4. Packaging and an administrator guide for allowing the browser permission across the office.
-5. Tray icon with the pairing code and a connection list.
+4. Signing certificates and macOS notarisation, then a trial rollout to a few computers.
+5. Tray icon with the pairing code and a connection list, and automatic updates.

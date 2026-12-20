@@ -165,7 +165,7 @@ test('a local scanner can be added by a bare address, is checked, remembered, an
     const r = await req('POST', '/v1/devices/escl', { headers: authed(t), body: { address: host } }); assert.equal(r.status, 201, JSON.stringify(r.json)); assert.equal(r.json.device.name, 'Mock AirScan 3000'); assert.equal(r.json.device.connection, 'network');
     assert.equal((await req('GET', '/v1/devices', { headers: authed(t) })).json.devices.length, 1);
     const again = await req('POST', '/v1/devices/escl', { headers: authed(t), body: { address: `http://${host}/eSCL` } }); assert.equal(again.status, 200); assert.equal((await req('GET', '/v1/devices', { headers: authed(t) })).json.devices.length, 1);
-    const saved2 = JSON.parse(fs.readFileSync(path.join(dir, 'config.json'), 'utf8')); assert.equal(saved2.escl.length, 1); assert.equal(fs.statSync(path.join(dir, 'config.json')).mode & 0o777, 0o600);
+    const saved2 = JSON.parse(fs.readFileSync(path.join(dir, 'config.json'), 'utf8')); assert.equal(saved2.escl.length, 1); if (process.platform !== 'win32') assert.equal(fs.statSync(path.join(dir, 'config.json')).mode & 0o777, 0o600); // Windows has no Unix permission bits
     const s = await scanJob(t, { deviceId: r.json.device.id, source: 'flatbed', color: 'color', dpi: 300 }); assert.equal(s.job.state, 'done');
     await b2.close(); const cfg2 = load({ CSB_STATE_DIR: dir }, { port: 0, origins: [A], persist: true, sane: false, wia: false }); assert.equal(cfg2.escl.length, 1, 'remembered after a restart');
   } finally { port = saved; try { await b2.close(); } catch { /* closed */ } }

@@ -18,7 +18,7 @@ Phones and tablets (touch, mobile browser, or iPad) lead with the camera and nev
 Import, camera capture, batch, retake, manual crop (rectangle and straighten, magnifier), rotate, flip, fine angle, all ten filters, sizes, PDF and JPEG export, EXIF stripping, page reorder, duplicate, delete, filing to the vault.
 
 ## Not done yet
-- Installers, automatic scanner discovery and Windows, Mac and real-scanner testing for the CORTEXA Scan Bridge. A working spike is in `bridge/`; see `docs/CORTEXA_SCAN_BRIDGE.md`.
+- Automatic network scanner discovery, signing and notarisation, and switching on the Scan Bridge CI workflow (`bridge/ci/scan-bridge.yml`), and hand testing of the bridge on Windows, Mac and real scanners. The bridge, its single-file build and per-person installers are in `bridge/`; see `docs/CORTEXA_SCAN_BRIDGE.md` and `docs/CORTEXA_SCAN_BRIDGE_ADMIN.md`.
 - PDF import, HEIC and TIFF decoding in browsers that cannot read them, book and passport and ID modes, QR and barcode reading.
 - Eraser, annotate, sign, redact, watermark, undo and redo, autosave drafts, split and merge.
 - Print preview options beyond the system print dialog, searchable PDF, PDF/A, password protection, share links.

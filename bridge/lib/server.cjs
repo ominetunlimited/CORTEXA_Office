@@ -4,7 +4,7 @@
    expiring tokens, input checks against device capabilities, one-time page download, no document content in logs. */
 const http = require('node:http'); const path = require('node:path'); const crypto = require('node:crypto');
 const { Auth } = require('./auth.cjs'); const { Devices } = require('./devices.cjs'); const { Jobs } = require('./jobs.cjs');
-const VERSION = '0.1.0-spike'; const PROTOCOL = 1; const MAX_BODY = 16 * 1024;
+const VERSION = '0.2.0'; const PROTOCOL = 1; const MAX_BODY = 16 * 1024;
 
 function create(cfg, { log = () => undefined, now = () => Date.now() } = {}) {
   const auth = new Auth({ tokenHours: cfg.tokenHours, stateFile: cfg.persist ? path.join(cfg.stateDir, 'sessions.json') : null, now });
