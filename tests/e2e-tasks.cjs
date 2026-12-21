@@ -120,6 +120,7 @@ const ok = (c, m) => { c ? pass++ : fail++; console.log(`${c ? 'PASS' : 'FAIL'} 
   const ct0 = calls.find((c) => c.n === 'sync_apply' && c.b.p_kind === 'task.create'); const ct = ct0 && { b: { p_org: ct0.b.p_org, p_title: ct0.b.p_args.title, p_priority: ct0.b.p_args.priority } };
   ok(!!ct && ct.b.p_org === ORG.id && ct.b.p_title === 'Prepare the year-end stock count' && ct.b.p_priority === 'Routine', 'a new task is created through the server with its organisation and title');
 
+  await page.keyboard.press('Escape'); // the dialog now sits above the whole page (it used to hide under the sidebar), so close it before navigating
   // notes
   await page.locator('nav').getByText('Notes', { exact: true }).first().click();
   await page.waitForSelector('text=Board pack reminders', { timeout: 10000 });
