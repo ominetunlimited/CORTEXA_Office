@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { cx, highlightParts } from '../lib/utils';
 import type { Meta } from '../lib/types';
 import { ROLE_META, type Role } from '../lib/types';
@@ -81,10 +82,12 @@ export function Modal({ open, onClose, title, subtitle, children, footer, w = 'm
     return () => { window.removeEventListener('keydown', h); document.body.style.overflow = ''; };
   }, [open, onClose]);
   if (!open) return null;
-  return (
+  /* Rendered at the end of <body>, not where it is used: inside the sticky header (quick-create) a dialog would sit under
+     the phone's bottom navigation bar, hiding its Save button. */
+  return createPortal(
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-6">
       <div className="absolute inset-0 bg-pine-950/55 anim-fade" onClick={onClose} />
-      <div role="dialog" aria-modal="true" aria-label={typeof title === 'string' ? title : undefined} className={cx('relative bg-card border border-line rounded-t-xl sm:rounded-xl shadow-2xl w-full anim-pop flex flex-col max-h-[92vh]', w)}>
+      <div role="dialog" aria-modal="true" aria-label={typeof title === 'string' ? title : undefined} className={cx('relative bg-card border border-line rounded-t-xl sm:rounded-xl shadow-2xl w-full anim-pop flex flex-col max-h-[92vh] max-h-[92dvh]', w)}>
         <div className="flex items-start justify-between gap-4 px-5 pt-4 pb-3 border-b border-line-soft">
           <div>
             <h3 className="font-display font-bold text-[15px] text-ink leading-tight">{title}</h3>
@@ -93,9 +96,10 @@ export function Modal({ open, onClose, title, subtitle, children, footer, w = 'm
           <button onClick={onClose} className="btn-ghost btn-sm !px-1.5" aria-label="Close dialog"><IcX size={15} /></button>
         </div>
         <div className="px-5 py-4 overflow-y-auto">{children}</div>
-        {footer && <div className="px-5 py-3 border-t border-line-soft flex items-center justify-end gap-2 bg-paper/60 rounded-b-xl">{footer}</div>}
+        {footer && <div className="px-5 py-3 border-t border-line-soft flex items-center justify-end gap-2 bg-paper/60 rounded-b-xl pb-[calc(0.75rem+env(safe-area-inset-bottom))]">{footer}</div>}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
@@ -110,7 +114,7 @@ export function Drawer({ open, onClose, title, subtitle, children, w = 'max-w-md
     return () => window.removeEventListener('keydown', h);
   }, [open, onClose]);
   if (!open) return null;
-  return (
+  return createPortal(
     <div className="fixed inset-0 z-50">
       <div className="absolute inset-0 bg-pine-950/45 anim-fade" onClick={onClose} />
       <div className={cx('absolute right-0 top-0 bottom-0 w-full bg-card border-l border-line shadow-2xl anim-slide-left flex flex-col', w)}>
@@ -122,9 +126,10 @@ export function Drawer({ open, onClose, title, subtitle, children, w = 'max-w-md
           <button onClick={onClose} className="btn-ghost btn-sm !px-1.5 shrink-0" aria-label="Close panel"><IcX size={15} /></button>
         </div>
         <div className="flex-1 overflow-y-auto px-5 py-4">{children}</div>
-        {footer && <div className="px-5 py-3 border-t border-line-soft shrink-0">{footer}</div>}
+        {footer && <div className="px-5 py-3 border-t border-line-soft shrink-0 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">{footer}</div>}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
@@ -194,7 +199,7 @@ export function Toggle({ checked, onChange, disabled }: { checked: boolean; onCh
       className={cx('relative w-9 h-5 rounded-full transition-colors duration-200 shrink-0 cursor-pointer', checked ? 'bg-pine-600' : 'bg-line', disabled && 'opacity-40 cursor-not-allowed')}
       role="switch" aria-checked={checked}
     >
-      <span className={cx('absolute top-0.5 size-4 rounded-full bg-white shadow transition-transform duration-200', checked ? 'translate-x-[18px]' : 'translate-x-0.5')} />
+      <span className={cx('absolute left-0 top-0.5 size-4 rounded-full bg-white shadow transition-transform duration-200', checked ? 'translate-x-[18px]' : 'translate-x-0.5')} />
     </button>
   );
 }

@@ -111,6 +111,9 @@ const ok = (c, m) => { c ? pass++ : fail++; console.log(`${c ? 'PASS' : 'FAIL'} 
   ok(await page.getByText('Notifications on this phone').isVisible(), 'the Android app shows a phone control');
   ok(!(await page.getByText('Browser notifications on this device').count()), 'the browser push control is not shown in the app');
   ok(await page.getByText('Off on this phone.').isVisible(), 'it starts off');
+  const geo = await page.evaluate(() => [...document.querySelectorAll('[role=switch]')].map((b) => { const a = b.getBoundingClientRect(), k = b.firstElementChild.getBoundingClientRect(); return { inside: k.left >= a.left - 0.5 && k.right <= a.right + 0.5, atLeft: k.left - a.left < 4, on: b.getAttribute('aria-checked') === 'true' }; }));
+  ok(geo.length > 0 && geo.every((g) => g.inside), 'every switch knob sits inside its track on a phone screen');
+  ok(geo.filter((g) => !g.on).every((g) => g.atLeft), 'an off switch has its knob at the left');
   ok(!calls.some((c) => c.n === 'save_native_push_token'), 'nothing is registered before the person asks');
 
   await page.getByText('Notifications on this phone').locator('xpath=../..').getByRole('switch').click();
