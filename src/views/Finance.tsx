@@ -3,6 +3,7 @@ import { useStore } from '../lib/store';
 import { PageHead, Stat, Chip, EmptyState, Tabs, Modal, Field, Seg, Avatar, Reveal } from '../components/ui';
 import { cx, fmtDate, lastNMonthKeys, monthKey, monthLabel, dateOnly } from '../lib/utils';
 import { EXP_STATUSES, INVOICE_STATUSES, type FinanceTxn, type ExpStatus, type InvoiceStatus } from '../lib/types';
+import { IssueDocuments } from '../components/IssueDocuments';
 import { IcPlus, IcDownload, IcChart, IcColumns, IcFile, IcUsers } from '../components/icons';
 
 const EXP_META: Record<ExpStatus, { chip: string; dot: string }> = {
@@ -24,7 +25,7 @@ const INV_META: Record<InvoiceStatus, { chip: string; dot: string }> = {
   Cancelled: { chip: 'bg-line-soft text-ink-faint', dot: 'bg-ink-faint' },
 };
 
-type Tab = 'overview' | 'income' | 'expenditure' | 'budget' | 'pettycash' | 'vendors' | 'invoices';
+type Tab = 'overview' | 'income' | 'expenditure' | 'budget' | 'pettycash' | 'vendors' | 'invoices' | 'issue';
 
 export function FinanceView() {
   const { db, me, org, users, departments, canUser, fmtMoney, budgetSpent, pettyCashBalance } = useStore();
@@ -57,6 +58,7 @@ export function FinanceView() {
     { id: 'pettycash', label: 'Petty Cash' },
     { id: 'vendors', label: 'Vendors', count: vendors.length },
     { id: 'invoices', label: 'Invoices', count: invoices.length },
+    { id: 'issue', label: 'Issue documents' },
   ];
 
   return (
@@ -75,6 +77,7 @@ export function FinanceView() {
         {tab === 'budget' && <BudgetTab budgets={budgets} budgetSpent={budgetSpent} fmtMoney={fmtMoney} deptName={deptName} />}
         {tab === 'pettycash' && <PettyCash balance={pettyCashBalance()} fin={fin.filter((t) => t.category === 'Petty Cash')} fmtMoney={fmtMoney} userName={userName} />}
         {tab === 'vendors' && <VendorsTab vendors={vendors} invoices={invoices} fmtMoney={fmtMoney} />}
+        {tab === 'issue' && <IssueDocuments />}
         {tab === 'invoices' && <InvoicesTab invoices={invoices} vendors={vendors} fmtMoney={fmtMoney} />}
       </div>
     </div>

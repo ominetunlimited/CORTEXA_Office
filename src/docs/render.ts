@@ -1,0 +1,405 @@
+/* Draws an issued document as an A5 PDF. Text is set in Inter, embedded and subset, so the naira sign and
+   letters such as ọ, ẹ, ṣ, ị and ụ print correctly. The PDF library is loaded only when a document is made. */
+import { PDFDocument, rgb, degrees, type PDFFont, type PDFPage, type PDFImage } from 'pdf-lib';
+import fontkit from '@pdf-lib/fontkit';
+import { KINDS, formatMoney, amountInWords, lineTotal, resolveTotals, validateInput, type DocInput } from './model.ts';
+import { templateById, type TemplateStyle } from './templates.ts';
+
+export const A5 = { w: 419.53, h: 595.28 };
+import { FONT_FILES, type FontBytes, type Script } from './fontfiles.ts';
+export { FONT_FILES };
+export type { FontBytes, Script };
+
+type Weight = 'regular' | 'bold';
+interface Face { font: PDFFont; has: Set<number> }
+type Rgb = ReturnType<typeof rgb>;
+
+const hex = (h: string): [number, number, number] => [parseInt(h.slice(1, 3), 16) / 255, parseInt(h.slice(3, 5), 16) / 255, parseInt(h.slice(5, 7), 16) / 255];
+const col = (h: string): Rgb => { const [r, g, b] = hex(h); return rgb(r, g, b); };
+const lum = (h: string) => { const [r, g, b] = hex(h).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+const onAccent = (h: string) => (lum(h) > 0.4 ? '#111827' : '#FFFFFF');
+const INK = '#111827', SOFT = '#4B5563', FAINT = '#6B7280', RULE = '#D1D5DB', TINT = '#F3F4F6';
+
+class Ink {
+  faces: Record<Weight, Face[]> = { regular: [], bold: [] };
+  async load(pdf: PDFDocument, bytes: FontBytes) {
+    pdf.registerFontkit(fontkit);
+    for (const s of ['latin', 'latin-ext', 'vietnamese'] as Script[]) {
+      for (const w of ['regular', 'bold'] as Weight[]) {
+        const font = await pdf.embedFont(bytes[s][w], { subset: true });
+        this.faces[w].push({ font, has: new Set(font.getCharacterSet()) });
+      }
+    }
+  }
+  /** Splits text into runs, each set in a face that actually has the letters. */
+  runs(text: string, w: Weight): { font: PDFFont; text: string }[] {
+    const out: { font: PDFFont; text: string }[] = [];
+    for (const ch of text.replace(/[\u0000-\u001f]/g, ' ')) {
+      const cp = ch.codePointAt(0)!;
+      let f = this.faces[w].find((x) => x.has.has(cp));
+      let c = ch;
+      if (!f) { f = this.faces[w][0]; c = '?'; }
+      const last = out[out.length - 1];
+      if (last && last.font === f.font) last.text += c; else out.push({ font: f.font, text: c });
+    }
+    return out;
+  }
+  width(text: string, size: number, w: Weight = 'regular') { return this.runs(text, w).reduce((s, r) => s + r.font.widthOfTextAtSize(r.text, size), 0); }
+  draw(page: PDFPage, text: string, x: number, y: number, size: number, o: { w?: Weight; color?: string; align?: 'left' | 'right' | 'center'; opacity?: number; rotate?: number } = {}) {
+    const w = o.w ?? 'regular'; const total = this.width(text, size, w);
+    let cx = o.align === 'right' ? x - total : o.align === 'center' ? x - total / 2 : x;
+    for (const r of this.runs(text, w)) {
+      page.drawText(r.text, { x: cx, y, size, font: r.font, color: col(o.color ?? INK), opacity: o.opacity, rotate: o.rotate ? degrees(o.rotate) : undefined });
+      cx += r.font.widthOfTextAtSize(r.text, size);
+    }
+  }
+  wrap(text: string, size: number, maxW: number, w: Weight = 'regular'): string[] {
+    const lines: string[] = [];
+    for (const para of text.split(/\r?\n/)) {
+      let cur = '';
+      for (const word of para.split(/\s+/).filter(Boolean)) {
+        const t = cur ? `${cur} ${word}` : word;
+        if (this.width(t, size, w) <= maxW) { cur = t; continue; }
+        if (cur) lines.push(cur);
+        let piece = '';
+        for (const ch of word) { if (this.width(piece + ch, size, w) > maxW && piece) { lines.push(piece); piece = ch; } else piece += ch; }
+        cur = piece;
+      }
+      lines.push(cur);
+    }
+    return lines.length ? lines : [''];
+  }
+}
+
+const fmtQty = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(3).replace(/0+$/, '').replace(/\.$/, ''));
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+export const fmtDay = (iso: string) => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso); return m ? `${Number(m[3])} ${MONTHS[Number(m[2]) - 1] ?? ''} ${m[1]}` : iso; };
+
+export interface RenderResult { bytes: Uint8Array; pages: number }
+
+export async function renderDocument(input: DocInput, fonts: FontBytes): Promise<RenderResult> {
+  const problems = validateInput(input);
+  if (problems.length) throw new Error(problems[0]);
+  const tpl: TemplateStyle = templateById(input.templateId) ?? templateById('inv-classic')!;
+  const info = KINDS[input.kind];
+  const accent = input.accent ?? tpl.accent;
+  const onAcc = onAccent(accent);
+  /* the accent used for text on white paper: a pale colour is darkened until it can be read */
+  const accentText = (() => { let [r, g, b] = hex(accent); let c = accent; let k = 0; while (lum(c) > 0.2 && k++ < 20) { r *= 0.9; g *= 0.9; b *= 0.9; c = '#' + [r, g, b].map((v) => Math.round(v * 255).toString(16).padStart(2, '0')).join(''); } return c; })();
+  const pdf = await PDFDocument.create();
+  pdf.setTitle(`${info.title} ${input.number}`); pdf.setProducer('CORTEXA Office'); pdf.setCreator('CORTEXA Office'); pdf.setAuthor(input.issuer.name);
+  const ink = new Ink(); await ink.load(pdf, fonts);
+  let logo: PDFImage | null = null;
+  if (input.issuer.logo) { try { logo = input.issuer.logo.type === 'png' ? await pdf.embedPng(input.issuer.logo.bytes) : await pdf.embedJpg(input.issuer.logo.bytes); } catch { logo = null; } }
+
+  const { w: W, h: H } = A5;
+  const ML = tpl.header === 'sidebar' ? 38 : 30, MR = 30, CW = W - ML - MR;
+  const BOTTOM = 46;
+  const fs = tpl.compact ? 7.6 : 8.6;                 // body size
+  const lh = fs + 3.2;
+  const cur = input.currency;
+  const money = (n: number) => formatMoney(n, cur);
+  const T = resolveTotals(input);
+  const pages: PDFPage[] = [];
+  let page!: PDFPage; let y = 0;                       // y is measured upward from the page bottom
+
+  const rect = (x: number, yy: number, w: number, h: number, o: { fill?: string; stroke?: string; sw?: number; opacity?: number }) =>
+    page.drawRectangle({ x, y: yy, width: w, height: h, color: o.fill ? col(o.fill) : undefined, borderColor: o.stroke ? col(o.stroke) : undefined, borderWidth: o.stroke ? o.sw ?? 0.6 : 0, opacity: o.opacity });
+  const hline = (x1: number, x2: number, yy: number, c = RULE, w = 0.6) => page.drawLine({ start: { x: x1, y: yy }, end: { x: x2, y: yy }, thickness: w, color: col(c) });
+  const text = (s: string, x: number, yy: number, size: number, o: Parameters<Ink['draw']>[5] = {}) => ink.draw(page, s, x, yy, size, o);
+
+  const mark = (x: number, top: number, size: number, tone: 'accent' | 'light') => {
+    const fill = tone === 'accent' ? accent : '#FFFFFF'; const fg = tone === 'accent' ? onAcc : accent;
+    if (logo) {
+      const k = Math.min(size / logo.width, size / logo.height);
+      const w = logo.width * k, h = logo.height * k;
+      if (tone === 'light') rect(x - 2, top - size - 2, w + 4, size + 4, { fill: '#FFFFFF' });
+      page.drawImage(logo, { x, y: top - h, width: w, height: h });
+      return w;
+    }
+    const r = size * 0.2;
+    page.drawSvgPath(`M ${r} 0 H ${size - r} Q ${size} 0 ${size} ${r} V ${size - r} Q ${size} ${size} ${size - r} ${size} H ${r} Q 0 ${size} 0 ${size - r} V ${r} Q 0 0 ${r} 0 Z`, { x, y: top, color: col(fill) });
+    const m = (input.issuer.monogram || input.issuer.name).replace(/[^\p{L}\p{N}]/gu, '').slice(0, 3).toUpperCase();
+    const fsz = m.length > 2 ? size * 0.3 : size * 0.38;
+    text(m, x + size / 2, top - size / 2 - fsz * 0.34, fsz, { w: 'bold', color: fg, align: 'center' });
+    return size;
+  };
+  const contactLines = () => {
+    const i = input.issuer; const a = [...(i.address ?? [])];
+    const c = [i.email, i.phone, i.website].filter(Boolean).join('   ');
+    return [...a, ...(c ? [c] : []), ...(i.taxId ? [`Tax ID ${i.taxId}`] : [])];
+  };
+
+  /* a long title (Statement of account) is reduced to fit beside the organisation name */
+  const fitSize = (str: string, want: number, avail: number) => { let sz = want; while (sz > 8 && ink.width(str, sz, 'bold') > avail) sz -= 0.5; return sz; };
+  const header = (): number => {
+    const top = H - 28; const i = input.issuer;
+    const title = info.title.toUpperCase();
+    if (tpl.header === 'bar') {
+      const bh = 62; rect(0, H - bh, W, bh, { fill: accent });
+      const mw = mark(ML, H - 14, 34, 'light');
+      text(i.name, ML + mw + 10, H - 32, 12, { w: 'bold', color: onAcc });
+      { const av = W - MR - (ML + mw + 10 + ink.width(i.name, 12, 'bold')) - 12; text(title, W - MR, H - 34, fitSize(title, 15, av), { w: 'bold', color: onAcc, align: 'right' }); }
+      let yy = H - bh - 13; for (const l of contactLines()) { text(l, ML, yy, 7.2, { color: FAINT }); yy -= 9.4; }
+      return yy - 4;
+    }
+    if (tpl.header === 'centered') {
+      const mw = mark(W / 2 - 19, top + 6, 38, 'accent'); void mw;
+      let yy = top - 46; text(i.name, W / 2, yy, 12.5, { w: 'bold', align: 'center' }); yy -= 12;
+      for (const l of contactLines()) { for (const wl of ink.wrap(l, 7.2, CW)) { text(wl, W / 2, yy, 7.2, { color: FAINT, align: 'center' }); yy -= 9.4; } }
+      yy -= 3; hline(ML, W - MR, yy, accent, 1.4); hline(ML, W - MR, yy - 2.6, accent, 0.4);
+      yy -= 18; text(title, W / 2, yy, 12.5, { w: 'bold', color: accentText, align: 'center' });
+      return yy - 12;
+    }
+    if (tpl.header === 'split') {
+      const mw = mark(ML, top + 4, 32, 'accent');
+      text(i.name, ML + mw + 9, top - 12, 11, { w: 'bold' });
+      let yy = top - 44; for (const l of contactLines().slice(0, 4)) { for (const wl of ink.wrap(l, 7.2, CW * 0.5)) { text(wl, ML, yy, 7.2, { color: FAINT }); yy -= 9.4; } }
+      text(title, W - MR, top - 4, 8.2, { w: 'bold', color: FAINT, align: 'right' });
+      text(input.number, W - MR, top - 24, 17, { w: 'bold', color: accentText, align: 'right' });
+      yy -= 3; hline(ML, W - MR, yy, accent, 1.2); return yy - 12;
+    }
+    if (tpl.header === 'boxed') {
+      const bh = 58; rect(ML, top - bh + 6, CW, bh, { stroke: accent, sw: 1 });
+      const mw = mark(ML + 8, top - 2, 34, 'accent');
+      text(i.name, ML + mw + 18, top - 16, 11, { w: 'bold' });
+      let yy = top - 28; for (const l of contactLines().slice(0, 3)) { text(l, ML + mw + 18, yy, 7, { color: FAINT }); yy -= 9; }
+      const tw = Math.max(86, ink.width(title, 11, 'bold') + 20);
+      rect(W - MR - tw, top - bh + 6, tw, bh, { fill: accent });
+      text(title, W - MR - tw / 2, top - bh / 2 + 3, 11, { w: 'bold', color: onAcc, align: 'center' });
+      return top - bh - 8;
+    }
+    if (tpl.header === 'sidebar') rect(0, 0, 14, H, { fill: accent });
+    const mw = mark(ML, top + 4, 34, 'accent');
+    text(i.name, ML + mw + 9, top - 10, 11.5, { w: 'bold' });
+    let yy = top - 22; for (const l of contactLines().slice(0, 4)) { for (const wl of ink.wrap(l, 7.2, CW * 0.55 - mw)) { text(wl, ML + mw + 9, yy, 7.2, { color: FAINT }); yy -= 9.2; } }
+    { const av = W - MR - (ML + mw + 9 + ink.width(i.name, 11.5, 'bold')) - 12; text(title, W - MR, top - 8, fitSize(title, 15, av), { w: 'bold', color: accentText, align: 'right' }); }
+    yy = Math.min(yy, top - 36) - 4; hline(ML, W - MR, yy, accent, 1.2); return yy - 12;
+  };
+
+  const continued = (): number => {
+    if (tpl.header === 'sidebar') rect(0, 0, 14, H, { fill: accent });
+    const yy = H - 36;
+    text(input.issuer.name, ML, yy, 9, { w: 'bold' });
+    text(`${info.title} ${input.number} (continued)`, W - MR, yy, 8, { color: FAINT, align: 'right' });
+    hline(ML, W - MR, yy - 7, accent, 1); return yy - 22;
+  };
+
+  const newPage = (first = false) => { page = pdf.addPage([W, H]); pages.push(page); y = first ? header() : continued(); };
+  const ensure = (h: number, redraw?: () => void) => { if (y - h < BOTTOM) { newPage(); redraw?.(); } };
+
+  /* ---------- party and meta ---------- */
+  const partyAndMeta = () => {
+    const c = input.client; const colW = CW * 0.52; const startY = y;
+    text(info.partyLabel.toUpperCase(), ML, y, 6.8, { w: 'bold', color: accentText }); let ly = y - 12;
+    text(c.name, ML, ly, fs + 1.2, { w: 'bold' }); ly -= lh + 1;
+    for (const a of [...(c.address ?? []), ...[c.email, c.phone].filter(Boolean) as string[], ...(c.taxId ? [`Tax ID ${c.taxId}`] : [])]) {
+      for (const wl of ink.wrap(a, fs - 0.6, colW)) { text(wl, ML, ly, fs - 0.6, { color: SOFT }); ly -= lh - 0.6; }
+    }
+    const rows: [string, string][] = [[info.numberLabel, input.number], [info.dateLabel, fmtDay(input.issueDate)]];
+    if (info.dueLabel && input.dueDate) rows.push([info.dueLabel, fmtDay(input.dueDate)]);
+    if (input.reference) rows.push(['Reference', input.reference]);
+    const rx = W - MR; let ry = startY - 12; const labW = 62;
+    for (const [k, v] of rows) {
+      const vl = ink.wrap(v, fs, CW * 0.46 - labW);
+      text(k, rx - (CW * 0.46 - labW) - 6, ry, fs - 0.8, { color: FAINT, align: 'right' });
+      for (const l of vl) { text(l, rx, ry, fs, { w: 'bold', align: 'right' }); ry -= lh; }
+    }
+    y = Math.min(ly, ry) - 8;
+  };
+
+  /* ---------- items table ---------- */
+  const priced = info.priced;
+  /* column widths follow the real figures, so large amounts never collide with the neighbouring column */
+  const nf = fs;
+  const wAmt = Math.max(ink.width('AMOUNT', 7, 'bold'), ...input.lines.map((l) => ink.width(money(lineTotal(l)), nf, 'bold'))) + 10;
+  const wUnit = Math.max(ink.width('UNIT PRICE', 7, 'bold'), ...input.lines.map((l) => ink.width(money(l.unitMinor), nf))) + 10;
+  const wQty = Math.max(ink.width(priced ? 'QTY' : 'QUANTITY', 7, 'bold'), ...input.lines.map((l) => ink.width(`${fmtQty(l.qty)}${l.unit ? ' ' + l.unit : ''}`, nf))) + 10;
+  const cols = priced
+    ? { n: ML, d: ML + (tpl.table === 'grid' ? 20 : 16), a: ML + CW, u: ML + CW - wAmt, q: ML + CW - wAmt - wUnit }
+    : { n: ML, d: ML + 18, a: ML + CW, u: 0, q: ML + CW - 4 };
+  const qtyRight = cols.q;
+  const descW = cols.q - wQty - (cols.d) - 4;
+  const tableHead = () => {
+    const hh = 17;
+    if (tpl.table === 'filled') rect(ML, y - hh + 5, CW, hh, { fill: accent });
+    if (tpl.table === 'grid') { rect(ML, y - hh + 5, CW, hh, { fill: TINT, stroke: accent, sw: 0.7 }); }
+    const hc = tpl.table === 'filled' ? onAcc : tpl.table === 'plain' ? SOFT : accentText;
+    const ty = y - 6.5;
+    text('#', cols.n + 3, ty, 7, { w: 'bold', color: hc }); text('DESCRIPTION', cols.d, ty, 7, { w: 'bold', color: hc });
+    text(priced ? 'QTY' : 'QUANTITY', qtyRight, ty, 7, { w: 'bold', color: hc, align: 'right' });
+    if (priced) { text('UNIT PRICE', cols.u, ty, 7, { w: 'bold', color: hc, align: 'right' }); text('AMOUNT', cols.a - 3, ty, 7, { w: 'bold', color: hc, align: 'right' }); }
+    if (tpl.table === 'underline') hline(ML, ML + CW, y - hh + 5, accent, 1); if (tpl.table === 'plain') hline(ML, ML + CW, y - hh + 5, INK, 0.8);
+    y -= hh + 3;
+  };
+  const itemsTable = () => {
+    tableHead();
+    input.lines.forEach((l, idx) => {
+      const dl = ink.wrap(l.description, fs, descW, 'regular'); const det = l.detail ? ink.wrap(l.detail, fs - 1.2, descW) : [];
+      const rh = dl.length * lh + det.length * (lh - 1.4) + 6;
+      if (y - rh < BOTTOM + 8) { newPage(); tableHead(); }
+      const top = y;
+      if (tpl.table === 'zebra' && idx % 2 === 0) rect(ML, top - rh + 3.6, CW, rh, { fill: TINT });
+      if (tpl.table === 'grid') { rect(ML, top - rh + 3.6, CW, rh, { stroke: RULE, sw: 0.5 }); }
+      let ty = top - 6.4;
+      text(String(idx + 1), cols.n + 3, ty, fs - 0.6, { color: FAINT });
+      let dy = ty; for (const s of dl) { text(s, cols.d, dy, fs); dy -= lh; }
+      for (const s of det) { text(s, cols.d, dy + 1, fs - 1.2, { color: FAINT }); dy -= lh - 1.4; }
+      text(`${fmtQty(l.qty)}${l.unit ? ' ' + l.unit : ''}`, qtyRight, ty, fs, { align: 'right' });
+      if (priced) { text(money(l.unitMinor), cols.u, ty, fs, { align: 'right' }); text(money(lineTotal(l)), cols.a - 3, ty, fs, { w: 'bold', align: 'right' }); }
+      if (tpl.table === 'underline' || tpl.table === 'plain' || tpl.table === 'zebra') hline(ML, ML + CW, top - rh + 3.6, RULE, 0.4);
+      y = top - rh;
+    });
+    y -= 6;
+  };
+
+  /* ---------- totals ---------- */
+  const totalsBlock = () => {
+    const rows: { k: string; v: string; strong?: boolean; tone?: 'neg' }[] = [{ k: 'Subtotal', v: money(T.subtotal) }];
+    if (T.discount) rows.push({ k: input.discount?.type === 'percent' ? `Discount (${input.discount.value}%)` : 'Discount', v: `-${money(T.discount)}`, tone: 'neg' });
+    if (input.tax && input.tax.ratePct > 0) rows.push({ k: `${input.tax.label} (${input.tax.ratePct}%${input.tax.inclusive ? ' incl.' : ''})`, v: money(T.tax) });
+    const totalLabel = input.kind === 'credit_note' ? 'Credit total' : input.kind === 'payment_voucher' ? 'Amount paid' : 'Total';
+    const settled = ['receipt', 'donation_receipt', 'fee_receipt'].includes(input.kind);
+    const showAmountBox = tpl.amountBox && settled;
+    rows.push({ k: totalLabel, v: money(T.total), strong: true });
+    if (T.paid > 0 && !settled && input.kind !== 'payment_voucher') { rows.push({ k: 'Paid', v: `-${money(T.paid)}` }); rows.push({ k: 'Balance due', v: money(T.balance), strong: true }); }
+    if (settled && T.balance > 0) rows.push({ k: 'Balance outstanding', v: money(T.balance), strong: true });
+    const bw = tpl.totals === 'band' ? CW * 0.62 : CW * 0.5; const bx = ML + CW - bw;
+    const need = rows.length * 15 + 14 + (showAmountBox ? 40 : 0);
+    ensure(need);
+    if (showAmountBox) {
+      rect(ML, y - 30, CW, 34, { fill: tpl.header === 'bar' || tpl.totals === 'band' ? accent : TINT, stroke: accent, sw: 0.8 });
+      const fg = tpl.header === 'bar' || tpl.totals === 'band' ? onAcc : INK;
+      text(settled && T.balance <= 0 ? 'AMOUNT RECEIVED' : 'AMOUNT RECEIVED TO DATE', ML + 10, y - 17, 7.4, { w: 'bold', color: fg });
+      text(money(T.paid), ML + CW - 10, y - 20, 15, { w: 'bold', color: fg, align: 'right' });
+      y -= 44;
+    }
+    if (tpl.totals === 'box') rect(bx - 6, y - rows.length * 15 + 8, bw + 6, rows.length * 15 + 4, { stroke: accent, sw: 0.8 });
+    rows.forEach((r, i) => {
+      const last = r.strong && i === rows.length - 1 || (r.strong && r.k.startsWith('Balance'));
+      if (tpl.totals === 'band' && r.strong && i === rows.length - 1) { rect(bx - 6, y - 5, bw + 6, 17, { fill: accent }); }
+      const fg = tpl.totals === 'band' && r.strong && i === rows.length - 1 ? onAcc : r.tone === 'neg' ? '#9B1C1C' : INK;
+      text(r.k, bx, y, last ? fs + 0.6 : fs, { w: r.strong ? 'bold' : 'regular', color: r.strong ? fg : r.tone === 'neg' ? fg : SOFT });
+      text(r.v, ML + CW - 3, y, last ? fs + 1.6 : fs, { w: r.strong ? 'bold' : 'regular', color: fg, align: 'right' });
+      y -= 15;
+    });
+    y -= 4;
+    if (info.shows.words && T.total > 0) {
+      const target = settled && T.paid > 0 ? T.paid : T.total;
+      const wl = ink.wrap(`${amountInWords(target, cur)}.`, fs - 0.6, CW - 76);
+      ensure(wl.length * (lh - 0.6) + 8);
+      text('IN WORDS', ML, y, 6.8, { w: 'bold', color: accentText });
+      let wy = y; for (const s of wl) { text(s, ML + 50, wy, fs - 0.6, { color: SOFT }); wy -= lh - 0.6; }
+      y = wy - 4;
+    }
+  };
+
+  const paymentBlock = () => {
+    const p = input.payment; const rows: string[] = [];
+    if (info.shows.payment && (p?.method || p?.reference)) { if (p?.method) rows.push(`Payment method: ${p.method}`); if (p?.reference) rows.push(`Payment reference: ${p.reference}`); }
+    if (info.shows.bank && input.bankLines?.length) rows.push(...input.bankLines);
+    if (!rows.length) return;
+    const title = info.shows.bank && input.bankLines?.length ? 'PAYMENT DETAILS' : 'PAYMENT';
+    const lines = rows.flatMap((r) => ink.wrap(r, fs - 0.4, CW - 16));
+    const h = lines.length * (lh - 0.4) + 20; ensure(h);
+    rect(ML, y - h + 8, CW, h, { fill: TINT });
+    text(title, ML + 8, y - 4, 6.8, { w: 'bold', color: accentText });
+    let yy = y - 15; for (const l of lines) { text(l, ML + 8, yy, fs - 0.4, { color: INK }); yy -= lh - 0.4; }
+    y -= h + 4;
+  };
+
+  const notesBlock = () => {
+    for (const [label, body] of [['NOTES', input.notes], ['TERMS', input.terms]] as const) {
+      if (!body?.trim()) continue;
+      const wl = ink.wrap(body, fs - 0.8, CW); ensure(wl.length * (lh - 1) + 14);
+      text(label, ML, y, 6.8, { w: 'bold', color: accentText }); y -= 10;
+      for (const s of wl) { text(s, ML, y, fs - 0.8, { color: SOFT }); y -= lh - 1; }
+      y -= 5;
+    }
+  };
+
+  const signatureBlock = () => {
+    if (!info.shows.signature) return;
+    const s = input.signatory ?? {}; ensure(46); y -= 16;
+    const lw = (CW - 24) / 2;
+    const frame = tpl.signatureFrame;
+    for (let i = 0; i < 2; i++) {
+      const x = ML + i * (lw + 24);
+      if (frame) rect(x, y - 6, lw, 48, { stroke: RULE, sw: 0.6 }); else hline(x, x + lw, y, INK, 0.6);
+      const label = i === 0 ? (s.label ?? (['receipt', 'donation_receipt', 'fee_receipt', 'payment_voucher'].includes(input.kind) ? 'Received by' : input.kind === 'delivery_note' ? 'Received by (client)' : 'Authorised signature')) : 'Date';
+      text(label, x + (frame ? 4 : 0), y - (frame ? 1 : 9), 6.8, { color: FAINT });
+      if (i === 0 && (s.name || s.title)) text([s.name, s.title].filter(Boolean).join(', '), x + (frame ? 4 : 0), y - (frame ? 34 : 19), 7.6, { w: 'bold' });
+    }
+    y -= 46;
+  };
+
+  /* ---------- statement ---------- */
+  const statement = () => {
+    const rows = input.statementRows!;
+    let run = 0; const balances = rows.map((r) => (run += r.debitMinor - r.creditMinor));
+    const wBal = Math.max(ink.width('BALANCE', 7, 'bold'), ...balances.map((b) => ink.width(money(b), fs, 'bold'))) + 10;
+    const wCr = Math.max(ink.width('CREDIT', 7, 'bold'), ...rows.map((r) => (r.creditMinor ? ink.width(money(r.creditMinor), fs) : 0))) + 10;
+    const wDb = Math.max(ink.width('DEBIT', 7, 'bold'), ...rows.map((r) => (r.debitMinor ? ink.width(money(r.debitMinor), fs) : 0))) + 10;
+    const c = { d: ML, t: ML + 52, bal: ML + CW, cr: ML + CW - wBal, db: ML + CW - wBal - wCr };
+    const head = () => {
+      const hh = 17; if (tpl.table === 'filled') rect(ML, y - hh + 5, CW, hh, { fill: accent });
+      const hc = tpl.table === 'filled' ? onAcc : accentText;
+      text('DATE', c.d + 2, y - 6.5, 7, { w: 'bold', color: hc }); text('DESCRIPTION', c.t, y - 6.5, 7, { w: 'bold', color: hc });
+      text('DEBIT', c.db, y - 6.5, 7, { w: 'bold', color: hc, align: 'right' }); text('CREDIT', c.cr, y - 6.5, 7, { w: 'bold', color: hc, align: 'right' }); text('BALANCE', c.bal - 2, y - 6.5, 7, { w: 'bold', color: hc, align: 'right' });
+      if (tpl.table !== 'filled') hline(ML, ML + CW, y - hh + 5, accent, 1); y -= hh + 3;
+    };
+    head(); let bal = 0;
+    rows.forEach((r, idx) => {
+      bal += r.debitMinor - r.creditMinor; const dl = ink.wrap(r.description, fs, c.db - wDb - c.t - 4); const rh = dl.length * lh + 5;
+      if (y - rh < BOTTOM + 8) { newPage(); head(); }
+      if (tpl.table === 'zebra' && idx % 2 === 0) rect(ML, y - rh + 3.6, CW, rh, { fill: TINT });
+      const ty = y - 6.4; text(fmtDay(r.date), c.d + 2, ty, fs - 0.8, { color: SOFT });
+      let dy = ty; for (const s of dl) { text(s, c.t, dy, fs); dy -= lh; }
+      if (r.debitMinor) text(money(r.debitMinor), c.db, ty, fs, { align: 'right' }); if (r.creditMinor) text(money(r.creditMinor), c.cr, ty, fs, { align: 'right' });
+      text(money(bal), c.bal - 2, ty, fs, { w: 'bold', align: 'right' }); hline(ML, ML + CW, y - rh + 3.6, RULE, 0.4); y -= rh;
+    });
+    y -= 8; ensure(40);
+    rect(ML + CW * 0.45, y - 24, CW * 0.55, 30, { fill: tpl.totals === 'band' || tpl.header === 'bar' ? accent : TINT, stroke: accent, sw: 0.8 });
+    const fg = tpl.totals === 'band' || tpl.header === 'bar' ? onAcc : INK;
+    text(bal > 0 ? 'BALANCE DUE' : bal < 0 ? 'CREDIT BALANCE' : 'BALANCE', ML + CW * 0.45 + 10, y - 13, 7.4, { w: 'bold', color: fg });
+    text(money(Math.abs(bal)), ML + CW - 10, y - 15, 13, { w: 'bold', color: fg, align: 'right' }); y -= 38;
+  };
+
+  /* ---------- letter ---------- */
+  const letter = () => {
+    if (input.subject) { for (const s of ink.wrap(input.subject, fs + 1.4, CW, 'bold')) { text(s, ML, y, fs + 1.4, { w: 'bold' }); y -= lh + 2; } y -= 4; }
+    for (const para of input.body ?? []) {
+      if (!para.trim()) continue;
+      for (const s of ink.wrap(para, fs + 0.4, CW)) { ensure(lh + 4); text(s, ML, y, fs + 0.4); y -= lh + 1.4; }
+      y -= 6;
+    }
+    y -= 6;
+  };
+
+  /* ---------- compose ---------- */
+  newPage(true);
+  partyAndMeta();
+  if (info.family === 'items') { itemsTable(); if (priced) totalsBlock(); paymentBlock(); notesBlock(); signatureBlock(); }
+  else if (info.family === 'statement') { statement(); notesBlock(); }
+  else { letter(); signatureBlock(); notesBlock(); }
+
+  /* ---------- paid stamp ---------- */
+  if (tpl.stamp && priced && T.total > 0 && T.balance <= 0) {
+    const p0 = pages[0]; const f = ink.faces.bold[0].font; const s = 54; const w = f.widthOfTextAtSize('PAID', s);
+    p0.drawText('PAID', { x: W / 2 - w / 2 * Math.cos(0.45) + 12, y: H * 0.42, size: s, font: f, color: col('#0F5C4D'), opacity: 0.16, rotate: degrees(24) });
+  }
+
+  /* ---------- footers ---------- */
+  const n = pages.length;
+  pages.forEach((p, i) => {
+    page = p; const fy = 26;
+    if (tpl.footer === 'band') { rect(0, 0, W, 38, { fill: accent }); }
+    else if (tpl.footer === 'rule') hline(ML, W - MR, fy + 12, RULE, 0.6);
+    const fg = tpl.footer === 'band' ? onAcc : FAINT;
+    const left = [input.issuer.name, input.issuer.email, input.issuer.phone].filter(Boolean).join('  |  ');
+    text(left, ML, fy, 6.8, { color: fg });
+    text(`Page ${i + 1} of ${n}`, W - MR, fy, 6.8, { color: fg, align: 'right' });
+  });
+
+  return { bytes: await pdf.save(), pages: n };
+}

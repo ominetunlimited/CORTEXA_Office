@@ -1,0 +1,278 @@
+/* Issue documents: invoices, receipts and other client-facing documents as A5 PDFs.
+   Generated on the device, so it works offline once the fonts are cached. Filing a copy in Documents uses the
+   ordinary document register, so it is numbered, permissioned and audited like every other record. */
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useStore } from '../lib/store';
+import { Field, Seg, Toggle, EmptyState } from './ui';
+import { IcDownload, IcFile, IcPlus, IcTrash } from './icons';
+import { KINDS, KIND_LIST, amountInWords, parseMoney, resolveTotals, formatMoney, validateInput, type DocKind, type DocInput, type Line, type StatementRow } from '../docs/model';
+import { TEMPLATES, defaultTemplateFor } from '../docs/templates';
+import { addressLines, asHex, logoFromDataUrl, makePdf, readDefaults, saveDefaults } from '../docs/browser';
+
+const today = () => new Date().toISOString().slice(0, 10);
+const plusDays = (n: number) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
+interface LineRow { description: string; detail: string; qty: string; unit: string; price: string }
+interface StmtRow { date: string; description: string; debit: string; credit: string }
+const emptyLine = (): LineRow => ({ description: '', detail: '', qty: '1', unit: '', price: '' });
+
+export function IssueDocuments() {
+  const { org, me, db, departments, addDocument, toast } = useStore();
+  const orgId = org?.id ?? me?.orgId ?? '';
+  const saved = useMemo(() => readDefaults(orgId), [orgId]);
+  const [kind, setKind] = useState<DocKind>('invoice');
+  const info = KINDS[kind];
+  const [templateId, setTemplateId] = useState(saved.templateId ?? 'inv-classic');
+  const [accent, setAccent] = useState(saved.accent ?? '');
+  const [number, setNumber] = useState('');
+  const [issueDate, setIssueDate] = useState(today());
+  const [dueDate, setDueDate] = useState(plusDays(30));
+  const [reference, setReference] = useState('');
+  const [client, setClient] = useState({ name: '', address: '', email: '', phone: '', taxId: '' });
+  const [lines, setLines] = useState<LineRow[]>([emptyLine()]);
+  const [stmt, setStmt] = useState<StmtRow[]>([{ date: today(), description: '', debit: '', credit: '' }]);
+  const [discType, setDiscType] = useState<'percent' | 'amount'>('percent');
+  const [disc, setDisc] = useState('');
+  const [taxLabel, setTaxLabel] = useState(saved.taxLabel ?? 'VAT');
+  const [taxRate, setTaxRate] = useState(saved.taxRate ?? '');
+  const [taxInc, setTaxInc] = useState(saved.taxInclusive ?? false);
+  const [payMethod, setPayMethod] = useState('');
+  const [payRef, setPayRef] = useState('');
+  const [paid, setPaid] = useState('');
+  const [bank, setBank] = useState(saved.bank ?? '');
+  const [notes, setNotes] = useState(saved.notes ?? '');
+  const [terms, setTerms] = useState(saved.terms ?? '');
+  const [subject, setSubject] = useState('');
+  const [body, setBody] = useState('');
+  const [signName, setSignName] = useState(saved.signName ?? me?.name ?? '');
+  const [signTitle, setSignTitle] = useState(saved.signTitle ?? '');
+  const [busy, setBusy] = useState<'' | 'preview' | 'download' | 'file'>('');
+  const [error, setError] = useState('');
+  const [previewUrl, setPreviewUrl] = useState('');
+  const [pages, setPages] = useState(0);
+  const canInline = typeof navigator !== 'undefined' && (navigator as Navigator & { pdfViewerEnabled?: boolean }).pdfViewerEnabled === true;
+  const currency = org?.currency ?? { code: 'NGN', symbol: '₦' };
+
+  /* a suggested number; the document register gives the permanent file number when a copy is filed */
+  useEffect(() => {
+    const year = new Date().getFullYear();
+    setNumber(`${org?.refPrefix ?? 'ORG'}/${info.numberCode}/${year}/${String(Date.now() % 10000).padStart(4, '0')}`);
+    setTemplateId((t) => { const fam = TEMPLATES.find((x) => x.id === t)?.family; const want = defaultTemplateFor(kind).startsWith('rcp') ? 'receipt' : 'invoice'; return fam === want ? t : defaultTemplateFor(kind); });
+  }, [kind, org?.refPrefix]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const build = (): { input: DocInput | null; problems: string[] } => {
+    const problems: string[] = [];
+    const parsedLines: Line[] = lines.filter((l) => l.description.trim() || l.price.trim()).map((l, i) => {
+      const unit = info.priced ? parseMoney(l.price) : 0;
+      if (unit === null) problems.push(`Line ${i + 1}: the price must be an amount such as 12,500.00.`);
+      const qty = Number(l.qty);
+      return { description: l.description, detail: l.detail || undefined, qty: Number.isFinite(qty) ? qty : 0, unit: l.unit || undefined, unitMinor: unit ?? 0 };
+    });
+    const rows: StatementRow[] = stmt.filter((r) => r.description.trim() || r.debit || r.credit).map((r, i) => {
+      const d = r.debit ? parseMoney(r.debit) : 0, c = r.credit ? parseMoney(r.credit) : 0;
+      if (d === null || c === null) problems.push(`Statement row ${i + 1}: use plain amounts such as 5,000.00.`);
+      return { date: r.date, description: r.description, debitMinor: d ?? 0, creditMinor: c ?? 0 };
+    });
+    const dm = disc ? (discType === 'percent' ? Number(disc) : parseMoney(disc)) : 0;
+    if (dm === null || (typeof dm === 'number' && !Number.isFinite(dm))) problems.push('The discount is not a valid number.');
+    const rate = taxRate ? Number(taxRate) : 0;
+    if (!Number.isFinite(rate)) problems.push('The tax rate is not a valid number.');
+    const paidMinor = paid ? parseMoney(paid) : undefined;
+    if (paid && paidMinor === null) problems.push('The amount received must be an amount such as 12,500.00.');
+    if (problems.length) return { input: null, problems };
+    const i = org;
+    const input: DocInput = {
+      kind, templateId, number, issueDate, dueDate: info.dueLabel && dueDate ? dueDate : undefined, reference: reference || undefined, currency,
+      issuer: { name: i?.name ?? '', monogram: i?.logoInitials ?? '', address: addressLines(i?.address), email: i?.email, phone: i?.phone, website: i?.website, logo: logoFromDataUrl(i?.logoUrl) },
+      accent: asHex(accent), client: { name: client.name, address: client.address.split(/\r?\n/).map((s) => s.trim()).filter(Boolean), email: client.email || undefined, phone: client.phone || undefined, taxId: client.taxId || undefined },
+      lines: parsedLines, statementRows: rows,
+      discount: dm ? { type: discType, value: dm as number } : undefined,
+      tax: rate > 0 ? { label: taxLabel || 'Tax', ratePct: rate, inclusive: taxInc } : undefined,
+      payment: { method: payMethod || undefined, reference: payRef || undefined, paidMinor: paidMinor ?? undefined },
+      bankLines: bank.split(/\r?\n/).map((s) => s.trim()).filter(Boolean), notes: notes || undefined, terms: terms || undefined,
+      body: body.split(/\n{1,}/).map((s) => s.trim()).filter(Boolean), subject: subject || undefined,
+      signatory: { name: signName || undefined, title: signTitle || undefined },
+    };
+    return { input, problems: validateInput(input) };
+  };
+  const built = build(); const input = built.input; const problems = built.problems;
+  const totals = input && info.family === 'items' ? resolveTotals(input) : null;
+
+  /* live preview, regenerated shortly after the person stops typing */
+  const seq = useRef(0);
+  useEffect(() => {
+    if (!canInline) return;
+    if (!input || problems.length) { setPreviewUrl(''); return; }
+    const n = ++seq.current; setBusy((b) => b || 'preview');
+    const t = setTimeout(async () => {
+      try { const r = await makePdf(input); if (n !== seq.current) return; setPreviewUrl((old) => { if (old) URL.revokeObjectURL(old); return URL.createObjectURL(r.blob); }); setPages(r.pages); setError(''); }
+      catch (e) { if (n === seq.current) setError(e instanceof Error ? e.message : 'The preview could not be made.'); }
+      finally { if (n === seq.current) setBusy((b) => (b === 'preview' ? '' : b)); }
+    }, 600);
+    return () => clearTimeout(t);
+  }, [JSON.stringify(input), problems.length, canInline]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => { if (previewUrl) URL.revokeObjectURL(previewUrl); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const fileName = `${info.title} ${number}`.replace(/[^\p{L}\p{N} ._-]+/gu, '-').replace(/\s+/g, ' ').trim() + '.pdf';
+  const remember = () => saveDefaults(orgId, { templateId, accent, taxLabel, taxRate, taxInclusive: taxInc, bank, terms, notes, signName, signTitle });
+  const make = async (): Promise<Blob | null> => {
+    if (!input || problems.length) { setError(problems[0] ?? 'Check the form.'); return null; }
+    try { const r = await makePdf(input); setPages(r.pages); setError(''); return r.blob; } catch (e) { setError(e instanceof Error ? e.message : 'The document could not be made.'); return null; }
+  };
+  const download = async () => {
+    setBusy('download'); const b = await make(); setBusy('');
+    if (!b) return;
+    const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = fileName; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    remember(); toast(`${fileName} downloaded`);
+  };
+  const file = async () => {
+    setBusy('file'); const b = await make();
+    if (!b) { setBusy(''); return; }
+    const f = new File([b], fileName, { type: 'application/pdf' });
+    const dept = departments.find((d) => /financ|account|bursar|treasur/i.test(d.name));
+    const r = await addDocument({ title: `${info.title} ${number}: ${client.name}`, category: 'Financial', fileName, sizeKb: Math.max(1, Math.round(f.size / 1024)), file: f, departmentId: dept?.id, security: 'Confidential' });
+    setBusy(''); if (r) remember();
+  };
+
+  const setLine = (i: number, p: Partial<LineRow>) => setLines((ls) => ls.map((l, k) => (k === i ? { ...l, ...p } : l)));
+  const setRow = (i: number, p: Partial<StmtRow>) => setStmt((rs) => rs.map((r, k) => (k === i ? { ...r, ...p } : r)));
+  const templates = TEMPLATES.filter((t) => (defaultTemplateFor(kind).startsWith('rcp') ? t.family === 'receipt' : t.family === 'invoice'));
+  const settled = ['receipt', 'donation_receipt', 'fee_receipt', 'payment_voucher'].includes(kind);
+
+  if (!org) return <EmptyState icon={<IcFile size={20} />} title="No organisation" body="Sign in to an organisation to issue documents." />;
+  return (
+    <div className="grid lg:grid-cols-[minmax(0,1fr)_minmax(0,420px)] gap-4 items-start">
+      <div className="space-y-4 min-w-0">
+        <div className="card p-4">
+          <p className="label mb-2">What are you issuing?</p>
+          <div className="grid grid-cols-2 md:grid-cols-3 gap-2" role="radiogroup" aria-label="Document type">
+            {KIND_LIST.map((k) => (
+              <button key={k.kind} type="button" role="radio" aria-checked={kind === k.kind} onClick={() => setKind(k.kind)}
+                className={`text-left rounded-lg border p-2.5 transition ${kind === k.kind ? 'border-steel-500 bg-steel-50 ring-1 ring-steel-500' : 'border-line hover:bg-line-soft'}`}>
+                <span className="block text-[13px] font-semibold">{k.short}</span>
+                <span className="block text-[11px] text-ink-faint leading-snug mt-0.5">{k.hint}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="card p-4 space-y-3">
+          <div className="grid sm:grid-cols-2 gap-3">
+            <Field label={info.numberLabel} req hint="Suggested. The filed copy also receives its own file number in the register."><input className="input" aria-label={info.numberLabel} value={number} onChange={(e) => setNumber(e.target.value)} /></Field>
+            <Field label={info.dateLabel} req><input type="date" className="input" aria-label={info.dateLabel} value={issueDate} onChange={(e) => setIssueDate(e.target.value)} /></Field>
+            {info.dueLabel && <Field label={info.dueLabel}><input type="date" className="input" aria-label={info.dueLabel} value={dueDate} onChange={(e) => setDueDate(e.target.value)} /></Field>}
+            <Field label="Reference" hint="Client PO, invoice being credited, matter and so on."><input className="input" aria-label="Reference" value={reference} onChange={(e) => setReference(e.target.value)} /></Field>
+          </div>
+          <p className="label pt-1">{info.partyLabel}</p>
+          <div className="grid sm:grid-cols-2 gap-3">
+            <Field label="Name" req><input className="input" aria-label="Client name" value={client.name} onChange={(e) => setClient({ ...client, name: e.target.value })} /></Field>
+            <Field label="Address" hint="One line per row."><textarea className="input min-h-[68px]" aria-label="Client address" value={client.address} onChange={(e) => setClient({ ...client, address: e.target.value })} /></Field>
+            <Field label="Email"><input type="email" className="input" aria-label="Client email" value={client.email} onChange={(e) => setClient({ ...client, email: e.target.value })} /></Field>
+            <Field label="Phone"><input className="input" aria-label="Client phone" value={client.phone} onChange={(e) => setClient({ ...client, phone: e.target.value })} /></Field>
+          </div>
+        </div>
+
+        {info.family === 'items' && (
+          <div className="card p-4 space-y-3">
+            <p className="label">{info.priced ? 'Items and prices' : 'Items delivered'}</p>
+            {lines.map((l, i) => (
+              <div key={i} className="rounded-lg border border-line p-2.5 space-y-2">
+                <div className="flex gap-2"><input className="input flex-1" placeholder="Description" aria-label={`Line ${i + 1} description`} value={l.description} onChange={(e) => setLine(i, { description: e.target.value })} />
+                  <button type="button" className="btn-ghost !px-2" aria-label={`Remove line ${i + 1}`} disabled={lines.length === 1} onClick={() => setLines((ls) => ls.filter((_, k) => k !== i))}><IcTrash size={14} /></button></div>
+                <input className="input" placeholder="Detail (optional)" aria-label={`Line ${i + 1} detail`} value={l.detail} onChange={(e) => setLine(i, { detail: e.target.value })} />
+                <div className="grid grid-cols-3 gap-2">
+                  <input className="input" inputMode="decimal" placeholder="Qty" aria-label={`Line ${i + 1} quantity`} value={l.qty} onChange={(e) => setLine(i, { qty: e.target.value })} />
+                  <input className="input" placeholder="Unit (pcs, days)" aria-label={`Line ${i + 1} unit`} value={l.unit} onChange={(e) => setLine(i, { unit: e.target.value })} />
+                  {info.priced && <input className="input" inputMode="decimal" placeholder={`Price (${currency.symbol})`} aria-label={`Line ${i + 1} unit price`} value={l.price} onChange={(e) => setLine(i, { price: e.target.value })} />}
+                </div>
+              </div>
+            ))}
+            <button type="button" className="btn-ghost" onClick={() => setLines((ls) => [...ls, emptyLine()])}><IcPlus size={14} /> Add a line</button>
+            {info.priced && (
+              <div className="grid sm:grid-cols-2 gap-3 pt-1">
+                <Field label="Discount"><div className="flex gap-2"><Seg value={discType} onChange={setDiscType} options={[{ v: 'percent', label: '%' }, { v: 'amount', label: currency.symbol }]} /><input className="input flex-1" inputMode="decimal" aria-label="Discount value" value={disc} onChange={(e) => setDisc(e.target.value)} /></div></Field>
+                <Field label="Tax" hint="Leave the rate empty for no tax. The rate is yours to set; nothing is assumed."><div className="flex gap-2"><input className="input w-24" aria-label="Tax name" value={taxLabel} onChange={(e) => setTaxLabel(e.target.value)} /><input className="input flex-1" inputMode="decimal" placeholder="Rate %" aria-label="Tax rate" value={taxRate} onChange={(e) => setTaxRate(e.target.value)} /></div>
+                  <label className="flex items-center gap-2 mt-2 text-[12.5px]"><Toggle checked={taxInc} onChange={setTaxInc} /> Prices already include tax</label></Field>
+              </div>
+            )}
+          </div>
+        )}
+
+        {info.family === 'statement' && (
+          <div className="card p-4 space-y-3">
+            <p className="label">Statement rows</p>
+            {stmt.map((r, i) => (
+              <div key={i} className="rounded-lg border border-line p-2.5 grid grid-cols-2 gap-2">
+                <input type="date" className="input" aria-label={`Row ${i + 1} date`} value={r.date} onChange={(e) => setRow(i, { date: e.target.value })} />
+                <input className="input" placeholder="Description" aria-label={`Row ${i + 1} description`} value={r.description} onChange={(e) => setRow(i, { description: e.target.value })} />
+                <input className="input" inputMode="decimal" placeholder="Billed (debit)" aria-label={`Row ${i + 1} debit`} value={r.debit} onChange={(e) => setRow(i, { debit: e.target.value })} />
+                <div className="flex gap-2"><input className="input flex-1" inputMode="decimal" placeholder="Paid (credit)" aria-label={`Row ${i + 1} credit`} value={r.credit} onChange={(e) => setRow(i, { credit: e.target.value })} />
+                  <button type="button" className="btn-ghost !px-2" aria-label={`Remove row ${i + 1}`} disabled={stmt.length === 1} onClick={() => setStmt((rs) => rs.filter((_, k) => k !== i))}><IcTrash size={14} /></button></div>
+              </div>
+            ))}
+            <button type="button" className="btn-ghost" onClick={() => setStmt((rs) => [...rs, { date: today(), description: '', debit: '', credit: '' }])}><IcPlus size={14} /> Add a row</button>
+          </div>
+        )}
+
+        {info.family === 'letter' && (
+          <div className="card p-4 space-y-3">
+            <Field label="Subject"><input className="input" aria-label="Subject" value={subject} onChange={(e) => setSubject(e.target.value)} /></Field>
+            <Field label="Letter" req hint="A new line starts a new paragraph."><textarea className="input min-h-[150px]" aria-label="Letter text" value={body} onChange={(e) => setBody(e.target.value)} /></Field>
+          </div>
+        )}
+
+        <div className="card p-4 space-y-3">
+          {info.shows.payment && (
+            <div className="grid sm:grid-cols-3 gap-3">
+              <Field label="Payment method"><input className="input" aria-label="Payment method" placeholder="Transfer, cash, POS" value={payMethod} onChange={(e) => setPayMethod(e.target.value)} /></Field>
+              <Field label="Payment reference"><input className="input" aria-label="Payment reference" value={payRef} onChange={(e) => setPayRef(e.target.value)} /></Field>
+              {settled && kind !== 'payment_voucher' && <Field label="Amount received" hint="Empty means paid in full."><input className="input" inputMode="decimal" aria-label="Amount received" value={paid} onChange={(e) => setPaid(e.target.value)} /></Field>}
+            </div>
+          )}
+          {info.shows.bank && <Field label="Bank details" hint="One line per row. Remembered for next time."><textarea className="input min-h-[68px]" aria-label="Bank details" placeholder={'Bank: \nAccount name: \nAccount no.: '} value={bank} onChange={(e) => setBank(e.target.value)} /></Field>}
+          {info.family === 'items' && <div className="grid sm:grid-cols-2 gap-3">
+            <Field label="Notes"><textarea className="input min-h-[60px]" aria-label="Notes" value={notes} onChange={(e) => setNotes(e.target.value)} /></Field>
+            <Field label="Terms"><textarea className="input min-h-[60px]" aria-label="Terms" value={terms} onChange={(e) => setTerms(e.target.value)} /></Field>
+          </div>}
+          {info.shows.signature && <div className="grid sm:grid-cols-2 gap-3">
+            <Field label="Signed by"><input className="input" aria-label="Signed by" value={signName} onChange={(e) => setSignName(e.target.value)} /></Field>
+            <Field label="Title"><input className="input" aria-label="Signer title" value={signTitle} onChange={(e) => setSignTitle(e.target.value)} /></Field>
+          </div>}
+          <p className="text-[11.5px] text-ink-faint">The signature is a printed line for a person to sign. CORTEXA does not sign for anyone.</p>
+        </div>
+
+        <div className="card p-4">
+          <p className="label mb-2">Design</p>
+          <div className="grid grid-cols-2 md:grid-cols-3 gap-2" role="radiogroup" aria-label="Template">
+            {templates.map((t) => (
+              <button key={t.id} type="button" role="radio" aria-checked={templateId === t.id} onClick={() => setTemplateId(t.id)}
+                className={`text-left rounded-lg border p-2.5 ${templateId === t.id ? 'border-steel-500 bg-steel-50 ring-1 ring-steel-500' : 'border-line hover:bg-line-soft'}`}>
+                <span className="flex items-center gap-2 text-[13px] font-semibold"><span className="size-3 rounded-sm shrink-0" style={{ background: t.accent }} />{t.name}</span>
+                <span className="block text-[11px] text-ink-faint leading-snug mt-0.5">{t.description}</span>
+              </button>
+            ))}
+          </div>
+          <div className="flex items-center gap-2 mt-3"><label className="label !mb-0" htmlFor="acc">Accent colour</label>
+            <input id="acc" type="color" className="h-8 w-10 rounded border border-line" value={asHex(accent) ?? TEMPLATES.find((t) => t.id === templateId)?.accent ?? '#0B2A5B'} onChange={(e) => setAccent(e.target.value)} />
+            {accent && <button type="button" className="btn-ghost" onClick={() => setAccent('')}>Use the design's colour</button>}</div>
+        </div>
+      </div>
+
+      <div className="space-y-3 lg:sticky lg:top-20 min-w-0">
+        <div className="card p-4">
+          {totals && info.priced && <div className="mb-3 text-[13px]"><div className="flex justify-between"><span className="text-ink-soft">{kind === 'credit_note' ? 'Credit total' : 'Total'}</span><b>{formatMoney(totals.total, currency)}</b></div>
+            {totals.total > 0 && info.shows.words && <p className="text-[11.5px] text-ink-faint mt-1">{amountInWords(totals.total, currency)}</p>}</div>}
+          {problems.length > 0 && <ul className="text-[12px] text-clay-700 mb-3 list-disc pl-4" role="alert">{problems.slice(0, 3).map((p) => <li key={p}>{p}</li>)}</ul>}
+          {error && <p className="text-[12px] text-clay-700 mb-3" role="alert">{error}</p>}
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className="btn-primary" disabled={!!busy || problems.length > 0} onClick={download}><IcDownload size={14} /> {busy === 'download' ? 'Making PDF…' : 'Download PDF'}</button>
+            <button type="button" className="btn-ghost" disabled={!!busy || problems.length > 0} onClick={file}><IcFile size={14} /> {busy === 'file' ? 'Filing…' : 'File in Documents'}</button>
+          </div>
+          <p className="text-[11.5px] text-ink-faint mt-2">A5, {pages ? `${pages} page${pages > 1 ? 's' : ''}` : 'made on this device'}. Filing keeps a confidential copy in Financial documents with a register number.</p>
+        </div>
+        {canInline
+          ? <div className="card overflow-hidden"><div className="bg-line-soft aspect-[148/210] w-full">{previewUrl ? <iframe title="Document preview" src={`${previewUrl}#toolbar=0&navpanes=0`} className="w-full h-full border-0" /> : <div className="h-full grid place-items-center text-[12.5px] text-ink-faint p-6 text-center">{problems.length ? 'Fill in the required fields to see the preview.' : 'Preparing preview…'}</div>}</div></div>
+          : <div className="card p-4 text-[12.5px] text-ink-soft">This browser opens PDFs in its own viewer, so there is no preview here. Use Download PDF, then open the file to check it.</div>}
+      </div>
+    </div>
+  );
+}
