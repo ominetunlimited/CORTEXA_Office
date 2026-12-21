@@ -1,3 +1,4 @@
+import { watchForNewBuild } from "./platform/app-update";
 import React from "react";
 import ReactDOM from "react-dom/client";
 import "./index.css";
@@ -80,6 +81,7 @@ if ("serviceWorker" in navigator && import.meta.env.PROD && shouldRegisterServic
     navigator.serviceWorker
       .register(`${base}sw.js`, { scope: base })
       .then((reg) => {
+        watchForNewBuild(reg);
         reg.addEventListener("updatefound", () => {
           const nw = reg.installing;
           if (!nw) return;
