@@ -30,6 +30,13 @@ const srv = http.createServer((q, r) => {
   await p.waitForTimeout(400);
   ok(await p.getByText('₦12,500.00').first().isVisible(), 'the total is shown in the organisation currency');
   ok(await p.getByText('Twelve thousand, five hundred naira only').first().isVisible(), 'the amount is written in words');
+  await p.getByLabel('Document language').selectOption('fr'); await p.waitForTimeout(400);
+  ok(await p.getByText('12 500,00 ₦').first().isVisible(), 'French shows the amount with French grouping and the naira symbol');
+  ok(await p.getByText('Douze mille cinq cents naira').first().isVisible(), 'the amount is written in French');
+  const [dlf] = await Promise.all([p.waitForEvent('download', { timeout: 30000 }), p.getByRole('button', { name: /Download PDF/ }).click()]);
+  /* headless Chromium reports 'download' for any non-ASCII blob file name, so the name itself is not asserted here */
+  ok(fs.readFileSync(await dlf.path()).slice(0, 5).toString() === '%PDF-', 'the French document downloads as a PDF');
+  await p.getByLabel('Document language').selectOption('en'); await p.waitForTimeout(300);
   await p.getByLabel('Line 1 unit price').fill('12x');
   ok(await p.getByRole('alert').first().innerText().then((t) => /price must be an amount/.test(t)), 'a bad price is explained in plain words');
   ok(await p.getByRole('button', { name: /Download PDF/ }).isDisabled(), 'a bad price blocks download');
