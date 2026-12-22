@@ -84,3 +84,37 @@ test('a pale accent colour and a logo image are both accepted', async () => {
   assert.ok((await renderDocument(d, fonts)).pages >= 1);
   d.issuer.logo = { bytes: new Uint8Array([1, 2, 3]), type: 'png' }; assert.ok((await renderDocument(d, fonts)).pages >= 1, 'a broken logo must fall back to the monogram');
 });
+
+import { amountInWordsFor } from '../../src/docs/model.ts';
+import { DOC_LANGS, docLangFor, labelsFor } from '../../src/docs/i18n.ts';
+import { wordsFor } from '../../src/docs/words.ts';
+
+test('numbers are written in words in French, Spanish and Portuguese', () => {
+  assert.equal(wordsFor('fr', 12500), 'douze mille cinq cents'); assert.equal(wordsFor('fr', 21), 'vingt-et-un'); assert.equal(wordsFor('fr', 71), 'soixante-et-onze');
+  assert.equal(wordsFor('es', 1250000), 'un millón doscientos cincuenta mil'); assert.equal(wordsFor('pt', 1050), 'mil e cinquenta');
+  assert.equal(amountInWordsFor(12500_00, { code: 'EUR', symbol: '€' }, 'fr'), 'Douze mille cinq cents euros');
+  assert.equal(amountInWordsFor(1_00, { code: 'EUR', symbol: '€' }, 'es'), 'Uno euro'.replace('Uno', wordsFor('es', 1).replace(/^./, (c) => c.toUpperCase())));
+  assert.equal(amountInWordsFor(100_00, { code: 'EUR', symbol: '€' }, 'de'), null);   // no tested wording, so no line is printed
+  assert.equal(amountInWordsFor(100_00, { code: 'NGN', symbol: '₦' }, 'sw'), null);
+});
+test('money follows each language, and unsupported languages fall back to English', () => {
+  const e = { code: 'EUR', symbol: '€' };
+  assert.equal(formatMoney(1250050, e, 'fr'), '12 500,50 €'); assert.equal(formatMoney(1250050, e, 'de'), '12.500,50 €'); assert.equal(formatMoney(1250050, e, 'en'), '€12,500.50');
+  assert.equal(docLangFor('fr-CM'), 'fr'); assert.equal(docLangFor('ha'), 'en'); assert.equal(docLangFor(undefined), 'en');
+});
+test('every language has every kind and label filled', () => {
+  const en = labelsFor('en');
+  for (const l of DOC_LANGS) {
+    const L = labelsFor(l.code);
+    for (const k of Object.keys(en.kind) as (keyof typeof en.kind)[]) { const t = L.kind[k]; assert.ok(t?.title && t.numberLabel && t.partyLabel && t.dateLabel, `${l.code}/${k}`); assert.equal(!!t.dueLabel, !!en.kind[k].dueLabel, `${l.code}/${k} due`); }
+    for (const key of Object.keys(en) as (keyof typeof en)[]) { if (key === 'kind') continue; const v = L[key]; assert.ok(typeof v === 'function' || typeof v === 'boolean' || (Array.isArray(v) ? v.length === 12 && v.every(Boolean) : String(v).length > 0), `${l.code}/${String(key)}`); }
+    assert.match(L.page(2, 3), /2/);
+  }
+});
+test('every kind renders in every language into a valid A5 PDF', async () => {
+  const fonts = nodeFonts();
+  for (const l of DOC_LANGS) for (const k of KIND_LIST) {
+    const r = await renderDocument(sample(k.kind, defaultTemplateFor(k.kind), { language: l.code }), fonts);
+    assert.ok(r.pages >= 1 && r.bytes.length > 1000, `${l.code}/${k.kind}`);
+  }
+});

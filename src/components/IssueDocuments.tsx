@@ -3,9 +3,15 @@
    ordinary document register, so it is numbered, permissioned and audited like every other record. */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useStore } from '../lib/store';
+import { BACKEND_MODE } from '../lib/supabase';
+import * as idn from '../lib/identity';
+import { DOC_LANGS, docLangFor, labelsFor } from '../docs/i18n';
+import { hasWords } from '../docs/words';
+const hasWordsFor = (l: string) => hasWords(l.slice(0, 2));
+import { IssuedRegister } from './IssuedRegister';
 import { Field, Seg, Toggle, EmptyState } from './ui';
 import { IcDownload, IcFile, IcPlus, IcTrash } from './icons';
-import { KINDS, KIND_LIST, amountInWords, parseMoney, resolveTotals, formatMoney, validateInput, type DocKind, type DocInput, type Line, type StatementRow } from '../docs/model';
+import { KINDS, KIND_LIST, amountInWordsFor, parseMoney, resolveTotals, formatMoney, validateInput, type DocKind, type DocInput, type Line, type StatementRow } from '../docs/model';
 import { TEMPLATES, defaultTemplateFor } from '../docs/templates';
 import { addressLines, asHex, logoFromDataUrl, makePdf, readDefaults, saveDefaults } from '../docs/browser';
 
@@ -45,6 +51,10 @@ export function IssueDocuments() {
   const [body, setBody] = useState('');
   const [signName, setSignName] = useState(saved.signName ?? me?.name ?? '');
   const [signTitle, setSignTitle] = useState(saved.signTitle ?? '');
+  const [language, setLanguage] = useState<string>(docLangFor(org?.language));
+  const [lhMsg, setLhMsg] = useState('');
+  const [regTick, setRegTick] = useState(0);
+  const issuedRef = useRef<{ key: string; id: string; number: string; recorded: boolean } | null>(null);
   const [busy, setBusy] = useState<'' | 'preview' | 'download' | 'file'>('');
   const [error, setError] = useState('');
   const [previewUrl, setPreviewUrl] = useState('');
@@ -52,10 +62,29 @@ export function IssueDocuments() {
   const canInline = typeof navigator !== 'undefined' && (navigator as Navigator & { pdfViewerEnabled?: boolean }).pdfViewerEnabled === true;
   const currency = org?.currency ?? { code: 'NGN', symbol: '₦' };
 
+  /* in backend mode the organisation's saved letterhead is the source; it fills the form once */
+  useEffect(() => {
+    if (!BACKEND_MODE || !orgId) return;
+    let live = true;
+    idn.loadLetterhead(orgId).then((r) => {
+      if (!live || !r.ok || !r.data) return; const l = r.data;
+      setBank(l.bank_lines.join('\n')); setTaxLabel(l.tax_label); setTaxRate(l.tax_rate ? String(l.tax_rate) : ''); setTaxInc(l.tax_inclusive);
+      setTerms(l.terms ?? ''); setNotes(l.notes ?? ''); if (l.signer_name) setSignName(l.signer_name); setSignTitle(l.signer_title ?? ''); setAccent(l.accent ?? '');
+      if (l.template_id && TEMPLATES.some((t) => t.id === l.template_id)) setTemplateId(l.template_id);
+    });
+    return () => { live = false; };
+  }, [orgId]);
+  const saveLetterhead = async () => {
+    setLhMsg('');
+    const rate = taxRate ? Number(taxRate) : 0; if (!Number.isFinite(rate) || rate < 0 || rate > 100) { setLhMsg('The tax rate must be between 0 and 100.'); return; }
+    const r = await idn.saveLetterhead(orgId, { bank_lines: bank.split(/\r?\n/).map((x) => x.trim()).filter(Boolean).slice(0, 8), tax_label: taxLabel || 'Tax', tax_rate: rate, tax_inclusive: taxInc, tax_id: null, terms: terms || null, notes: notes || null, signer_name: signName || null, signer_title: signTitle || null, accent: asHex(accent) ?? null, template_id: templateId });
+    setLhMsg(r.ok ? 'Letterhead saved for everyone who issues documents.' : r.error ?? 'Could not save.');
+  };
+
   /* a suggested number; the document register gives the permanent file number when a copy is filed */
   useEffect(() => {
     const year = new Date().getFullYear();
-    setNumber(`${org?.refPrefix ?? 'ORG'}/${info.numberCode}/${year}/${String(Date.now() % 10000).padStart(4, '0')}`);
+    setNumber(`${org?.refPrefix ?? 'ORG'}/${info.numberCode}/${year}/${BACKEND_MODE ? '0000' : String(Date.now() % 10000).padStart(4, '0')}`);
     setTemplateId((t) => { const fam = TEMPLATES.find((x) => x.id === t)?.family; const want = defaultTemplateFor(kind).startsWith('rcp') ? 'receipt' : 'invoice'; return fam === want ? t : defaultTemplateFor(kind); });
   }, [kind, org?.refPrefix]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -81,7 +110,7 @@ export function IssueDocuments() {
     if (problems.length) return { input: null, problems };
     const i = org;
     const input: DocInput = {
-      kind, templateId, number, issueDate, dueDate: info.dueLabel && dueDate ? dueDate : undefined, reference: reference || undefined, currency,
+      kind, language, templateId, number, issueDate, dueDate: info.dueLabel && dueDate ? dueDate : undefined, reference: reference || undefined, currency,
       issuer: { name: i?.name ?? '', monogram: i?.logoInitials ?? '', address: addressLines(i?.address), email: i?.email, phone: i?.phone, website: i?.website, logo: logoFromDataUrl(i?.logoUrl) },
       accent: asHex(accent), client: { name: client.name, address: client.address.split(/\r?\n/).map((s) => s.trim()).filter(Boolean), email: client.email || undefined, phone: client.phone || undefined, taxId: client.taxId || undefined },
       lines: parsedLines, statementRows: rows,
@@ -95,6 +124,7 @@ export function IssueDocuments() {
     return { input, problems: validateInput(input) };
   };
   const built = build(); const input = built.input; const problems = built.problems;
+  const L = labelsFor(language);
   const totals = input && info.family === 'items' ? resolveTotals(input) : null;
 
   /* live preview, regenerated shortly after the person stops typing */
@@ -112,25 +142,49 @@ export function IssueDocuments() {
   }, [JSON.stringify(input), problems.length, canInline]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => { if (previewUrl) URL.revokeObjectURL(previewUrl); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const fileName = `${info.title} ${number}`.replace(/[^\p{L}\p{N} ._-]+/gu, '-').replace(/\s+/g, ' ').trim() + '.pdf';
   const remember = () => saveDefaults(orgId, { templateId, accent, taxLabel, taxRate, taxInclusive: taxInc, bank, terms, notes, signName, signTitle });
-  const make = async (): Promise<Blob | null> => {
+  /* In backend mode the server register gives the number first; the PDF is then built with it and its fingerprint recorded.
+     The same unchanged document reuses its number, so pressing Download twice never burns a second number. */
+  const make = async (): Promise<{ blob: Blob; number: string; fresh: boolean; issuedId?: string } | null> => {
     if (!input || problems.length) { setError(problems[0] ?? 'Check the form.'); return null; }
-    try { const r = await makePdf(input); setPages(r.pages); setError(''); return r.blob; } catch (e) { setError(e instanceof Error ? e.message : 'The document could not be made.'); return null; }
+    try {
+      let doc = input; let issuedId: string | undefined; let fresh = false;
+      if (BACKEND_MODE) {
+        const { number: _n, ...rest } = input; void _n;
+        const snap = { ...rest, issuer: { ...rest.issuer, logo: undefined } }; const key = JSON.stringify(snap);
+        let rec = issuedRef.current;
+        if (!rec || rec.key !== key) {
+          const r = await idn.issueDocument({ orgId, kind, template: templateId, language, issueDate, client: client.name, currency: currency.code, totalMinor: info.family === 'items' ? (resolveTotals(input).total) : 0, snapshot: snap });
+          if (!r.ok || !r.data) { setError(r.error ?? 'The number could not be issued.'); return null; }
+          rec = { key, id: r.data.id, number: r.data.number, recorded: false }; issuedRef.current = rec; fresh = true;
+        }
+        doc = { ...input, number: rec.number }; issuedId = rec.id; setNumber(rec.number);
+      }
+      const r = await makePdf(doc); setPages(r.pages); setError('');
+      return { blob: r.blob, number: doc.number, fresh: BACKEND_MODE ? !issuedRef.current?.recorded : false, issuedId };
+    } catch (e) { setError(e instanceof Error ? e.message : 'The document could not be made.'); return null; }
   };
+  const seal = async (m: { blob: Blob; issuedId?: string }, documentId?: string) => {
+    const rec = issuedRef.current; if (!BACKEND_MODE || !m.issuedId || !rec || rec.recorded) { setRegTick((t) => t + 1); return; }
+    const buf = await m.blob.arrayBuffer(); const h = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', buf))).map((x) => x.toString(16).padStart(2, '0')).join('');
+    const r = await idn.recordIssuedPdf(m.issuedId, h, documentId); if (r.ok) rec.recorded = true; setRegTick((t) => t + 1);
+  };
+  const outName = (n: string) => `${L.kind[kind].title} ${n}`.replace(/[^\p{L}\p{N} ._-]+/gu, '-').replace(/\s+/g, ' ').trim() + '.pdf';
   const download = async () => {
-    setBusy('download'); const b = await make(); setBusy('');
-    if (!b) return;
-    const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = fileName; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    setBusy('download'); const m = await make(); setBusy('');
+    if (!m) return;
+    const fileName = outName(m.number); await seal(m);
+    const a = document.createElement('a'); a.href = URL.createObjectURL(m.blob); a.download = fileName; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
     remember(); toast(`${fileName} downloaded`);
   };
   const file = async () => {
-    setBusy('file'); const b = await make();
-    if (!b) { setBusy(''); return; }
+    setBusy('file'); const m = await make();
+    if (!m) { setBusy(''); return; }
+    const number = m.number; const fileName = outName(number); const b = m.blob;
     const f = new File([b], fileName, { type: 'application/pdf' });
     const dept = departments.find((d) => /financ|account|bursar|treasur/i.test(d.name));
     const r = await addDocument({ title: `${info.title} ${number}: ${client.name}`, category: 'Financial', fileName, sizeKb: Math.max(1, Math.round(f.size / 1024)), file: f, departmentId: dept?.id, security: 'Confidential' });
-    setBusy(''); if (r) remember();
+    setBusy(''); if (r) { remember(); await seal(m, BACKEND_MODE ? r.id : undefined); }
   };
 
   const setLine = (i: number, p: Partial<LineRow>) => setLines((ls) => ls.map((l, k) => (k === i ? { ...l, ...p } : l)));
@@ -157,7 +211,10 @@ export function IssueDocuments() {
 
         <div className="card p-4 space-y-3">
           <div className="grid sm:grid-cols-2 gap-3">
-            <Field label={info.numberLabel} req hint="Suggested. The filed copy also receives its own file number in the register."><input className="input" aria-label={info.numberLabel} value={number} onChange={(e) => setNumber(e.target.value)} /></Field>
+            <Field label={info.numberLabel} req hint={BACKEND_MODE ? 'The register assigns the permanent number when you download or file the document. Shown here is a placeholder.' : 'Suggested. The filed copy also receives its own file number in the register.'}><input className="input" aria-label={info.numberLabel} value={number} readOnly={BACKEND_MODE} onChange={(e) => setNumber(e.target.value)} /></Field>
+            <Field label="Document language" hint={docLangFor(org?.language) !== (org?.language ?? 'en').slice(0, 2) ? `Your organisation's language (${org?.language}) has no printed wording yet, so English is used.` : undefined}>
+              <select className="input" aria-label="Document language" value={language} onChange={(e) => setLanguage(e.target.value)}>{DOC_LANGS.map((l) => <option key={l.code} value={l.code}>{l.name}{l.native !== l.name ? ` (${l.native})` : ''}</option>)}</select>
+            </Field>
             <Field label={info.dateLabel} req><input type="date" className="input" aria-label={info.dateLabel} value={issueDate} onChange={(e) => setIssueDate(e.target.value)} /></Field>
             {info.dueLabel && <Field label={info.dueLabel}><input type="date" className="input" aria-label={info.dueLabel} value={dueDate} onChange={(e) => setDueDate(e.target.value)} /></Field>}
             <Field label="Reference" hint="Client PO, invoice being credited, matter and so on."><input className="input" aria-label="Reference" value={reference} onChange={(e) => setReference(e.target.value)} /></Field>
@@ -254,13 +311,14 @@ export function IssueDocuments() {
           <div className="flex items-center gap-2 mt-3"><label className="label !mb-0" htmlFor="acc">Accent colour</label>
             <input id="acc" type="color" className="h-8 w-10 rounded border border-line" value={asHex(accent) ?? TEMPLATES.find((t) => t.id === templateId)?.accent ?? '#0B2A5B'} onChange={(e) => setAccent(e.target.value)} />
             {accent && <button type="button" className="btn-ghost" onClick={() => setAccent('')}>Use the design's colour</button>}</div>
+          {BACKEND_MODE && <div className="mt-3 flex flex-wrap items-center gap-2"><button type="button" className="btn-ghost" onClick={saveLetterhead}>Save as organisation letterhead</button>{lhMsg && <span className="text-[12px] text-ink-soft" role="status">{lhMsg}</span>}<span className="text-[11.5px] text-ink-faint">Bank details, tax, terms, signer, colour and design are kept for the whole organisation. Needs finance management permission.</span></div>}
         </div>
       </div>
 
       <div className="space-y-3 lg:sticky lg:top-20 min-w-0">
         <div className="card p-4">
-          {totals && info.priced && <div className="mb-3 text-[13px]"><div className="flex justify-between"><span className="text-ink-soft">{kind === 'credit_note' ? 'Credit total' : 'Total'}</span><b>{formatMoney(totals.total, currency)}</b></div>
-            {totals.total > 0 && info.shows.words && <p className="text-[11.5px] text-ink-faint mt-1">{amountInWords(totals.total, currency)}</p>}</div>}
+          {totals && info.priced && <div className="mb-3 text-[13px]"><div className="flex justify-between"><span className="text-ink-soft">{kind === 'credit_note' ? 'Credit total' : 'Total'}</span><b>{formatMoney(totals.total, currency, language)}</b></div>
+            {totals.total > 0 && info.shows.words && hasWordsFor(language) && <p className="text-[11.5px] text-ink-faint mt-1">{amountInWordsFor(totals.total, currency, language)}</p>}</div>}
           {problems.length > 0 && <ul className="text-[12px] text-clay-700 mb-3 list-disc pl-4" role="alert">{problems.slice(0, 3).map((p) => <li key={p}>{p}</li>)}</ul>}
           {error && <p className="text-[12px] text-clay-700 mb-3" role="alert">{error}</p>}
           <div className="flex flex-wrap gap-2">
@@ -272,6 +330,7 @@ export function IssueDocuments() {
         {canInline
           ? <div className="card overflow-hidden"><div className="bg-line-soft aspect-[148/210] w-full">{previewUrl ? <iframe title="Document preview" src={`${previewUrl}#toolbar=0&navpanes=0`} className="w-full h-full border-0" /> : <div className="h-full grid place-items-center text-[12.5px] text-ink-faint p-6 text-center">{problems.length ? 'Fill in the required fields to see the preview.' : 'Preparing preview…'}</div>}</div></div>
           : <div className="card p-4 text-[12.5px] text-ink-soft">This browser opens PDFs in its own viewer, so there is no preview here. Use Download PDF, then open the file to check it.</div>}
+        {BACKEND_MODE && <IssuedRegister orgId={orgId} tick={regTick} />}
       </div>
     </div>
   );

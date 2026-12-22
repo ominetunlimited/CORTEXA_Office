@@ -126,6 +126,7 @@ export interface OrgBrand {
 
 export interface Organisation {
   id: string;
+  language?: string;           // printed-document language chosen at registration
   name: string;
   type: OrgType;
   logoInitials: string;
@@ -428,6 +429,7 @@ export interface LoanableAsset { id: string; assetCode: string; name: string; ca
 
 export interface PendingSignup {
   id: string;
+  language?: string;
   firstName: string;
   lastName: string;
   orgName: string;

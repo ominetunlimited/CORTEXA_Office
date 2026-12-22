@@ -2954,7 +2954,7 @@ ok((await fails(`select public.update_billing_profile($1,'a@b.org')`, [delta])) 
   const lagos = (mins) => `(((now() + interval '${mins} minutes') at time zone 'Africa/Lagos'))`;
   const mtg = async (ref, mins, status, resp) => (await q(
     `insert into public.meetings (org_id, ref, title, meeting_date, start_time, end_time, organiser_id, status, response)
-     select $1, $2, $3, ${lagos(mins)}::date, ${lagos(mins)}::time, (${lagos(mins)}::time + interval '30 minutes')::time, $4, $5, $6 returning id`, [org, ref, 'Meeting ' + ref, own, status, resp]))[0].id;
+     select $1, $2, $3, ${lagos(mins)}::date, ${lagos(mins)}::time, (case when ${lagos(mins)}::time > time '23:29' then time '23:59' else ${lagos(mins)}::time + interval '30 minutes' end), $4, $5, $6 returning id`, [org, ref, 'Meeting ' + ref, own, status, resp]))[0].id;
   const soon = await mtg('R-1', 10, 'Scheduled', 'Accepted');
   const later = await mtg('R-2', 180, 'Scheduled', 'Accepted');
   const gone = await mtg('R-3', 10, 'Cancelled', 'Accepted');
@@ -2998,6 +2998,84 @@ ok((await fails(`select public.update_billing_profile($1,'a@b.org')`, [delta])) 
   ok(r.notes === 0, 'the job does not repeat it either');
   await as(ana);
   ok((await fails(`select private.send_due_reminders()`)) !== null, 'ordinary users cannot run the reminder job');
+  await db.exec('reset role');
+}
+
+// --- Stage 11B: issuing register, letterhead, organisation language
+{
+  await db.exec('reset role');
+  const [own, fin, stf, out] = [await mk('own@s11b.test'), await mk('fin@s11b.test'), await mk('stf@s11b.test'), await mk('out@s11b.test')];
+  await as(own); const org = (await q(`select public.create_organisation('Register Org','business') id`))[0].id;
+  await q(`select public.invite_staff($1,'fin@s11b.test','finance')`, [org]);
+  await q(`select public.invite_staff($1,'stf@s11b.test','staff')`, [org]);
+  await as(fin); await q(`select public.accept_invitations()`);
+  await as(stf); await q(`select public.accept_invitations()`);
+  await as(out); const other = (await q(`select public.create_organisation('Other Org','business') id`))[0].id;
+  const issue = (o, kind = 'invoice', total = 1250000) => q(`select * from public.issue_document($1,$2,'inv-classic','en',current_date,'Client Ltd','NGN',$3,'{"lines":[]}'::jsonb)`, [o, kind, total]);
+
+  await as(fin);
+  const a = (await issue(org))[0], b = (await issue(org))[0];
+  ok(/\/INV\/\d{4}\/0001$/.test(a.number) && /\/INV\/\d{4}\/0002$/.test(b.number), 'invoice numbers run on in order: ' + a.number + ', ' + b.number);
+  ok(/\/RCP\/\d{4}\/0001$/.test((await issue(org, 'receipt'))[0].number), 'each kind of document has its own sequence');
+  ok((await fails(`select * from public.issue_document($1,'invoice','x','en',current_date,'C','NGN',100,'{}'::jsonb)`, [other])) !== null, 'issuing in another organisation is refused');
+  ok((await fails(`select * from public.issue_document($1,'cheque','x','en',current_date,'C','NGN',100,'{}'::jsonb)`, [org])) !== null, 'an unknown document type is refused');
+  ok((await fails(`select * from public.issue_document($1,'invoice','x','en',current_date,'C','NGN',-5,'{}'::jsonb)`, [org])) !== null, 'a negative total is refused');
+  ok((await fails(`select * from public.issue_document($1,'invoice','x','en',current_date,'  ','NGN',5,'{}'::jsonb)`, [org])) !== null, 'a blank client name is refused');
+
+  /* concurrent issuing: many calls at once never repeat a number */
+  const many = await Promise.all(Array.from({ length: 12 }, () => issue(org, 'quotation')));
+  const nums = many.map((r) => r[0].number);
+  ok(new Set(nums).size === 12, 'twelve simultaneous quotations received twelve different numbers');
+
+  await as(stf);
+  ok((await fails(`select * from public.issue_document($1,'invoice','x','en',current_date,'C','NGN',100,'{}'::jsonb)`, [org])) !== null, 'ordinary staff cannot issue');
+  ok((await q(`select count(*)::int n from public.issued_documents`))[0].n === 0, 'ordinary staff cannot read the register');
+  await as(out);
+  ok((await q(`select count(*)::int n from public.issued_documents`))[0].n === 0, 'another organisation cannot read this register');
+  await as(fin);
+  ok((await q(`select count(*)::int n from public.issued_documents`))[0].n >= 15, 'finance staff read their own register');
+  ok((await fails(`update public.issued_documents set total_minor = 1 where id = $1`, [a.id])) !== null, 'the register cannot be edited directly');
+  await db.exec('reset role');
+  ok((await fails(`update public.issued_documents set total_minor = 1 where id = $1`, [a.id]))?.includes('cannot be edited'), 'even a privileged edit of the figures is blocked by the guard');
+  ok((await fails(`delete from public.issued_documents where id = $1`, [a.id]))?.includes('cannot be deleted'), 'issued documents cannot be deleted');
+  await as(fin);
+  const sha = 'a'.repeat(64);
+  await q(`select public.record_issued_pdf($1,$2)`, [a.id, sha]);
+  ok((await fails(`select public.record_issued_pdf($1,$2)`, [a.id, 'b'.repeat(64)])) !== null, 'the recorded PDF fingerprint cannot be replaced');
+  ok((await fails(`select public.record_issued_pdf($1,'nothex')`, [b.id])) !== null, 'a malformed fingerprint is refused');
+  ok((await fails(`select public.void_issued_document($1,'no')`, [b.id])) !== null, 'voiding needs a proper reason');
+  await as(stf);
+  ok((await fails(`select public.void_issued_document($1,'entered the wrong client')`, [b.id])) !== null, 'ordinary staff cannot void');
+  await as(fin);
+  await q(`select public.void_issued_document($1,'entered the wrong client')`, [b.id]);
+  ok((await q(`select status from public.issued_documents where id = $1`, [b.id]))[0].status === 'void', 'a document is voided, not removed');
+  ok((await fails(`select public.void_issued_document($1,'second attempt here')`, [b.id])) !== null, 'a void document cannot be voided again');
+  const c = (await issue(org))[0];
+  ok(/0016$|00\d\d$/.test(c.number) && c.number !== b.number, 'a voided number is never reused: ' + c.number);
+  await db.exec('reset role');
+  const au = (await q(`select action from public.audit_log where org_id = $1 and action like 'issued_document.%'`, [org])).map((r) => r.action);
+  ok(['issued_document.issued', 'issued_document.pdf_recorded', 'issued_document.voided'].every((x) => au.includes(x)), 'issuing, recording and voiding are all in the audit log');
+
+  /* letterhead */
+  await as(fin);
+  await q(`select public.save_letterhead($1,$2::jsonb)`, [org, JSON.stringify({ bank_lines: ['Bank: Example', ' ', 'Account no.: 0123456789'], tax_label: 'VAT', tax_rate: '7.5', tax_inclusive: false, accent: '#0B2A5B', signer_name: 'A. Officer' })]);
+  const lh = (await q(`select * from public.org_letterhead where org_id = $1`, [org]))[0];
+  ok(lh.bank_lines.length === 2 && Number(lh.tax_rate) === 7.5 && lh.tax_label === 'VAT', 'letterhead settings are saved and blank bank lines are dropped');
+  ok((await fails(`select public.save_letterhead($1,'{"accent":"blue"}'::jsonb)`, [org])) !== null, 'a bad accent colour is refused');
+  ok((await fails(`select public.save_letterhead($1,'{"tax_rate":"150"}'::jsonb)`, [org])) !== null, 'a tax rate above 100 is refused');
+  await as(stf);
+  ok((await fails(`select public.save_letterhead($1,'{}'::jsonb)`, [org])) !== null, 'ordinary staff cannot change the letterhead');
+  ok((await q(`select count(*)::int n from public.org_letterhead`))[0].n === 0, 'ordinary staff cannot read bank details');
+  await as(out);
+  ok((await q(`select count(*)::int n from public.org_letterhead`))[0].n === 0, 'another organisation cannot read the letterhead');
+
+  /* language */
+  await as(own);
+  await q(`select public.set_org_language($1,'fr')`, [org]);
+  ok((await q(`select language from public.organisations where id = $1`, [org]))[0].language === 'fr', 'the owner can set the organisation language');
+  ok((await fails(`select public.set_org_language($1,'French')`, [org])) !== null, 'a malformed language code is refused');
+  await as(stf);
+  ok((await fails(`select public.set_org_language($1,'de')`, [org])) !== null, 'ordinary staff cannot change the language');
   await db.exec('reset role');
 }
 

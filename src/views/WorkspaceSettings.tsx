@@ -1,3 +1,5 @@
+import { BACKEND_MODE } from '../lib/supabase';
+import { DOC_LANGS, docLangFor } from '../docs/i18n';
 import { LOCK_BACKGROUNDS, normalisePolicy } from '../lib/lock';
 import React, { useCallback, useEffect, useState } from 'react';
 import * as idn from '../lib/identity';
@@ -75,6 +77,17 @@ export function WorkspaceTab() {
           </div>
         )}
       </section>
+
+      {BACKEND_MODE && (
+        <section className="card p-4">
+          <p className="text-[13px] font-semibold text-ink">Document language</p>
+          <p className="text-[12px] text-ink-soft mt-1 mb-3">The language that receipts, invoices and letters are printed in by default. Each document can still be changed when it is issued. Hausa, Yoruba and Igbo are not available yet.</p>
+          <select className="input max-w-xs" aria-label="Organisation document language" value={docLangFor(org.language)} onChange={async (e) => {
+            const r = await idn.setOrgLanguage(orgId, e.target.value); if (!r.ok) return toast(r.error ?? 'Could not save.', 'error');
+            toast('Document language saved.', 'success'); await reloadWorkspace();
+          }}>{DOC_LANGS.map((l) => <option key={l.code} value={l.code}>{l.name}{l.native !== l.name ? ` (${l.native})` : ''}</option>)}</select>
+        </section>
+      )}
 
       <section className="card p-4">
         <p className="text-[13px] font-semibold text-ink">Terminology</p>

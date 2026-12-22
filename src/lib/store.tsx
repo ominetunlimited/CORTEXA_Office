@@ -1,3 +1,4 @@
+import { localeForCountry, currencySymbol } from './locale';
 import React, { createContext, useContext, useEffect, useMemo, useState, useCallback } from 'react';
 import type {
   DB, Route, User, Organisation, Department, Correspondence, DocumentRecord, Matter,
@@ -183,7 +184,7 @@ interface StoreCtx {
   createWorkspace: (d: { orgName: string; orgType: OrgType; country: string }) => Promise<{ ok: boolean; error?: string }>;
   recheckWorkspace: () => Promise<void>;
   chooseDeviceToSignOut: (deviceId: string) => Promise<{ ok: boolean; error?: string }>;
-  registerSignup: (input: { firstName: string; lastName: string; orgName: string; orgType: OrgType; sector?: string; country: string; email: string; password: string; invited?: boolean }) => MaybeP<{ ok: boolean; error?: string; field?: string }>;
+  registerSignup: (input: { firstName: string; lastName: string; orgName: string; orgType: OrgType; sector?: string; country: string; language?: string; email: string; password: string; invited?: boolean }) => MaybeP<{ ok: boolean; error?: string; field?: string }>;
   resendCode: (email: string) => MaybeP<{ ok: boolean; error?: string; waitS?: number }>;
   verifyEmail: (email: string, code: string) => MaybeP<{ ok: boolean; error?: string; expired?: boolean; attemptsLeft?: number }>;
   changeSignupEmail: (oldEmail: string, newEmail: string) => { ok: boolean; error?: string };
@@ -998,7 +999,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   /* ── signup, verification & onboarding ── */
 
-  const registerLocal = useCallback((input: { firstName: string; lastName: string; orgName: string; orgType: OrgType; sector?: string; country: string; email: string; password: string }) => {
+  const registerLocal = useCallback((input: { firstName: string; lastName: string; orgName: string; orgType: OrgType; sector?: string; country: string; language?: string; email: string; password: string }) => {
     const em = normalizeEmail(input.email);
     if (!isValidEmail(em)) return { ok: false, error: 'Enter a valid email address.', field: 'email' };
     if (db.users.some((u) => u.email.toLowerCase() === em)) return { ok: false, error: 'An account with this email already exists. Sign in instead.', field: 'email' };
@@ -1008,7 +1009,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     mutate((dd) => {
       dd.pendingSignups.push({
         id: uid('su'), firstName: input.firstName.trim(), lastName: input.lastName.trim(),
-        orgName: input.orgName.trim(), orgType: input.orgType, sector: input.sector, country: input.country,
+        orgName: input.orgName.trim(), orgType: input.orgType, sector: input.sector, country: input.country, language: input.language,
         email: em, pwdHash: hashSecret(input.password), termsAcceptedAt: new Date().toISOString(),
         createdAt: new Date().toISOString(),
       });
@@ -1072,7 +1073,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           { category: 'System', inApp: true, email: false, browser: false },
         ],
         setupComplete: false,
-        currency: { code: 'USD', symbol: '$' },
+        currency: { code: localeForCountry(su.country).currency, symbol: currencySymbol(localeForCountry(su.country).currency) }, language: su.language ?? localeForCountry(su.country).language,
         brand: { primary: '#146355', secondary: '#9C6B1E' },
         flags: { finance: true, assets: true, announcements: true, deadlines: true, ai: true, hr: false, procurement: true, projects: false, board: false },
         aiSeats: 100,
@@ -1098,7 +1099,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     return { ok: true };
   }, [db, mutate, toast]);
 
-  const registerSignup = useCallback((input: { firstName: string; lastName: string; orgName: string; orgType: OrgType; sector?: string; country: string; email: string; password: string; invited?: boolean }) => {
+  const registerSignup = useCallback((input: { firstName: string; lastName: string; orgName: string; orgType: OrgType; sector?: string; country: string; language?: string; email: string; password: string; invited?: boolean }) => {
     if (!BACKEND_MODE) return registerLocal(input);
     return (async () => {
       const em = normalizeEmail(input.email);
@@ -1107,7 +1108,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       if (!pw.ok) return { ok: false, error: pw.reason ?? 'Choose a stronger password.', field: 'password' };
       const r = await idn.signUp({
         email: em, password: input.password, fullName: `${input.firstName} ${input.lastName}`.trim(),
-        draft: input.invited ? undefined : { orgName: input.orgName.trim(), orgType: input.orgType, sector: input.sector, country: input.country },
+        draft: input.invited ? undefined : { orgName: input.orgName.trim(), orgType: input.orgType, sector: input.sector, country: input.country, language: input.language },
       });
       if (!r.ok) return { ok: false, error: r.error, field: r.code === 'exists' ? 'email' : undefined };
       return { ok: true };

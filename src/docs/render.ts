@@ -2,7 +2,8 @@
    letters such as ọ, ẹ, ṣ, ị and ụ print correctly. The PDF library is loaded only when a document is made. */
 import { PDFDocument, rgb, degrees, type PDFFont, type PDFPage, type PDFImage } from 'pdf-lib';
 import fontkit from '@pdf-lib/fontkit';
-import { KINDS, formatMoney, amountInWords, lineTotal, resolveTotals, validateInput, type DocInput } from './model.ts';
+import { labelsFor } from './i18n.ts';
+import { KINDS, formatMoney, amountInWordsFor, lineTotal, resolveTotals, validateInput, type DocInput } from './model.ts';
 import { templateById, type TemplateStyle } from './templates.ts';
 
 export const A5 = { w: 419.53, h: 595.28 };
@@ -72,8 +73,7 @@ class Ink {
 }
 
 const fmtQty = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(3).replace(/0+$/, '').replace(/\.$/, ''));
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-export const fmtDay = (iso: string) => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso); return m ? `${Number(m[3])} ${MONTHS[Number(m[2]) - 1] ?? ''} ${m[1]}` : iso; };
+export const fmtDay = (iso: string, months: string[] = labelsFor('en').months) => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso); return m ? `${Number(m[3])} ${months[Number(m[2]) - 1] ?? ''} ${m[1]}` : iso; };
 
 export interface RenderResult { bytes: Uint8Array; pages: number }
 
@@ -82,12 +82,14 @@ export async function renderDocument(input: DocInput, fonts: FontBytes): Promise
   if (problems.length) throw new Error(problems[0]);
   const tpl: TemplateStyle = templateById(input.templateId) ?? templateById('inv-classic')!;
   const info = KINDS[input.kind];
+  const L = labelsFor(input.language); const kt = L.kind[input.kind]; const lang = L.locale;
+  const day = (iso: string) => fmtDay(iso, L.months);
   const accent = input.accent ?? tpl.accent;
   const onAcc = onAccent(accent);
   /* the accent used for text on white paper: a pale colour is darkened until it can be read */
   const accentText = (() => { let [r, g, b] = hex(accent); let c = accent; let k = 0; while (lum(c) > 0.2 && k++ < 20) { r *= 0.9; g *= 0.9; b *= 0.9; c = '#' + [r, g, b].map((v) => Math.round(v * 255).toString(16).padStart(2, '0')).join(''); } return c; })();
   const pdf = await PDFDocument.create();
-  pdf.setTitle(`${info.title} ${input.number}`); pdf.setProducer('CORTEXA Office'); pdf.setCreator('CORTEXA Office'); pdf.setAuthor(input.issuer.name);
+  pdf.setTitle(`${kt.title} ${input.number}`); pdf.setProducer('CORTEXA Office'); pdf.setCreator('CORTEXA Office'); pdf.setAuthor(input.issuer.name);
   const ink = new Ink(); await ink.load(pdf, fonts);
   let logo: PDFImage | null = null;
   if (input.issuer.logo) { try { logo = input.issuer.logo.type === 'png' ? await pdf.embedPng(input.issuer.logo.bytes) : await pdf.embedJpg(input.issuer.logo.bytes); } catch { logo = null; } }
@@ -98,7 +100,7 @@ export async function renderDocument(input: DocInput, fonts: FontBytes): Promise
   const fs = tpl.compact ? 7.6 : 8.6;                 // body size
   const lh = fs + 3.2;
   const cur = input.currency;
-  const money = (n: number) => formatMoney(n, cur);
+  const money = (n: number) => formatMoney(n, cur, lang);
   const T = resolveTotals(input);
   const pages: PDFPage[] = [];
   let page!: PDFPage; let y = 0;                       // y is measured upward from the page bottom
@@ -127,14 +129,14 @@ export async function renderDocument(input: DocInput, fonts: FontBytes): Promise
   const contactLines = () => {
     const i = input.issuer; const a = [...(i.address ?? [])];
     const c = [i.email, i.phone, i.website].filter(Boolean).join('   ');
-    return [...a, ...(c ? [c] : []), ...(i.taxId ? [`Tax ID ${i.taxId}`] : [])];
+    return [...a, ...(c ? [c] : []), ...(i.taxId ? [`${L.taxId} ${i.taxId}`] : [])];
   };
 
   /* a long title (Statement of account) is reduced to fit beside the organisation name */
   const fitSize = (str: string, want: number, avail: number) => { let sz = want; while (sz > 8 && ink.width(str, sz, 'bold') > avail) sz -= 0.5; return sz; };
   const header = (): number => {
     const top = H - 28; const i = input.issuer;
-    const title = info.title.toUpperCase();
+    const title = kt.title.toUpperCase();
     if (tpl.header === 'bar') {
       const bh = 62; rect(0, H - bh, W, bh, { fill: accent });
       const mw = mark(ML, H - 14, 34, 'light');
@@ -181,7 +183,7 @@ export async function renderDocument(input: DocInput, fonts: FontBytes): Promise
     if (tpl.header === 'sidebar') rect(0, 0, 14, H, { fill: accent });
     const yy = H - 36;
     text(input.issuer.name, ML, yy, 9, { w: 'bold' });
-    text(`${info.title} ${input.number} (continued)`, W - MR, yy, 8, { color: FAINT, align: 'right' });
+    text(`${kt.title} ${input.number} (${L.continued})`, W - MR, yy, 8, { color: FAINT, align: 'right' });
     hline(ML, W - MR, yy - 7, accent, 1); return yy - 22;
   };
 
@@ -191,14 +193,14 @@ export async function renderDocument(input: DocInput, fonts: FontBytes): Promise
   /* ---------- party and meta ---------- */
   const partyAndMeta = () => {
     const c = input.client; const colW = CW * 0.52; const startY = y;
-    text(info.partyLabel.toUpperCase(), ML, y, 6.8, { w: 'bold', color: accentText }); let ly = y - 12;
+    text(kt.partyLabel.toUpperCase(), ML, y, 6.8, { w: 'bold', color: accentText }); let ly = y - 12;
     text(c.name, ML, ly, fs + 1.2, { w: 'bold' }); ly -= lh + 1;
-    for (const a of [...(c.address ?? []), ...[c.email, c.phone].filter(Boolean) as string[], ...(c.taxId ? [`Tax ID ${c.taxId}`] : [])]) {
+    for (const a of [...(c.address ?? []), ...[c.email, c.phone].filter(Boolean) as string[], ...(c.taxId ? [`${L.taxId} ${c.taxId}`] : [])]) {
       for (const wl of ink.wrap(a, fs - 0.6, colW)) { text(wl, ML, ly, fs - 0.6, { color: SOFT }); ly -= lh - 0.6; }
     }
-    const rows: [string, string][] = [[info.numberLabel, input.number], [info.dateLabel, fmtDay(input.issueDate)]];
-    if (info.dueLabel && input.dueDate) rows.push([info.dueLabel, fmtDay(input.dueDate)]);
-    if (input.reference) rows.push(['Reference', input.reference]);
+    const rows: [string, string][] = [[kt.numberLabel, input.number], [kt.dateLabel, day(input.issueDate)]];
+    if (kt.dueLabel && input.dueDate) rows.push([kt.dueLabel, day(input.dueDate)]);
+    if (input.reference) rows.push([L.reference, input.reference]);
     const rx = W - MR; let ry = startY - 12; const labW = 62;
     for (const [k, v] of rows) {
       const vl = ink.wrap(v, fs, CW * 0.46 - labW);
@@ -212,9 +214,9 @@ export async function renderDocument(input: DocInput, fonts: FontBytes): Promise
   const priced = info.priced;
   /* column widths follow the real figures, so large amounts never collide with the neighbouring column */
   const nf = fs;
-  const wAmt = Math.max(ink.width('AMOUNT', 7, 'bold'), ...input.lines.map((l) => ink.width(money(lineTotal(l)), nf, 'bold'))) + 10;
-  const wUnit = Math.max(ink.width('UNIT PRICE', 7, 'bold'), ...input.lines.map((l) => ink.width(money(l.unitMinor), nf))) + 10;
-  const wQty = Math.max(ink.width(priced ? 'QTY' : 'QUANTITY', 7, 'bold'), ...input.lines.map((l) => ink.width(`${fmtQty(l.qty)}${l.unit ? ' ' + l.unit : ''}`, nf))) + 10;
+  const wAmt = Math.max(ink.width(L.amount.toUpperCase(), 7, 'bold'), ...input.lines.map((l) => ink.width(money(lineTotal(l)), nf, 'bold'))) + 10;
+  const wUnit = Math.max(ink.width(L.unitPrice.toUpperCase(), 7, 'bold'), ...input.lines.map((l) => ink.width(money(l.unitMinor), nf))) + 10;
+  const wQty = Math.max(ink.width((priced ? L.qty : L.quantity).toUpperCase(), 7, 'bold'), ...input.lines.map((l) => ink.width(`${fmtQty(l.qty)}${l.unit ? ' ' + l.unit : ''}`, nf))) + 10;
   const cols = priced
     ? { n: ML, d: ML + (tpl.table === 'grid' ? 20 : 16), a: ML + CW, u: ML + CW - wAmt, q: ML + CW - wAmt - wUnit }
     : { n: ML, d: ML + 18, a: ML + CW, u: 0, q: ML + CW - 4 };
@@ -226,9 +228,9 @@ export async function renderDocument(input: DocInput, fonts: FontBytes): Promise
     if (tpl.table === 'grid') { rect(ML, y - hh + 5, CW, hh, { fill: TINT, stroke: accent, sw: 0.7 }); }
     const hc = tpl.table === 'filled' ? onAcc : tpl.table === 'plain' ? SOFT : accentText;
     const ty = y - 6.5;
-    text('#', cols.n + 3, ty, 7, { w: 'bold', color: hc }); text('DESCRIPTION', cols.d, ty, 7, { w: 'bold', color: hc });
-    text(priced ? 'QTY' : 'QUANTITY', qtyRight, ty, 7, { w: 'bold', color: hc, align: 'right' });
-    if (priced) { text('UNIT PRICE', cols.u, ty, 7, { w: 'bold', color: hc, align: 'right' }); text('AMOUNT', cols.a - 3, ty, 7, { w: 'bold', color: hc, align: 'right' }); }
+    text(L.no, cols.n + 3, ty, 7, { w: 'bold', color: hc }); text(L.description.toUpperCase(), cols.d, ty, 7, { w: 'bold', color: hc });
+    text((priced ? L.qty : L.quantity).toUpperCase(), qtyRight, ty, 7, { w: 'bold', color: hc, align: 'right' });
+    if (priced) { text(L.unitPrice.toUpperCase(), cols.u, ty, 7, { w: 'bold', color: hc, align: 'right' }); text(L.amount.toUpperCase(), cols.a - 3, ty, 7, { w: 'bold', color: hc, align: 'right' }); }
     if (tpl.table === 'underline') hline(ML, ML + CW, y - hh + 5, accent, 1); if (tpl.table === 'plain') hline(ML, ML + CW, y - hh + 5, INK, 0.8);
     y -= hh + 3;
   };
@@ -255,28 +257,28 @@ export async function renderDocument(input: DocInput, fonts: FontBytes): Promise
 
   /* ---------- totals ---------- */
   const totalsBlock = () => {
-    const rows: { k: string; v: string; strong?: boolean; tone?: 'neg' }[] = [{ k: 'Subtotal', v: money(T.subtotal) }];
-    if (T.discount) rows.push({ k: input.discount?.type === 'percent' ? `Discount (${input.discount.value}%)` : 'Discount', v: `-${money(T.discount)}`, tone: 'neg' });
-    if (input.tax && input.tax.ratePct > 0) rows.push({ k: `${input.tax.label} (${input.tax.ratePct}%${input.tax.inclusive ? ' incl.' : ''})`, v: money(T.tax) });
-    const totalLabel = input.kind === 'credit_note' ? 'Credit total' : input.kind === 'payment_voucher' ? 'Amount paid' : 'Total';
+    const rows: { k: string; v: string; strong?: boolean; tone?: 'neg' }[] = [{ k: L.subtotal, v: money(T.subtotal) }];
+    if (T.discount) rows.push({ k: input.discount?.type === 'percent' ? `${L.discount} (${input.discount.value}%)` : L.discount, v: `-${money(T.discount)}`, tone: 'neg' });
+    if (input.tax && input.tax.ratePct > 0) rows.push({ k: `${input.tax.label} (${input.tax.ratePct}%${input.tax.inclusive ? ` ${L.inclTax}` : ''})`, v: money(T.tax) });
+    const totalLabel = input.kind === 'credit_note' ? L.creditTotal : input.kind === 'payment_voucher' ? L.amountPaid : L.total;
     const settled = ['receipt', 'donation_receipt', 'fee_receipt'].includes(input.kind);
     const showAmountBox = tpl.amountBox && settled;
     rows.push({ k: totalLabel, v: money(T.total), strong: true });
-    if (T.paid > 0 && !settled && input.kind !== 'payment_voucher') { rows.push({ k: 'Paid', v: `-${money(T.paid)}` }); rows.push({ k: 'Balance due', v: money(T.balance), strong: true }); }
-    if (settled && T.balance > 0) rows.push({ k: 'Balance outstanding', v: money(T.balance), strong: true });
+    if (T.paid > 0 && !settled && input.kind !== 'payment_voucher') { rows.push({ k: L.paid, v: `-${money(T.paid)}` }); rows.push({ k: L.balanceDue, v: money(T.balance), strong: true }); }
+    if (settled && T.balance > 0) rows.push({ k: L.balanceOutstanding, v: money(T.balance), strong: true });
     const bw = tpl.totals === 'band' ? CW * 0.62 : CW * 0.5; const bx = ML + CW - bw;
     const need = rows.length * 15 + 14 + (showAmountBox ? 40 : 0);
     ensure(need);
     if (showAmountBox) {
       rect(ML, y - 30, CW, 34, { fill: tpl.header === 'bar' || tpl.totals === 'band' ? accent : TINT, stroke: accent, sw: 0.8 });
       const fg = tpl.header === 'bar' || tpl.totals === 'band' ? onAcc : INK;
-      text(settled && T.balance <= 0 ? 'AMOUNT RECEIVED' : 'AMOUNT RECEIVED TO DATE', ML + 10, y - 17, 7.4, { w: 'bold', color: fg });
+      text(settled && T.balance <= 0 ? L.amountReceived.toUpperCase() : L.amountReceivedToDate.toUpperCase(), ML + 10, y - 17, 7.4, { w: 'bold', color: fg });
       text(money(T.paid), ML + CW - 10, y - 20, 15, { w: 'bold', color: fg, align: 'right' });
       y -= 44;
     }
     if (tpl.totals === 'box') rect(bx - 6, y - rows.length * 15 + 8, bw + 6, rows.length * 15 + 4, { stroke: accent, sw: 0.8 });
     rows.forEach((r, i) => {
-      const last = r.strong && i === rows.length - 1 || (r.strong && r.k.startsWith('Balance'));
+      const last = r.strong && i === rows.length - 1 || (r.strong && (r.k === L.balanceDue || r.k === L.balanceOutstanding));
       if (tpl.totals === 'band' && r.strong && i === rows.length - 1) { rect(bx - 6, y - 5, bw + 6, 17, { fill: accent }); }
       const fg = tpl.totals === 'band' && r.strong && i === rows.length - 1 ? onAcc : r.tone === 'neg' ? '#9B1C1C' : INK;
       text(r.k, bx, y, last ? fs + 0.6 : fs, { w: r.strong ? 'bold' : 'regular', color: r.strong ? fg : r.tone === 'neg' ? fg : SOFT });
@@ -284,22 +286,22 @@ export async function renderDocument(input: DocInput, fonts: FontBytes): Promise
       y -= 15;
     });
     y -= 4;
-    if (info.shows.words && T.total > 0) {
-      const target = settled && T.paid > 0 ? T.paid : T.total;
-      const wl = ink.wrap(`${amountInWords(target, cur)}.`, fs - 0.6, CW - 76);
+    const spoken = info.shows.words && T.total > 0 ? amountInWordsFor(settled && T.paid > 0 ? T.paid : T.total, cur, lang) : null;
+    if (spoken) {
+      const wl = ink.wrap(`${spoken}.`, fs - 0.6, CW - 76);
       ensure(wl.length * (lh - 0.6) + 8);
-      text('IN WORDS', ML, y, 6.8, { w: 'bold', color: accentText });
-      let wy = y; for (const s of wl) { text(s, ML + 50, wy, fs - 0.6, { color: SOFT }); wy -= lh - 0.6; }
+      text(L.inWords.toUpperCase(), ML, y, 6.8, { w: 'bold', color: accentText });
+      let wy = y; for (const s of wl) { text(s, ML + Math.max(50, ink.width(L.inWords.toUpperCase(), 6.8, 'bold') + 8), wy, fs - 0.6, { color: SOFT }); wy -= lh - 0.6; }
       y = wy - 4;
     }
   };
 
   const paymentBlock = () => {
     const p = input.payment; const rows: string[] = [];
-    if (info.shows.payment && (p?.method || p?.reference)) { if (p?.method) rows.push(`Payment method: ${p.method}`); if (p?.reference) rows.push(`Payment reference: ${p.reference}`); }
+    if (info.shows.payment && (p?.method || p?.reference)) { if (p?.method) rows.push(`${L.paymentMethod}: ${p.method}`); if (p?.reference) rows.push(`${L.paymentReference}: ${p.reference}`); }
     if (info.shows.bank && input.bankLines?.length) rows.push(...input.bankLines);
     if (!rows.length) return;
-    const title = info.shows.bank && input.bankLines?.length ? 'PAYMENT DETAILS' : 'PAYMENT';
+    const title = info.shows.bank && input.bankLines?.length ? L.paymentDetails.toUpperCase() : L.payment.toUpperCase();
     const lines = rows.flatMap((r) => ink.wrap(r, fs - 0.4, CW - 16));
     const h = lines.length * (lh - 0.4) + 20; ensure(h);
     rect(ML, y - h + 8, CW, h, { fill: TINT });
@@ -309,7 +311,7 @@ export async function renderDocument(input: DocInput, fonts: FontBytes): Promise
   };
 
   const notesBlock = () => {
-    for (const [label, body] of [['NOTES', input.notes], ['TERMS', input.terms]] as const) {
+    for (const [label, body] of [[L.notes.toUpperCase(), input.notes], [L.terms.toUpperCase(), input.terms]] as const) {
       if (!body?.trim()) continue;
       const wl = ink.wrap(body, fs - 0.8, CW); ensure(wl.length * (lh - 1) + 14);
       text(label, ML, y, 6.8, { w: 'bold', color: accentText }); y -= 10;
@@ -326,7 +328,7 @@ export async function renderDocument(input: DocInput, fonts: FontBytes): Promise
     for (let i = 0; i < 2; i++) {
       const x = ML + i * (lw + 24);
       if (frame) rect(x, y - 6, lw, 48, { stroke: RULE, sw: 0.6 }); else hline(x, x + lw, y, INK, 0.6);
-      const label = i === 0 ? (s.label ?? (['receipt', 'donation_receipt', 'fee_receipt', 'payment_voucher'].includes(input.kind) ? 'Received by' : input.kind === 'delivery_note' ? 'Received by (client)' : 'Authorised signature')) : 'Date';
+      const label = i === 0 ? (s.label ?? (['receipt', 'donation_receipt', 'fee_receipt', 'payment_voucher'].includes(input.kind) ? L.receivedBy : input.kind === 'delivery_note' ? L.receivedByClient : L.authorisedSignature)) : L.date;
       text(label, x + (frame ? 4 : 0), y - (frame ? 1 : 9), 6.8, { color: FAINT });
       if (i === 0 && (s.name || s.title)) text([s.name, s.title].filter(Boolean).join(', '), x + (frame ? 4 : 0), y - (frame ? 34 : 19), 7.6, { w: 'bold' });
     }
@@ -337,15 +339,15 @@ export async function renderDocument(input: DocInput, fonts: FontBytes): Promise
   const statement = () => {
     const rows = input.statementRows!;
     let run = 0; const balances = rows.map((r) => (run += r.debitMinor - r.creditMinor));
-    const wBal = Math.max(ink.width('BALANCE', 7, 'bold'), ...balances.map((b) => ink.width(money(b), fs, 'bold'))) + 10;
-    const wCr = Math.max(ink.width('CREDIT', 7, 'bold'), ...rows.map((r) => (r.creditMinor ? ink.width(money(r.creditMinor), fs) : 0))) + 10;
-    const wDb = Math.max(ink.width('DEBIT', 7, 'bold'), ...rows.map((r) => (r.debitMinor ? ink.width(money(r.debitMinor), fs) : 0))) + 10;
+    const wBal = Math.max(ink.width(L.balance.toUpperCase(), 7, 'bold'), ...balances.map((b) => ink.width(money(b), fs, 'bold'))) + 10;
+    const wCr = Math.max(ink.width(L.credit.toUpperCase(), 7, 'bold'), ...rows.map((r) => (r.creditMinor ? ink.width(money(r.creditMinor), fs) : 0))) + 10;
+    const wDb = Math.max(ink.width(L.debit.toUpperCase(), 7, 'bold'), ...rows.map((r) => (r.debitMinor ? ink.width(money(r.debitMinor), fs) : 0))) + 10;
     const c = { d: ML, t: ML + 52, bal: ML + CW, cr: ML + CW - wBal, db: ML + CW - wBal - wCr };
     const head = () => {
       const hh = 17; if (tpl.table === 'filled') rect(ML, y - hh + 5, CW, hh, { fill: accent });
       const hc = tpl.table === 'filled' ? onAcc : accentText;
-      text('DATE', c.d + 2, y - 6.5, 7, { w: 'bold', color: hc }); text('DESCRIPTION', c.t, y - 6.5, 7, { w: 'bold', color: hc });
-      text('DEBIT', c.db, y - 6.5, 7, { w: 'bold', color: hc, align: 'right' }); text('CREDIT', c.cr, y - 6.5, 7, { w: 'bold', color: hc, align: 'right' }); text('BALANCE', c.bal - 2, y - 6.5, 7, { w: 'bold', color: hc, align: 'right' });
+      text(L.date.toUpperCase(), c.d + 2, y - 6.5, 7, { w: 'bold', color: hc }); text(L.description.toUpperCase(), c.t, y - 6.5, 7, { w: 'bold', color: hc });
+      text(L.debit.toUpperCase(), c.db, y - 6.5, 7, { w: 'bold', color: hc, align: 'right' }); text(L.credit.toUpperCase(), c.cr, y - 6.5, 7, { w: 'bold', color: hc, align: 'right' }); text(L.balance.toUpperCase(), c.bal - 2, y - 6.5, 7, { w: 'bold', color: hc, align: 'right' });
       if (tpl.table !== 'filled') hline(ML, ML + CW, y - hh + 5, accent, 1); y -= hh + 3;
     };
     head(); let bal = 0;
@@ -353,7 +355,7 @@ export async function renderDocument(input: DocInput, fonts: FontBytes): Promise
       bal += r.debitMinor - r.creditMinor; const dl = ink.wrap(r.description, fs, c.db - wDb - c.t - 4); const rh = dl.length * lh + 5;
       if (y - rh < BOTTOM + 8) { newPage(); head(); }
       if (tpl.table === 'zebra' && idx % 2 === 0) rect(ML, y - rh + 3.6, CW, rh, { fill: TINT });
-      const ty = y - 6.4; text(fmtDay(r.date), c.d + 2, ty, fs - 0.8, { color: SOFT });
+      const ty = y - 6.4; text(day(r.date), c.d + 2, ty, fs - 0.8, { color: SOFT });
       let dy = ty; for (const s of dl) { text(s, c.t, dy, fs); dy -= lh; }
       if (r.debitMinor) text(money(r.debitMinor), c.db, ty, fs, { align: 'right' }); if (r.creditMinor) text(money(r.creditMinor), c.cr, ty, fs, { align: 'right' });
       text(money(bal), c.bal - 2, ty, fs, { w: 'bold', align: 'right' }); hline(ML, ML + CW, y - rh + 3.6, RULE, 0.4); y -= rh;
@@ -361,7 +363,7 @@ export async function renderDocument(input: DocInput, fonts: FontBytes): Promise
     y -= 8; ensure(40);
     rect(ML + CW * 0.45, y - 24, CW * 0.55, 30, { fill: tpl.totals === 'band' || tpl.header === 'bar' ? accent : TINT, stroke: accent, sw: 0.8 });
     const fg = tpl.totals === 'band' || tpl.header === 'bar' ? onAcc : INK;
-    text(bal > 0 ? 'BALANCE DUE' : bal < 0 ? 'CREDIT BALANCE' : 'BALANCE', ML + CW * 0.45 + 10, y - 13, 7.4, { w: 'bold', color: fg });
+    text((bal > 0 ? L.balanceDue : bal < 0 ? L.creditBalance : L.balance).toUpperCase(), ML + CW * 0.45 + 10, y - 13, 7.4, { w: 'bold', color: fg });
     text(money(Math.abs(bal)), ML + CW - 10, y - 15, 13, { w: 'bold', color: fg, align: 'right' }); y -= 38;
   };
 
@@ -385,8 +387,8 @@ export async function renderDocument(input: DocInput, fonts: FontBytes): Promise
 
   /* ---------- paid stamp ---------- */
   if (tpl.stamp && priced && T.total > 0 && T.balance <= 0) {
-    const p0 = pages[0]; const f = ink.faces.bold[0].font; const s = 54; const w = f.widthOfTextAtSize('PAID', s);
-    p0.drawText('PAID', { x: W / 2 - w / 2 * Math.cos(0.45) + 12, y: H * 0.42, size: s, font: f, color: col('#0F5C4D'), opacity: 0.16, rotate: degrees(24) });
+    const p0 = pages[0]; const f = ink.faces.bold[0].font; const s = 54; const w = f.widthOfTextAtSize(L.paidStamp.toUpperCase(), s);
+    p0.drawText(L.paidStamp.toUpperCase(), { x: W / 2 - w / 2 * Math.cos(0.45) + 12, y: H * 0.42, size: s, font: f, color: col('#0F5C4D'), opacity: 0.16, rotate: degrees(24) });
   }
 
   /* ---------- footers ---------- */
@@ -398,7 +400,7 @@ export async function renderDocument(input: DocInput, fonts: FontBytes): Promise
     const fg = tpl.footer === 'band' ? onAcc : FAINT;
     const left = [input.issuer.name, input.issuer.email, input.issuer.phone].filter(Boolean).join('  |  ');
     text(left, ML, fy, 6.8, { color: fg });
-    text(`Page ${i + 1} of ${n}`, W - MR, fy, 6.8, { color: fg, align: 'right' });
+    text(L.page(i + 1, n), W - MR, fy, 6.8, { color: fg, align: 'right' });
   });
 
   return { bytes: await pdf.save(), pages: n };

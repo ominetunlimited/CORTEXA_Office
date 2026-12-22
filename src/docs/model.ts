@@ -1,3 +1,5 @@
+import { hasWords, wordsFor, type WordsLang } from './words.ts';
+
 /* CORTEXA issued documents: the data model, money arithmetic and amount in words.
    Everything here is pure (no browser, no PDF library), so it is tested directly.
    All money is held as whole minor units (kobo, cents) to avoid floating point errors. */
@@ -48,6 +50,7 @@ export interface Issuer extends Party {
 
 export interface DocInput {
   kind: DocKind;
+  language?: string;                     // printed wording; the organisation's language unless overridden
   templateId: string;
   number: string;
   issueDate: string;                     // yyyy-mm-dd
@@ -100,54 +103,60 @@ export function parseMoney(text: string): number | null {
   return Number(w) * 100 + Number((f + '00').slice(0, 2));
 }
 
-export function formatMoney(minor: number, c: Currency): string {
-  const neg = minor < 0; const a = Math.abs(minor);
-  const whole = Math.floor(a / 100).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ',');
-  return `${neg ? '-' : ''}${c.symbol}${whole}.${String(a % 100).padStart(2, '0')}`;
-}
-
-const ONES = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen'];
-const TENS = ['', '', 'twenty', 'thirty', 'forty', 'fifty', 'sixty', 'seventy', 'eighty', 'ninety'];
-const SCALES = ['', 'thousand', 'million', 'billion', 'trillion'];
-function below1000(n: number): string {
-  const h = Math.floor(n / 100), r = n % 100; const parts: string[] = [];
-  if (h) parts.push(`${ONES[h]} hundred`);
-  if (r) {
-    const t = r < 20 ? ONES[r] : TENS[Math.floor(r / 10)] + (r % 10 ? `-${ONES[r % 10]}` : '');
-    parts.push(h ? `and ${t}` : t);
-  }
-  return parts.join(' ');
-}
-export function numberToWords(n: number): string {
-  if (!Number.isInteger(n) || n < 0 || n >= 1e15) throw new RangeError('Amount is outside the range that can be written in words.');
-  if (n === 0) return 'zero';
-  const groups: string[] = []; let i = 0; let rest = n;
-  while (rest > 0) { const g = rest % 1000; if (g) groups.unshift(`${below1000(g)}${SCALES[i] ? ' ' + SCALES[i] : ''}`); rest = Math.floor(rest / 1000); i++; }
-  /* British usage: "one thousand and fifty" when the last group has no hundreds */
-  return groups.map((g, k) => (k === groups.length - 1 && groups.length > 1 && !/hundred/.test(g) && !/^and /.test(g) ? `and ${g}` : g)).join(', ').replace(', and ', ' and ');
-}
-
-const NAMES: Record<string, { major: [string, string]; minor: [string, string] }> = {
-  NGN: { major: ['naira', 'naira'], minor: ['kobo', 'kobo'] },
-  GHS: { major: ['cedi', 'cedis'], minor: ['pesewa', 'pesewas'] },
-  KES: { major: ['shilling', 'shillings'], minor: ['cent', 'cents'] },
-  UGX: { major: ['shilling', 'shillings'], minor: ['cent', 'cents'] },
-  TZS: { major: ['shilling', 'shillings'], minor: ['cent', 'cents'] },
-  ZAR: { major: ['rand', 'rand'], minor: ['cent', 'cents'] },
-  USD: { major: ['dollar', 'dollars'], minor: ['cent', 'cents'] },
-  GBP: { major: ['pound', 'pounds'], minor: ['penny', 'pence'] },
-  EUR: { major: ['euro', 'euros'], minor: ['cent', 'cents'] },
-  XOF: { major: ['CFA franc', 'CFA francs'], minor: ['centime', 'centimes'] },
-  XAF: { major: ['CFA franc', 'CFA francs'], minor: ['centime', 'centimes'] },
+const SEP: Record<string, { group: string; dec: string; after: boolean }> = {
+  en: { group: ',', dec: '.', after: false }, sw: { group: ',', dec: '.', after: false },
+  fr: { group: ' ', dec: ',', after: true }, es: { group: '.', dec: ',', after: true }, pt: { group: '.', dec: ',', after: true }, de: { group: '.', dec: ',', after: true },
 };
-/** "Twelve thousand, five hundred naira and fifty kobo only" for an amount in minor units. */
-export function amountInWords(minor: number, c: Currency): string {
-  const a = Math.abs(Math.round(minor)); const w = Math.floor(a / 100), f = a % 100;
-  const nm = NAMES[c.code] ?? { major: [c.code, c.code], minor: ['minor unit', 'minor units'] };
-  const maj = `${numberToWords(w)} ${w === 1 ? nm.major[0] : nm.major[1]}`;
-  const text = f ? `${maj} and ${numberToWords(f)} ${f === 1 ? nm.minor[0] : nm.minor[1]}` : maj;
-  return `${text.charAt(0).toUpperCase()}${text.slice(1)} only`;
+/** "₦12,500.50" in English, "12 500,50 ₦" in French. Separators are fixed per language so every device prints the same. */
+export function formatMoney(minor: number, c: Currency, lang = 'en'): string {
+  const f = SEP[lang.slice(0, 2)] ?? SEP.en; const neg = minor < 0; const a = Math.abs(minor);
+  const whole = Math.floor(a / 100).toString().replace(/\B(?=(\d{3})+(?!\d))/g, f.group);
+  const num = `${whole}${f.dec}${String(a % 100).padStart(2, '0')}`;
+  return f.after ? `${neg ? '-' : ''}${num} ${c.symbol}` : `${neg ? '-' : ''}${c.symbol}${num}`;
 }
+
+import { wordsEn } from './words.ts';
+export const numberToWords = wordsEn;
+
+interface CurName { major: [string, string]; minor: [string, string] }
+const same = (x: string): [string, string] => [x, x];
+const NAMES: Record<WordsLang, Record<string, CurName>> = {
+  en: {
+    NGN: { major: same('naira'), minor: same('kobo') }, GHS: { major: ['cedi', 'cedis'], minor: ['pesewa', 'pesewas'] }, KES: { major: ['shilling', 'shillings'], minor: ['cent', 'cents'] },
+    UGX: { major: ['shilling', 'shillings'], minor: ['cent', 'cents'] }, TZS: { major: ['shilling', 'shillings'], minor: ['cent', 'cents'] }, ZAR: { major: same('rand'), minor: ['cent', 'cents'] },
+    USD: { major: ['dollar', 'dollars'], minor: ['cent', 'cents'] }, GBP: { major: ['pound', 'pounds'], minor: ['penny', 'pence'] }, EUR: { major: ['euro', 'euros'], minor: ['cent', 'cents'] },
+    XOF: { major: ['CFA franc', 'CFA francs'], minor: ['centime', 'centimes'] }, XAF: { major: ['CFA franc', 'CFA francs'], minor: ['centime', 'centimes'] },
+  },
+  fr: {
+    NGN: { major: same('naira'), minor: same('kobo') }, GHS: { major: ['cedi', 'cedis'], minor: ['pesewa', 'pesewas'] }, EUR: { major: ['euro', 'euros'], minor: ['centime', 'centimes'] },
+    USD: { major: ['dollar', 'dollars'], minor: ['cent', 'cents'] }, XOF: { major: ['franc CFA', 'francs CFA'], minor: ['centime', 'centimes'] }, XAF: { major: ['franc CFA', 'francs CFA'], minor: ['centime', 'centimes'] },
+    ZAR: { major: same('rand'), minor: ['cent', 'cents'] }, GBP: { major: ['livre sterling', 'livres sterling'], minor: ['penny', 'pence'] }, CDF: { major: ['franc congolais', 'francs congolais'], minor: ['centime', 'centimes'] },
+  },
+  es: {
+    EUR: { major: ['euro', 'euros'], minor: ['céntimo', 'céntimos'] }, USD: { major: ['dólar', 'dólares'], minor: ['centavo', 'centavos'] }, NGN: { major: same('naira'), minor: same('kobo') },
+    MXN: { major: ['peso', 'pesos'], minor: ['centavo', 'centavos'] },
+  },
+  pt: {
+    EUR: { major: ['euro', 'euros'], minor: ['cêntimo', 'cêntimos'] }, BRL: { major: ['real', 'reais'], minor: ['centavo', 'centavos'] }, USD: { major: ['dólar', 'dólares'], minor: ['centavo', 'centavos'] },
+    NGN: { major: same('naira'), minor: same('kobo') }, MZN: { major: ['metical', 'meticais'], minor: ['centavo', 'centavos'] }, AOA: { major: ['kwanza', 'kwanzas'], minor: ['cêntimo', 'cêntimos'] },
+  },
+};
+const JOIN: Record<WordsLang, { and: string; only: string }> = { en: { and: 'and', only: 'only' }, fr: { and: 'et', only: '' }, es: { and: 'con', only: '' }, pt: { and: 'e', only: '' } };
+
+/** "Twelve thousand, five hundred naira only" for an amount in minor units. Null when the language has no tested wording. */
+export function amountInWordsFor(minor: number, c: Currency, lang = 'en'): string | null {
+  const l = lang.slice(0, 2); if (!hasWords(l)) return null;
+  const a = Math.abs(Math.round(minor)); const w = Math.floor(a / 100), f = a % 100;
+  const nm = NAMES[l][c.code] ?? { major: same(c.code), minor: same(l === 'en' ? 'minor units' : '') };
+  const unit = (n: number, pair: [string, string]) => (n === 1 ? pair[0] : pair[1]);
+  /* French and Spanish say "un euro", "un dólar"; "millions of" takes "de" in French and Spanish */
+  const deWord = (l === 'fr' || l === 'es' || l === 'pt') && w >= 1000000 && w % 1000000 === 0 ? ' de' : '';
+  const maj = `${wordsFor(l, w)}${deWord} ${unit(w, nm.major)}`;
+  const text = f ? `${maj} ${JOIN[l].and} ${wordsFor(l, f)} ${nm.minor[0] ? unit(f, nm.minor) : ''}`.trim() : maj;
+  const cap = `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
+  return JOIN[l].only ? `${cap} ${JOIN[l].only}` : cap;
+}
+export const amountInWords = (minor: number, c: Currency): string => amountInWordsFor(minor, c, 'en')!;
 
 /** Problems that stop a document being issued. Empty means it can be produced. */
 export function validateInput(d: DocInput): string[] {

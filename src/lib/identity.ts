@@ -3,6 +3,7 @@
    projects the result into the shapes the existing interface already uses.
    Authority always comes from the database (RLS and RPC checks); the role
    mapping below only decides which legacy screens to show. */
+import { localeForCountry, currencySymbol } from './locale.ts';
 import { sectorForOrgType, type ModuleState, type SectorConfig } from './sectors';
 import type { Session } from '@supabase/supabase-js';
 import { supabase } from './supabase';
@@ -10,7 +11,7 @@ import type { Department, OrgType, Organisation, Role, User } from './types';
 
 export interface Result<T = undefined> { ok: boolean; error?: string; data?: T; code?: string }
 
-export interface OrgDraft { orgName: string; orgType: OrgType; country: string; sector?: string }
+export interface OrgDraft { orgName: string; orgType: OrgType; country: string; sector?: string; language?: string }
 
 const fail = <T = undefined>(e: unknown, fallback = 'Something went wrong. Please try again.'): Result<T> => {
   const m = (e as { message?: string } | null)?.message;
@@ -138,8 +139,8 @@ export async function createOrganisation(d: OrgDraft & { timezone?: string; curr
     p_country: d.country,
     p_sector: d.sector ?? sectorForOrgType(d.orgType),
     p_subsector: d.orgType,
-    p_language: d.language ?? (navigator.language?.slice(0, 2).toLowerCase() || 'en'),
-    p_currency: d.currency ?? 'USD',
+    p_language: d.language ?? localeForCountry(d.country).language,
+    p_currency: d.currency ?? localeForCountry(d.country).currency,
   });
   return error ? fail(error) : { ok: true, data: String(data) };
 }
@@ -207,7 +208,7 @@ export async function listMyOrganisations(userId: string): Promise<Result<OrgCho
 export async function loadWorkspace(userId: string, email: string, preferredOrg?: string): Promise<Result<Workspace | null>> {
   const sb = supabase();
   const mem = await sb.from('memberships')
-    .select('org_id,title,department_id,status,roles(key,name),organisations(id,name,org_type,country,currency,timezone,created_at,status,address,official_email,phone,logo_initials,ref_prefix)')
+    .select('org_id,title,department_id,status,roles(key,name),organisations(id,name,org_type,country,currency,language,timezone,created_at,status,address,official_email,phone,logo_initials,ref_prefix)')
     .eq('user_id', userId).eq('status', 'active').order('created_at', { ascending: true });
   if (mem.error) return fail(mem.error);
   const rows = (mem.data ?? []) as unknown as Row[];
@@ -238,7 +239,7 @@ export async function loadWorkspace(userId: string, email: string, preferredOrg?
     notificationPrefs: ['Meetings', 'Tasks', 'Approvals', 'Correspondence', 'Deadlines', 'System']
       .map((category) => ({ category, inApp: true, email: category !== 'Correspondence' && category !== 'System', browser: false })),
     setupComplete: (depQ.data ?? []).length > 0,
-    currency: { code: ccy, symbol: ccy === 'NGN' ? '₦' : ccy === 'GBP' ? '£' : ccy === 'EUR' ? '€' : ccy === 'USD' ? '$' : ccy },
+    currency: { code: ccy, symbol: currencySymbol(ccy) }, language: (o.language as string) || 'en',
     brand: { primary: '#146355', secondary: '#9C6B1E' },
     flags: { finance: true, assets: true, announcements: true, deadlines: true, ai: true, hr: false, procurement: true, projects: false, board: false },
     aiSeats: 0, pettyCashOpening: 0, budgetAlertPct: [70, 80, 90, 100],
@@ -533,3 +534,37 @@ export async function revokeAccessGrant(grantId: string): Promise<Result> {
 }
 
 export const grantIsLive = (g: AccessGrant, at = Date.now()) => !g.revokedAt && Date.parse(g.startsAt) <= at && at < Date.parse(g.expiresAt) && !(g.singleUse && g.usedAt);
+
+/* ── issued documents, letterhead and language (server register) ───────── */
+export interface Letterhead { bank_lines: string[]; tax_label: string; tax_rate: number; tax_inclusive: boolean; tax_id: string | null; terms: string | null; notes: string | null; signer_name: string | null; signer_title: string | null; accent: string | null; template_id: string | null }
+export interface IssuedRow { id: string; kind: string; number: string; template_id: string; language: string; issue_date: string; client_name: string; currency_code: string; total_minor: number; snapshot: Record<string, unknown>; status: 'issued' | 'void'; void_reason: string | null; pdf_sha256: string | null; issued_at: string }
+
+export async function loadLetterhead(orgId: string): Promise<Result<Letterhead | null>> {
+  const { data, error } = await supabase().from('org_letterhead').select('bank_lines,tax_label,tax_rate,tax_inclusive,tax_id,terms,notes,signer_name,signer_title,accent,template_id').eq('org_id', orgId).maybeSingle();
+  return error ? fail(error) : { ok: true, data: (data as Letterhead | null) ?? null };
+}
+export async function saveLetterhead(orgId: string, d: Letterhead): Promise<Result> {
+  const { error } = await supabase().rpc('save_letterhead', { p_org: orgId, p_data: d });
+  return error ? fail(error) : { ok: true };
+}
+export async function listIssued(orgId: string, limit = 50): Promise<Result<IssuedRow[]>> {
+  const { data, error } = await supabase().from('issued_documents').select('id,kind,number,template_id,language,issue_date,client_name,currency_code,total_minor,snapshot,status,void_reason,pdf_sha256,issued_at').eq('org_id', orgId).order('issued_at', { ascending: false }).limit(limit);
+  return error ? fail(error) : { ok: true, data: (data ?? []) as IssuedRow[] };
+}
+export async function issueDocument(p: { orgId: string; kind: string; template: string; language: string; issueDate: string; client: string; currency: string; totalMinor: number; snapshot: unknown }): Promise<Result<{ id: string; number: string }>> {
+  const { data, error } = await supabase().rpc('issue_document', { p_org: p.orgId, p_kind: p.kind, p_template: p.template, p_language: p.language, p_issue_date: p.issueDate, p_client_name: p.client, p_currency: p.currency, p_total_minor: p.totalMinor, p_snapshot: p.snapshot });
+  const row = Array.isArray(data) ? data[0] : data;
+  return error || !row ? fail(error ?? { message: 'The number could not be issued.' }) : { ok: true, data: { id: String(row.id), number: String(row.number) } };
+}
+export async function recordIssuedPdf(id: string, sha256: string, documentId?: string): Promise<Result> {
+  const { error } = await supabase().rpc('record_issued_pdf', { p_id: id, p_sha256: sha256, p_document_id: documentId ?? null });
+  return error ? fail(error) : { ok: true };
+}
+export async function voidIssued(id: string, reason: string): Promise<Result> {
+  const { error } = await supabase().rpc('void_issued_document', { p_id: id, p_reason: reason });
+  return error ? fail(error) : { ok: true };
+}
+export async function setOrgLanguage(orgId: string, language: string): Promise<Result> {
+  const { error } = await supabase().rpc('set_org_language', { p_org: orgId, p_language: language });
+  return error ? fail(error) : { ok: true };
+}

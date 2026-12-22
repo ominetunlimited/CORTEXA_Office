@@ -1,3 +1,5 @@
+import { localeForCountry } from '../lib/locale';
+import { DOC_LANGS } from '../docs/i18n';
 import React, { useState } from 'react';
 import { useStore } from '../lib/store';
 import { BrandHorizontalAuto } from '../components/brand';
@@ -40,7 +42,7 @@ export function Onboarding({ onSignIn, onHome, onVerify, invite }: { onSignIn: (
   const { registerSignup, backend } = useStore();
   const [step, setStep] = useState<1 | 2 | 3>(invite ? 3 : 1);
   const [path, setPath] = useState<Path>(invite ? 'invite' : 'create');
-  const [f, setF] = useState({ orgName: '', orgType: '' as OrgType | '', sector: '' as SectorKey | '', country: 'NG', fullName: '', email: invite?.email ?? '', pwd: '', pwd2: '', terms: false });
+  const [f, setF] = useState({ orgName: '', orgType: '' as OrgType | '', sector: '' as SectorKey | '', country: 'NG', language: '', fullName: '', email: invite?.email ?? '', pwd: '', pwd2: '', terms: false });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [topError, setTopError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -79,7 +81,7 @@ export function Onboarding({ onSignIn, onHome, onVerify, invite }: { onSignIn: (
     if (Object.keys(e).length) return;
     setBusy(true);
     await new Promise((r) => setTimeout(r, 650));
-    const r = await registerSignup({ firstName: parts[0], lastName: parts.slice(1).join(' '), orgName: f.orgName, orgType: f.orgType as OrgType, sector: f.sector || undefined, country: f.country, email: f.email, password: f.pwd, invited });
+    const r = await registerSignup({ firstName: parts[0], lastName: parts.slice(1).join(' '), orgName: f.orgName, orgType: f.orgType as OrgType, sector: f.sector || undefined, country: f.country, language: f.language || localeForCountry(f.country).language, email: f.email, password: f.pwd, invited });
     setBusy(false);
     if (!r.ok) {
       if (r.field === 'password') setErrors({ pwd: r.error ?? 'Choose a stronger password.' });
@@ -143,6 +145,11 @@ export function Onboarding({ onSignIn, onHome, onVerify, invite }: { onSignIn: (
                     </select>
                   </Field>
                   <CountrySelect value={f.country} onChange={(v) => set('country', v)} />
+                  <Field label="Language for documents" hint="Receipts, invoices and letters are printed in this language, with your currency symbol. You can change it later in settings.">
+                    <select className="input" value={f.language || localeForCountry(f.country).language} onChange={(e) => set('language', e.target.value)}>
+                      {DOC_LANGS.map((l) => <option key={l.code} value={l.code}>{l.name}{l.native !== l.name ? ` (${l.native})` : ''}</option>)}
+                    </select>
+                  </Field>
                 </div>
                 <Field label="Workspace" req error={errors.sector} hint={f.sector ? SECTORS.find((s) => s.key === f.sector)?.description : 'Sets your starting departments, modules, terminology and workflows. You can customise all of it later.'}>
                   <select className="input" value={f.sector} onChange={(e) => set('sector', e.target.value)}>
