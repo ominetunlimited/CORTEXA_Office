@@ -37,3 +37,26 @@ export function sample(kind: DocKind, templateId: string, over: Partial<DocInput
     ...over,
   };
 }
+
+/** Realistic data for the sector documents (offer letter, certificate, transcript, clinical forms). */
+export function sectorSample(kind: DocKind, templateId: string, over: Partial<DocInput> = {}): DocInput {
+  const base = sample(kind, templateId, { lines: [], bankLines: undefined, tax: undefined, discount: undefined, payment: undefined, statementRows: undefined, notes: undefined, terms: undefined });
+  const person = { name: 'Amina Yusuf Bello', address: ['12 Gwarinpa Estate', 'Abuja'], email: 'amina@example.com', phone: '+234 803 000 1111' };
+  switch (kind) {
+    case 'offer_letter': return { ...base, client: person, subject: 'Offer of appointment: Programme Officer',
+      facts: [{ label: 'Position', value: 'Programme Officer, Housing and Urban Policy' }, { label: 'Reporting to', value: 'Head of Programmes' }, { label: 'Start date', value: '4 January 2027' }, { label: 'Monthly gross pay', value: '₦650,000.00' }, { label: 'Probation', value: 'Six months' }],
+      body: ['Dear Ms Bello,', 'Following your interviews, we are pleased to offer you the post above on the terms set out in this letter.', 'Please sign and return a copy by 28 December 2026 to confirm that you accept. Your appointment is subject to satisfactory references and to the organisation’s policies as they apply from time to time.', 'We look forward to working with you.'], signatory: { name: 'Omini Nfawa', title: 'Director' }, ...over };
+    case 'certificate': return { ...base, client: { name: 'Ọlámidé Adéyẹmi' }, certificate: { title: 'has successfully completed the Housing Policy Fellowship', detail: 'A twelve-week programme of research, field work and policy writing, completed with distinction.', seal: 'HipCity Innovation Centre', signatories: [{ name: 'Omini Nfawa', title: 'Director' }, { name: 'Dr Ngozi Eze', title: 'Head of Programmes' }] }, ...over };
+    case 'transcript': return { ...base, client: { name: 'Chukwuemeka Obi', address: [] },
+      facts: [{ label: 'Programme', value: 'B.Sc. Urban and Regional Planning' }, { label: 'Matriculation no.', value: 'URP/2022/0417' }, { label: 'Period covered', value: '2022/2023 to 2023/2024' }],
+      transcript: { terms: [{ name: '2022/2023, First semester', courses: [{ code: 'URP 101', title: 'Introduction to Urban Planning', credits: 3, grade: 'A', points: 5 }, { code: 'GST 111', title: 'Communication in English', credits: 2, grade: 'B', points: 4 }, { code: 'MTH 101', title: 'Elementary Mathematics, including a long title that must wrap onto a second line', credits: 3, grade: 'C', points: 3 }] }, { name: '2022/2023, Second semester', courses: [{ code: 'URP 102', title: 'Settlement Geography', credits: 3, grade: 'A', points: 5 }, { code: 'URP 104', title: 'Site Analysis', credits: 2, grade: 'B', points: 4 }] }], gradingKey: 'A 70-100 (5.0), B 60-69 (4.0), C 50-59 (3.0), D 45-49 (2.0), E 40-44 (1.0), F 0-39 (0.0).' },
+      signatory: { name: 'Mrs Ifeoma Nwosu', title: 'Registrar', label: 'Registrar' }, notes: 'Not valid without the registrar’s signature and the institution’s seal.', ...over };
+    case 'medical_certificate': return { ...base, client: { name: 'Musa Ibrahim', address: [] }, subject: 'Certificate of illness',
+      facts: [{ label: 'Age', value: '34 years' }, { label: 'Examined on', value: '21 December 2026' }, { label: 'Advised rest', value: 'Three days, 21 to 23 December 2026' }],
+      body: ['I certify that I examined the patient named above and that, in my opinion, the patient is unfit for work for the period stated.', 'This certificate is issued at the patient’s request and contains no diagnosis unless the patient has consented to its inclusion.'], signatory: { name: 'Dr A. Danjuma', title: 'Medical Officer', label: 'Clinician' }, ...over };
+    case 'referral_letter': return { ...base, client: { name: 'Hauwa Sani', address: [] }, subject: 'Referral for specialist review',
+      facts: [{ label: 'Age', value: '52 years' }, { label: 'Referred to', value: 'Consultant Cardiologist, Federal Medical Centre' }, { label: 'Urgency', value: 'Routine, within four weeks' }],
+      body: ['Dear Colleague,', 'Thank you for seeing this patient, who has had intermittent chest tightness on exertion over the past three months.', 'Relevant findings, investigations and current medication are summarised below. Please advise on further management.'], signatory: { name: 'Dr A. Danjuma', title: 'Medical Officer', label: 'Referring clinician' }, ...over };
+    default: return sample(kind, templateId, over);
+  }
+}

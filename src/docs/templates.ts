@@ -8,10 +8,13 @@ export type TableStyle = 'underline' | 'filled' | 'grid' | 'zebra' | 'plain';
 export type TotalsStyle = 'right' | 'box' | 'band';
 export type FooterStyle = 'rule' | 'band' | 'none';
 
+export type TemplateFamily = 'invoice' | 'receipt' | 'letter' | 'certificate';
+export type CertFrame = 'double' | 'corners' | 'band' | 'seal' | 'thin';
 export interface TemplateStyle {
-  id: string; name: string; family: 'invoice' | 'receipt'; description: string;
+  id: string; name: string; family: TemplateFamily; description: string;
   header: HeaderStyle; table: TableStyle; totals: TotalsStyle; footer: FooterStyle;
   accent: string; compact?: boolean; amountBox?: boolean; stamp?: boolean; signatureFrame?: boolean;
+  frame?: CertFrame;                     // certificates only
 }
 
 export const TEMPLATES: TemplateStyle[] = [
@@ -36,11 +39,32 @@ export const TEMPLATES: TemplateStyle[] = [
   { id: 'rcp-sidebar', name: 'Side stripe', family: 'receipt', description: 'Slim colour stripe with a paid stamp.', header: 'sidebar', table: 'underline', totals: 'right', footer: 'none', accent: '#0A6C8B', stamp: true },
   { id: 'rcp-letterhead', name: 'Letterhead receipt', family: 'receipt', description: 'Centred stationery style for churches, schools and foundations.', header: 'centered', table: 'underline', totals: 'right', footer: 'rule', accent: '#7A1F2B', amountBox: true, signatureFrame: true },
   { id: 'rcp-bold', name: 'Bold amount', family: 'receipt', description: 'The amount received sits in a solid colour band.', header: 'bar', table: 'plain', totals: 'band', footer: 'band', accent: '#B4531A', amountBox: true },
+  /* letters, offers, transcripts and clinical forms */
+  { id: 'let-classic', name: 'Classic letter', family: 'letter', description: 'Logo left, title right, ruled tables. Suits offers, transcripts and clinical letters.', header: 'classic', table: 'underline', totals: 'right', footer: 'rule', accent: '#0B2A5B' },
+  { id: 'let-bar', name: 'Colour band', family: 'letter', description: 'A full-width band carries the organisation and document title.', header: 'bar', table: 'filled', totals: 'right', footer: 'rule', accent: '#0B2A5B' },
+  { id: 'let-letterhead', name: 'Letterhead', family: 'letter', description: 'Centred organisation block, like official stationery.', header: 'centered', table: 'underline', totals: 'right', footer: 'rule', accent: '#0F5C4D' },
+  { id: 'let-minimal', name: 'Minimal letter', family: 'letter', description: 'Quiet and spare. Prints well in black and white.', header: 'classic', table: 'plain', totals: 'right', footer: 'none', accent: '#1F2937' },
+  { id: 'let-grid', name: 'Ruled grid', family: 'letter', description: 'Every cell ruled, the usual look for transcripts and registers.', header: 'boxed', table: 'grid', totals: 'box', footer: 'rule', accent: '#0B2A5B' },
+  /* certificates are landscape A5 */
+  { id: 'crt-classic', name: 'Double border', family: 'certificate', description: 'A formal double rule around the page.', header: 'centered', table: 'plain', totals: 'right', footer: 'none', accent: '#0B2A5B', frame: 'double' },
+  { id: 'crt-corners', name: 'Corner brackets', family: 'certificate', description: 'Gold-toned corner brackets for awards and appreciation.', header: 'centered', table: 'plain', totals: 'right', footer: 'none', accent: '#8A6A1F', frame: 'corners' },
+  { id: 'crt-band', name: 'Side band', family: 'certificate', description: 'A deep colour band down the left edge.', header: 'sidebar', table: 'plain', totals: 'right', footer: 'none', accent: '#0F5C4D', frame: 'band' },
+  { id: 'crt-seal', name: 'Seal', family: 'certificate', description: 'A circular seal at the foot, with the organisation stamp text.', header: 'centered', table: 'plain', totals: 'right', footer: 'none', accent: '#7A1F2B', frame: 'seal' },
+  { id: 'crt-minimal', name: 'Minimal', family: 'certificate', description: 'One thin rule. Quiet, and cheap to print.', header: 'centered', table: 'plain', totals: 'right', footer: 'none', accent: '#1F2937', frame: 'thin' },
 ];
 
 export const templateById = (id: string): TemplateStyle | undefined => TEMPLATES.find((t) => t.id === id);
 
-/** Receipts get receipt designs and everything else gets invoice designs, unless the person chooses otherwise. */
+export const RECEIPT_KINDS: DocKind[] = ['receipt', 'donation_receipt', 'fee_receipt', 'payment_voucher'];
+/** Which family of designs a kind of document is offered. */
+export function templateFamilyFor(kind: DocKind): TemplateFamily {
+  if (RECEIPT_KINDS.includes(kind)) return 'receipt';
+  if (kind === 'certificate') return 'certificate';
+  if (['offer_letter', 'transcript', 'medical_certificate', 'referral_letter'].includes(kind)) return 'letter';
+  return 'invoice';
+}
+/** The design a new document starts with. */
 export function defaultTemplateFor(kind: DocKind): string {
-  return ['receipt', 'donation_receipt', 'fee_receipt', 'payment_voucher'].includes(kind) ? 'rcp-classic' : 'inv-classic';
+  const f = templateFamilyFor(kind);
+  return f === 'receipt' ? 'rcp-classic' : f === 'certificate' ? 'crt-classic' : f === 'letter' ? 'let-classic' : 'inv-classic';
 }

@@ -7,10 +7,15 @@ import { hasWords, wordsFor, type WordsLang } from './words.ts';
 export type DocKind =
   | 'invoice' | 'proforma' | 'quotation' | 'receipt' | 'donation_receipt' | 'fee_receipt'
   | 'credit_note' | 'delivery_note' | 'purchase_order' | 'payment_voucher'
-  | 'statement' | 'payment_reminder' | 'acknowledgement';
+  | 'statement' | 'payment_reminder' | 'acknowledgement'
+  | 'offer_letter' | 'certificate' | 'transcript' | 'medical_certificate' | 'referral_letter';
+
+/** Who may issue and read each class of document. The database enforces the same classes. */
+export type DocClass = 'finance' | 'people' | 'academic' | 'clinical';
 
 export interface KindInfo {
-  kind: DocKind; title: string; short: string; family: 'items' | 'statement' | 'letter';
+  kind: DocKind; title: string; short: string; family: 'items' | 'statement' | 'letter' | 'certificate' | 'transcript'; docClass: DocClass;
+  nameNoun: string;                      // what the named person is called in messages: client, candidate, student, patient
   priced: boolean;                       // shows prices and totals
   numberLabel: string;                   // "Invoice no."
   partyLabel: string;                    // heading above the client block
@@ -21,21 +26,27 @@ export interface KindInfo {
 }
 
 export const KINDS: Record<DocKind, KindInfo> = {
-  invoice: { kind: 'invoice', title: 'Invoice', short: 'Invoice', family: 'items', priced: true, numberLabel: 'Invoice no.', partyLabel: 'Billed to', dateLabel: 'Issued', dueLabel: 'Due', hint: 'Request payment for goods or services.', numberCode: 'INV', shows: { bank: true, words: true } },
-  proforma: { kind: 'proforma', title: 'Proforma invoice', short: 'Proforma', family: 'items', priced: true, numberLabel: 'Proforma no.', partyLabel: 'Prepared for', dateLabel: 'Issued', dueLabel: 'Valid until', hint: 'A preliminary invoice before the sale is confirmed.', numberCode: 'PRO', shows: { bank: true, words: true } },
-  quotation: { kind: 'quotation', title: 'Quotation', short: 'Quotation', family: 'items', priced: true, numberLabel: 'Quote no.', partyLabel: 'Quoted to', dateLabel: 'Issued', dueLabel: 'Valid until', hint: 'A priced offer the client can accept.', numberCode: 'QUO', shows: { signature: true, words: true } },
-  receipt: { kind: 'receipt', title: 'Receipt', short: 'Receipt', family: 'items', priced: true, numberLabel: 'Receipt no.', partyLabel: 'Received from', dateLabel: 'Date', hint: 'Confirm that a payment was received.', numberCode: 'RCP', shows: { payment: true, signature: true, words: true, paidStamp: true } },
-  donation_receipt: { kind: 'donation_receipt', title: 'Donation receipt', short: 'Donation', family: 'items', priced: true, numberLabel: 'Receipt no.', partyLabel: 'Received from', dateLabel: 'Date', hint: 'Acknowledge a gift to a church, NGO or foundation.', numberCode: 'DON', shows: { payment: true, signature: true, words: true } },
-  fee_receipt: { kind: 'fee_receipt', title: 'Fee receipt', short: 'Fee receipt', family: 'items', priced: true, numberLabel: 'Receipt no.', partyLabel: 'Received from', dateLabel: 'Date', hint: 'Confirm school, training or membership fees paid.', numberCode: 'FEE', shows: { payment: true, signature: true, words: true, paidStamp: true } },
-  credit_note: { kind: 'credit_note', title: 'Credit note', short: 'Credit note', family: 'items', priced: true, numberLabel: 'Credit note no.', partyLabel: 'Credited to', dateLabel: 'Issued', hint: 'Reduce or cancel an invoice already issued.', numberCode: 'CRN', shows: { words: true } },
-  delivery_note: { kind: 'delivery_note', title: 'Delivery note', short: 'Delivery note', family: 'items', priced: false, numberLabel: 'Delivery no.', partyLabel: 'Delivered to', dateLabel: 'Delivered', hint: 'List what was delivered, with a signature on receipt.', numberCode: 'DLV', shows: { signature: true } },
-  purchase_order: { kind: 'purchase_order', title: 'Purchase order', short: 'Purchase order', family: 'items', priced: true, numberLabel: 'PO no.', partyLabel: 'Supplier', dateLabel: 'Ordered', dueLabel: 'Deliver by', hint: 'Order goods or services from a supplier.', numberCode: 'PO', shows: { signature: true, words: true } },
-  payment_voucher: { kind: 'payment_voucher', title: 'Payment voucher', short: 'Voucher', family: 'items', priced: true, numberLabel: 'Voucher no.', partyLabel: 'Paid to', dateLabel: 'Date', hint: 'Record a payment made, with approval signatures.', numberCode: 'PV', shows: { payment: true, signature: true, words: true } },
-  statement: { kind: 'statement', title: 'Statement of account', short: 'Statement', family: 'statement', priced: true, numberLabel: 'Statement no.', partyLabel: 'Account of', dateLabel: 'Statement date', hint: 'Show what a client has been billed, has paid and owes.', numberCode: 'STM', shows: {} },
-  payment_reminder: { kind: 'payment_reminder', title: 'Payment reminder', short: 'Reminder', family: 'letter', priced: false, numberLabel: 'Ref.', partyLabel: 'To', dateLabel: 'Date', hint: 'A courteous reminder about an overdue invoice.', numberCode: 'REM', shows: { signature: true } },
-  acknowledgement: { kind: 'acknowledgement', title: 'Acknowledgement of receipt', short: 'Acknowledgement', family: 'letter', priced: false, numberLabel: 'Ref.', partyLabel: 'To', dateLabel: 'Date', hint: 'Confirm that documents or a letter were received.', numberCode: 'ACK', shows: { signature: true } },
+  invoice: { kind: 'invoice', title: 'Invoice', short: 'Invoice', family: 'items', docClass: 'finance', nameNoun: 'client', priced: true, numberLabel: 'Invoice no.', partyLabel: 'Billed to', dateLabel: 'Issued', dueLabel: 'Due', hint: 'Request payment for goods or services.', numberCode: 'INV', shows: { bank: true, words: true } },
+  proforma: { kind: 'proforma', title: 'Proforma invoice', short: 'Proforma', family: 'items', docClass: 'finance', nameNoun: 'client', priced: true, numberLabel: 'Proforma no.', partyLabel: 'Prepared for', dateLabel: 'Issued', dueLabel: 'Valid until', hint: 'A preliminary invoice before the sale is confirmed.', numberCode: 'PRO', shows: { bank: true, words: true } },
+  quotation: { kind: 'quotation', title: 'Quotation', short: 'Quotation', family: 'items', docClass: 'finance', nameNoun: 'client', priced: true, numberLabel: 'Quote no.', partyLabel: 'Quoted to', dateLabel: 'Issued', dueLabel: 'Valid until', hint: 'A priced offer the client can accept.', numberCode: 'QUO', shows: { signature: true, words: true } },
+  receipt: { kind: 'receipt', title: 'Receipt', short: 'Receipt', family: 'items', docClass: 'finance', nameNoun: 'client', priced: true, numberLabel: 'Receipt no.', partyLabel: 'Received from', dateLabel: 'Date', hint: 'Confirm that a payment was received.', numberCode: 'RCP', shows: { payment: true, signature: true, words: true, paidStamp: true } },
+  donation_receipt: { kind: 'donation_receipt', title: 'Donation receipt', short: 'Donation', family: 'items', docClass: 'finance', nameNoun: 'client', priced: true, numberLabel: 'Receipt no.', partyLabel: 'Received from', dateLabel: 'Date', hint: 'Acknowledge a gift to a church, NGO or foundation.', numberCode: 'DON', shows: { payment: true, signature: true, words: true } },
+  fee_receipt: { kind: 'fee_receipt', title: 'Fee receipt', short: 'Fee receipt', family: 'items', docClass: 'finance', nameNoun: 'client', priced: true, numberLabel: 'Receipt no.', partyLabel: 'Received from', dateLabel: 'Date', hint: 'Confirm school, training or membership fees paid.', numberCode: 'FEE', shows: { payment: true, signature: true, words: true, paidStamp: true } },
+  credit_note: { kind: 'credit_note', title: 'Credit note', short: 'Credit note', family: 'items', docClass: 'finance', nameNoun: 'client', priced: true, numberLabel: 'Credit note no.', partyLabel: 'Credited to', dateLabel: 'Issued', hint: 'Reduce or cancel an invoice already issued.', numberCode: 'CRN', shows: { words: true } },
+  delivery_note: { kind: 'delivery_note', title: 'Delivery note', short: 'Delivery note', family: 'items', docClass: 'finance', nameNoun: 'client', priced: false, numberLabel: 'Delivery no.', partyLabel: 'Delivered to', dateLabel: 'Delivered', hint: 'List what was delivered, with a signature on receipt.', numberCode: 'DLV', shows: { signature: true } },
+  purchase_order: { kind: 'purchase_order', title: 'Purchase order', short: 'Purchase order', family: 'items', docClass: 'finance', nameNoun: 'client', priced: true, numberLabel: 'PO no.', partyLabel: 'Supplier', dateLabel: 'Ordered', dueLabel: 'Deliver by', hint: 'Order goods or services from a supplier.', numberCode: 'PO', shows: { signature: true, words: true } },
+  payment_voucher: { kind: 'payment_voucher', title: 'Payment voucher', short: 'Voucher', family: 'items', docClass: 'finance', nameNoun: 'client', priced: true, numberLabel: 'Voucher no.', partyLabel: 'Paid to', dateLabel: 'Date', hint: 'Record a payment made, with approval signatures.', numberCode: 'PV', shows: { payment: true, signature: true, words: true } },
+  statement: { kind: 'statement', title: 'Statement of account', short: 'Statement', family: 'statement', docClass: 'finance', nameNoun: 'client', priced: true, numberLabel: 'Statement no.', partyLabel: 'Account of', dateLabel: 'Statement date', hint: 'Show what a client has been billed, has paid and owes.', numberCode: 'STM', shows: {} },
+  payment_reminder: { kind: 'payment_reminder', title: 'Payment reminder', short: 'Reminder', family: 'letter', docClass: 'finance', nameNoun: 'client', priced: false, numberLabel: 'Ref.', partyLabel: 'To', dateLabel: 'Date', hint: 'A courteous reminder about an overdue invoice.', numberCode: 'REM', shows: { signature: true } },
+  acknowledgement: { kind: 'acknowledgement', title: 'Acknowledgement of receipt', short: 'Acknowledgement', family: 'letter', docClass: 'finance', nameNoun: 'client', priced: false, numberLabel: 'Ref.', partyLabel: 'To', dateLabel: 'Date', hint: 'Confirm that documents or a letter were received.', numberCode: 'ACK', shows: { signature: true } },
+  offer_letter: { kind: 'offer_letter', title: 'Offer letter', short: 'Offer letter', family: 'letter', docClass: 'people', nameNoun: 'candidate', priced: false, numberLabel: 'Ref.', partyLabel: 'Offered to', dateLabel: 'Date', hint: 'Offer a post, with the key terms set out clearly.', numberCode: 'OFR', shows: { signature: true } },
+  certificate: { kind: 'certificate', title: 'Certificate', short: 'Certificate', family: 'certificate', docClass: 'academic', nameNoun: 'recipient', priced: false, numberLabel: 'Certificate no.', partyLabel: 'Awarded to', dateLabel: 'Date', hint: 'Completion, achievement, membership or appreciation. Landscape A5.', numberCode: 'CRT', shows: { signature: true } },
+  transcript: { kind: 'transcript', title: 'Academic transcript', short: 'Transcript', family: 'transcript', docClass: 'academic', nameNoun: 'student', priced: false, numberLabel: 'Transcript no.', partyLabel: 'Student', dateLabel: 'Date issued', hint: 'Courses, credits and grades by term, with GPA worked out for you.', numberCode: 'TRN', shows: { signature: true } },
+  medical_certificate: { kind: 'medical_certificate', title: 'Medical certificate', short: 'Medical certificate', family: 'letter', docClass: 'clinical', nameNoun: 'patient', priced: false, numberLabel: 'Certificate no.', partyLabel: 'Patient', dateLabel: 'Date', hint: 'Certify illness, fitness or rest. For a licensed clinician to complete.', numberCode: 'MCT', shows: { signature: true } },
+  referral_letter: { kind: 'referral_letter', title: 'Referral letter', short: 'Referral', family: 'letter', docClass: 'clinical', nameNoun: 'patient', priced: false, numberLabel: 'Ref.', partyLabel: 'Patient', dateLabel: 'Date', hint: 'Refer a patient to another clinician or service. For a licensed clinician to complete.', numberCode: 'REF', shows: { signature: true } },
 };
 export const KIND_LIST: KindInfo[] = Object.values(KINDS);
+export const CLASS_LABEL: Record<DocClass, string> = { finance: 'Finance', people: 'People and HR', academic: 'Education and records', clinical: 'Clinical' };
 
 export interface Party { name: string; address?: string[]; email?: string; phone?: string; taxId?: string }
 export interface Line { description: string; detail?: string; qty: number; unit?: string; unitMinor: number }
@@ -71,6 +82,18 @@ export interface DocInput {
   body?: string[];                       // paragraphs for letters
   subject?: string;                      // letter subject
   signatory?: { name?: string; title?: string; label?: string };
+  facts?: { label: string; value: string }[];     // key terms or particulars shown as a small table (offer, referral, medical certificate)
+  certificate?: { lead?: string; title: string; detail?: string; seal?: string; signatories: { name?: string; title?: string }[] };
+  transcript?: { terms: TranscriptTerm[]; gradingKey?: string };
+}
+export interface CourseRow { code: string; title: string; credits: number; grade: string; points: number }
+export interface TranscriptTerm { name: string; courses: CourseRow[] }
+
+/** Grade point average for one term and cumulatively. Points are whatever scale the institution uses (4.0, 5.0, 10). */
+export function transcriptStats(terms: TranscriptTerm[]): { perTerm: { credits: number; gpa: number }[]; credits: number; cgpa: number } {
+  const calc = (cs: CourseRow[]) => { const cr = cs.reduce((a, c) => a + c.credits, 0); const q = cs.reduce((a, c) => a + c.credits * c.points, 0); return { credits: cr, gpa: cr > 0 ? Math.round((q / cr) * 100) / 100 : 0 }; };
+  const all = calc(terms.flatMap((t) => t.courses));
+  return { perTerm: terms.map((t) => calc(t.courses)), credits: all.credits, cgpa: all.gpa };
 }
 
 export interface Totals { subtotal: number; discount: number; taxable: number; tax: number; total: number; paid: number; balance: number }
@@ -163,7 +186,7 @@ export function validateInput(d: DocInput): string[] {
   const e: string[] = []; const info = KINDS[d.kind];
   if (!d.number.trim()) e.push(`${info.numberLabel} is required.`);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(d.issueDate)) e.push('The date is not valid.');
-  if (!d.client.name.trim()) e.push('The client name is required.');
+  if (!d.client.name.trim()) e.push(`The ${info.nameNoun} name is required.`);
   if (!d.issuer.name.trim()) e.push('The organisation name is required.');
   if (info.family === 'items') {
     if (!d.lines.length) e.push('Add at least one line.');
@@ -177,6 +200,15 @@ export function validateInput(d: DocInput): string[] {
   }
   if (info.family === 'statement' && !(d.statementRows?.length)) e.push('Add at least one statement row.');
   if (info.family === 'letter' && !(d.body?.some((p) => p.trim()))) e.push('The letter needs some text.');
+  if (info.family === 'certificate') {
+    if (!d.certificate?.title.trim()) e.push('The certificate needs a title line, for example the programme or achievement.');
+    if (!d.certificate?.signatories.some((x) => x.name?.trim())) e.push('Add at least one signatory.');
+  }
+  if (info.family === 'transcript') {
+    const cs = d.transcript?.terms.flatMap((t) => t.courses) ?? [];
+    if (!cs.length) e.push('Add at least one course.');
+    cs.forEach((c, i) => { if (!c.title.trim()) e.push(`Course ${i + 1} needs a title.`); if (!(c.credits >= 0) || !Number.isFinite(c.credits)) e.push(`Course ${i + 1} has invalid credits.`); if (!Number.isFinite(c.points) || c.points < 0) e.push(`Course ${i + 1} has invalid grade points.`); });
+  }
   if (d.accent && !/^#[0-9a-fA-F]{6}$/.test(d.accent)) e.push('The accent colour must look like #0B2A5B.');
   return e;
 }

@@ -3079,5 +3079,55 @@ ok((await fails(`select public.update_billing_profile($1,'a@b.org')`, [delta])) 
   await db.exec('reset role');
 }
 
+// --- Stage 11B-2: sector documents and who may issue and read them
+{
+  await db.exec('reset role');
+  const [own, fin, hr, reg, exe, stf] = [await mk('own@s11c.test'), await mk('fin@s11c.test'), await mk('hr@s11c.test'), await mk('reg@s11c.test'), await mk('exe@s11c.test'), await mk('stf@s11c.test')];
+  await as(own); const org = (await q(`select public.create_organisation('Sector Docs Org','business') id`))[0].id;
+  for (const [em, role] of [['fin@s11c.test', 'finance'], ['hr@s11c.test', 'hr'], ['reg@s11c.test', 'registry'], ['exe@s11c.test', 'executive'], ['stf@s11c.test', 'staff']]) await q(`select public.invite_staff($1,$2,$3)`, [org, em, role]);
+  for (const u of [fin, hr, reg, exe, stf]) { await as(u); await q(`select public.accept_invitations()`); }
+  const issue = (o, kind, name = 'Amina Bello', total = 0, snap = '{"x":"personal detail"}') => q(`select * from public.issue_document($1,$2,'let-classic','en',current_date,$3,'NGN',$4,$5::jsonb)`, [o, kind, name, total, snap]);
+
+  await as(hr);
+  const off = (await issue(org, 'offer_letter'))[0];
+  ok(/\/OFR\/\d{4}\/0001$/.test(off.number), 'HR can issue an offer letter: ' + off.number);
+  ok((await fails(`select * from public.issue_document($1,'invoice','x','en',current_date,'C','NGN',100,'{}'::jsonb)`, [org])) !== null, 'HR cannot issue an invoice');
+  ok((await q(`select count(*)::int n from public.issued_documents where kind = 'offer_letter'`))[0].n === 1, 'HR can read offer letters');
+  await as(fin);
+  ok((await q(`select count(*)::int n from public.issued_documents where kind = 'offer_letter'`))[0].n === 0, 'finance cannot read offer letters');
+  ok((await fails(`select * from public.issue_document($1,'offer_letter','x','en',current_date,'C','NGN',0,'{}'::jsonb)`, [org])) !== null, 'finance cannot issue an offer letter');
+  await as(hr);
+  ok((await q(`select count(*)::int n from public.issued_documents where kind = 'invoice'`))[0].n === 0, 'HR cannot read invoices');
+
+  await as(reg);
+  const cert = (await issue(org, 'certificate', 'Olamide Adeyemi', 999))[0], trn = (await issue(org, 'transcript', 'Chukwuemeka Obi'))[0];
+  ok(/\/CRT\//.test(cert.number) && /\/TRN\//.test(trn.number), 'the registry can issue certificates and transcripts');
+  ok((await q(`select total_minor::int t from public.issued_documents where id = $1`, [cert.id]))[0].t === 0, 'a non-finance document never carries a money total');
+  ok((await q(`select count(*)::int n from public.issued_documents where kind in ('certificate','transcript')`))[0].n === 2, 'the registry can read them');
+  ok((await fails(`select * from public.issue_document($1,'medical_certificate','x','en',current_date,'C','NGN',0,'{}'::jsonb)`, [org])) !== null, 'the registry cannot issue clinical documents');
+  await as(stf);
+  ok((await fails(`select * from public.issue_document($1,'certificate','x','en',current_date,'C','NGN',0,'{}'::jsonb)`, [org])) !== null, 'ordinary staff cannot issue certificates');
+  ok((await q(`select count(*)::int n from public.issued_documents`))[0].n === 0, 'ordinary staff read nothing in the register');
+
+  await as(exe);
+  const med = (await issue(org, 'medical_certificate', 'Musa Ibrahim', 0, '{"diagnosis":"secret"}'))[0];
+  ok(/\/MCT\//.test(med.number), 'a signing authority can issue a medical certificate');
+  const row = (await q(`select client_name, snapshot::text s from public.issued_documents where id = $1`, [med.id]))[0];
+  ok(row.client_name === 'Confidential' && row.s === '{}', 'clinical documents keep no patient name or details on the server');
+  const auditOf = async (id, action) => { await db.exec('reset role'); const r = (await q(`select detail::text d from public.audit_log where entity_id = $1 and action = $2`, [id, action]))[0].d; await as(exe); return r; };
+  ok((await auditOf(med.id, 'issued_document.issued')).indexOf('Musa') < 0, 'the audit entry holds no patient details');
+  ok((await q(`select count(*)::int n from public.issued_documents where kind = 'medical_certificate'`))[0].n === 1, 'a signing authority can read clinical entries');
+  await as(hr);
+  ok((await q(`select count(*)::int n from public.issued_documents where kind = 'medical_certificate'`))[0].n === 0, 'HR cannot read clinical entries');
+  await as(reg);
+  ok((await fails(`select public.void_issued_document($1,'issued in error')`, [med.id])) !== null, 'the registry cannot void a clinical document');
+  await as(exe);
+  await q(`select public.void_issued_document($1,'issued in error')`, [med.id]);
+  ok((await q(`select status from public.issued_documents where id = $1`, [med.id]))[0].status === 'void', 'the issuer class can void');
+  ok((await auditOf(med.id, 'issued_document.voided')).indexOf('error') < 0, 'a clinical void reason is not copied into the audit log');
+  ok(/\/MCT\/\d{4}\/0002$/.test((await issue(org, 'medical_certificate', 'Next'))[0].number), 'a voided number is never reused');
+  await db.exec('reset role');
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

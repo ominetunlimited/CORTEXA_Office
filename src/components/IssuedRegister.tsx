@@ -4,11 +4,11 @@ import React, { useEffect, useState } from 'react';
 import { useStore } from '../lib/store';
 import * as idn from '../lib/identity';
 import { labelsFor } from '../docs/i18n';
-import { formatMoney, type DocInput, type DocKind } from '../docs/model';
+import { formatMoney, KINDS, type DocClass, type DocInput, type DocKind } from '../docs/model';
 import { logoFromDataUrl, makePdf } from '../docs/browser';
 import { currencySymbol } from '../lib/locale';
 
-export function IssuedRegister({ orgId, tick }: { orgId: string; tick: number }) {
+export function IssuedRegister({ orgId, tick, classes = ['finance'] }: { orgId: string; tick: number; classes?: DocClass[] }) {
   const { org, toast } = useStore();
   const [rows, setRows] = useState<idn.IssuedRow[] | null>(null);
   const [err, setErr] = useState('');
@@ -19,7 +19,7 @@ export function IssuedRegister({ orgId, tick }: { orgId: string; tick: number })
 
   useEffect(() => {
     if (!orgId) return; let live = true;
-    idn.listIssued(orgId).then((r) => { if (!live) return; if (r.ok) { setRows(r.data ?? []); setErr(''); } else setErr(r.error ?? 'The register could not be loaded.'); });
+    idn.listIssued(orgId).then((r) => { if (!live) return; if (r.ok) { setRows((r.data ?? []).filter((x) => { const k = KINDS[x.kind as DocKind]; return k && classes.includes(k.docClass); })); setErr(''); } else setErr(r.error ?? 'The register could not be loaded.'); });
     return () => { live = false; };
   }, [orgId, tick, local]);
 
@@ -49,10 +49,11 @@ export function IssuedRegister({ orgId, tick }: { orgId: string; tick: number })
         : <ul className="divide-y divide-line">{rows.map((r) => (
           <li key={r.id} className="py-2 text-[12.5px]">
             <div className="flex justify-between gap-2"><span className={`font-medium ${r.status === 'void' ? 'line-through text-ink-faint' : 'text-ink'}`}>{r.number}</span>
-              <span className="text-ink-soft">{formatMoney(r.total_minor, { code: r.currency_code, symbol: currencySymbol(r.currency_code) }, r.language)}</span></div>
+              <span className="text-ink-soft">{r.total_minor > 0 || KINDS[r.kind as DocKind]?.docClass === 'finance' ? formatMoney(r.total_minor, { code: r.currency_code, symbol: currencySymbol(r.currency_code) }, r.language) : ''}</span></div>
+            {KINDS[r.kind as DocKind]?.docClass === 'clinical' && <div className="text-[11px] text-ink-faint">Details are not kept on the server. Use the PDF you saved.</div>}
             <div className="text-ink-faint">{labelsFor(r.language).kind[r.kind as DocKind]?.title ?? r.kind} · {r.client_name} · {r.issue_date}{r.status === 'void' ? ` · Void: ${r.void_reason}` : ''}</div>
             <div className="mt-1 flex gap-3">
-              {r.status === 'issued' && <button type="button" className="text-steel-700 underline" disabled={busy === r.id} onClick={() => again(r)}>{busy === r.id ? 'Working…' : 'Download again'}</button>}
+              {r.status === 'issued' && Object.keys(r.snapshot ?? {}).length > 0 && <button type="button" className="text-steel-700 underline" disabled={busy === r.id} onClick={() => again(r)}>{busy === r.id ? 'Working…' : 'Download again'}</button>}
               {r.status === 'issued' && <button type="button" className="text-clay-700 underline" onClick={() => { setVoiding(voiding === r.id ? null : r.id); setReason(''); }}>Void</button>}
             </div>
             {voiding === r.id && <div className="mt-2 flex gap-2"><input className="input flex-1" aria-label="Reason for voiding" placeholder="Reason (kept on the record)" value={reason} onChange={(e) => setReason(e.target.value)} />
