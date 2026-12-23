@@ -3,7 +3,7 @@
 import { PDFDocument, rgb, degrees, type PDFFont, type PDFPage, type PDFImage } from 'pdf-lib';
 import fontkit from '@pdf-lib/fontkit';
 import { labelsFor } from './i18n.ts';
-import { KINDS, formatMoney, amountInWordsFor, lineTotal, resolveTotals, validateInput, type DocInput } from './model.ts';
+import { transcriptStats, KINDS, formatMoney, amountInWordsFor, lineTotal, resolveTotals, validateInput, type DocInput } from './model.ts';
 import { templateById, type TemplateStyle } from './templates.ts';
 
 export const A5 = { w: 419.53, h: 595.28 };
@@ -94,7 +94,8 @@ export async function renderDocument(input: DocInput, fonts: FontBytes): Promise
   let logo: PDFImage | null = null;
   if (input.issuer.logo) { try { logo = input.issuer.logo.type === 'png' ? await pdf.embedPng(input.issuer.logo.bytes) : await pdf.embedJpg(input.issuer.logo.bytes); } catch { logo = null; } }
 
-  const { w: W, h: H } = A5;
+  const landscape = info.family === 'certificate';
+  const { w: W, h: H } = landscape ? { w: A5.h, h: A5.w } : A5;
   const ML = tpl.header === 'sidebar' ? 38 : 30, MR = 30, CW = W - ML - MR;
   const BOTTOM = 46;
   const fs = tpl.compact ? 7.6 : 8.6;                 // body size
@@ -378,12 +379,106 @@ export async function renderDocument(input: DocInput, fonts: FontBytes): Promise
     y -= 6;
   };
 
+  /* ---------- key facts (offer terms, patient particulars, programme details) ---------- */
+  const factsBlock = () => {
+    const rows = (input.facts ?? []).filter((f) => f.label.trim() && f.value.trim());
+    if (!rows.length) return;
+    const lw = Math.min(120, Math.max(...rows.map((r) => ink.width(r.label, fs - 0.4, 'bold'))) + 14);
+    for (const r of rows) {
+      const vl = ink.wrap(r.value, fs, CW - lw - 8); const rh = vl.length * lh + 4;
+      ensure(rh + 4);
+      text(r.label, ML, y, fs - 0.4, { w: 'bold', color: accentText });
+      let vy = y; for (const l of vl) { text(l, ML + lw, vy, fs); vy -= lh; }
+      y -= rh; hline(ML, ML + CW, y + 6.5, RULE, 0.4);
+    }
+    y -= 8;
+  };
+
+  /* ---------- transcript ---------- */
+  const transcript = () => {
+    const tr = input.transcript!; const st = transcriptStats(tr.terms);
+    const wC = 46, wCr = 48, wG = 40, wP = 46; const xT = ML + wC + 4; const xP = ML + CW, xG = xP - wP, xCr = xG - wG, xTitleEnd = xCr - wCr - 4;   // xG and xCr are the right edges of those columns
+    const head = () => {
+      const hh = 16; if (tpl.table === 'filled') rect(ML, y - hh + 5, CW, hh, { fill: accent }); if (tpl.table === 'grid') rect(ML, y - hh + 5, CW, hh, { fill: TINT, stroke: accent, sw: 0.7 });
+      const hc = tpl.table === 'filled' ? onAcc : tpl.table === 'plain' ? SOFT : accentText; const ty = y - 6;
+      text(L.courseCode.toUpperCase(), ML + 2, ty, 6.8, { w: 'bold', color: hc }); text(L.courseTitle.toUpperCase(), xT, ty, 6.8, { w: 'bold', color: hc });
+      text(L.credits.toUpperCase(), xCr - 4, ty, 6.8, { w: 'bold', color: hc, align: 'right' }); text(L.grade.toUpperCase(), xG - 4, ty, 6.8, { w: 'bold', color: hc, align: 'right' }); text(L.points.toUpperCase(), xP - 2, ty, 6.8, { w: 'bold', color: hc, align: 'right' });
+      if (tpl.table === 'underline') hline(ML, ML + CW, y - hh + 5, accent, 1); if (tpl.table === 'plain') hline(ML, ML + CW, y - hh + 5, INK, 0.8);
+      y -= hh + 2;
+    };
+    tr.terms.forEach((t, ti) => {
+      if (!t.courses.length) return;
+      ensure(16 + 16 + 16); text(t.name, ML, y, fs + 0.4, { w: 'bold', color: accentText }); y -= 11; head();
+      t.courses.forEach((c, idx) => {
+        const dl = ink.wrap(c.title, fs, xTitleEnd - xT); const rh = dl.length * lh + 3;
+        if (y - rh < BOTTOM + 8) { newPage(); head(); }
+        if (tpl.table === 'zebra' && idx % 2 === 0) rect(ML, y - rh + 3.2, CW, rh, { fill: TINT });
+        if (tpl.table === 'grid') rect(ML, y - rh + 3.2, CW, rh, { stroke: RULE, sw: 0.5 });
+        const ty = y - 6; text(c.code, ML + 2, ty, fs - 0.6, { color: SOFT }); let dy = ty; for (const l of dl) { text(l, xT, dy, fs); dy -= lh; }
+        text(fmtQty(c.credits), xCr - 4, ty, fs, { align: 'right' }); text(c.grade, xG - 4, ty, fs, { w: 'bold', align: 'right' }); text(c.points.toFixed(2), xP - 2, ty, fs, { align: 'right' });
+        hline(ML, ML + CW, y - rh + 3.2, RULE, 0.4); y -= rh;
+      });
+      ensure(18); text(`${L.totalCredits}: ${fmtQty(st.perTerm[ti].credits)}      ${L.termGpa}: ${st.perTerm[ti].gpa.toFixed(2)}`, xP - 2, y - 5, fs - 0.4, { w: 'bold', align: 'right' }); y -= 20;
+    });
+    ensure(40);
+    rect(ML + CW * 0.45, y - 24, CW * 0.55, 30, { fill: tpl.header === 'bar' ? accent : TINT, stroke: accent, sw: 0.8 });
+    const fg = tpl.header === 'bar' ? onAcc : INK;
+    text(`${L.totalCredits.toUpperCase()}  ${fmtQty(st.credits)}`, ML + CW * 0.45 + 10, y - 10, 7, { w: 'bold', color: fg });
+    text(L.cgpa.toUpperCase(), ML + CW * 0.45 + 10, y - 20, 7.4, { w: 'bold', color: fg }); text(st.cgpa.toFixed(2), ML + CW - 10, y - 17, 14, { w: 'bold', color: fg, align: 'right' }); y -= 38;
+    if (tr.gradingKey?.trim()) {
+      const wl = ink.wrap(tr.gradingKey, fs - 1, CW); ensure(wl.length * (lh - 1.4) + 14);
+      text(L.gradingKey.toUpperCase(), ML, y, 6.8, { w: 'bold', color: accentText }); y -= 10; for (const l of wl) { text(l, ML, y, fs - 1, { color: SOFT }); y -= lh - 1.4; } y -= 6;
+    }
+  };
+
+  /* ---------- certificate (landscape) ---------- */
+  const certificate = () => {
+    const c = input.certificate!; const fr = tpl.frame ?? 'double';
+    page = pdf.addPage([W, H]); pages.push(page);
+    const inset = fr === 'band' ? 30 : 20;
+    if (fr === 'double') { rect(18, 18, W - 36, H - 36, { stroke: accent, sw: 2.2 }); rect(25, 25, W - 50, H - 50, { stroke: accent, sw: 0.6 }); }
+    if (fr === 'thin') rect(20, 20, W - 40, H - 40, { stroke: accent, sw: 0.9 });
+    if (fr === 'seal') { rect(18, 18, W - 36, H - 36, { stroke: accent, sw: 1.4 }); rect(23, 23, W - 46, H - 46, { stroke: accent, sw: 0.5 }); }
+    if (fr === 'band') { rect(0, 0, 18, H, { fill: accent }); rect(24, 18, W - 42, H - 36, { stroke: accent, sw: 0.6 }); }
+    if (fr === 'corners') {
+      const L1 = 46, t = 2.6, m = 18; const arm = (x: number, yy: number, dx: number, dy: number) => { page.drawLine({ start: { x, y: yy }, end: { x: x + dx * L1, y: yy }, thickness: t, color: col(accent) }); page.drawLine({ start: { x, y: yy }, end: { x, y: yy + dy * L1 }, thickness: t, color: col(accent) }); };
+      arm(m, m, 1, 1); arm(W - m, m, -1, 1); arm(m, H - m, 1, -1); arm(W - m, H - m, -1, -1); rect(m + 8, m + 8, W - 2 * m - 16, H - 2 * m - 16, { stroke: accent, sw: 0.4 });
+    }
+    const cx = (fr === 'band' ? W / 2 + 10 : W / 2); const innerW = W - inset * 2 - 60 - (fr === 'band' ? 10 : 0);
+    let yy = H - 42; const mw = mark(cx - 17, yy, 34, 'accent'); void mw; yy -= 34 + 15;
+    text(input.issuer.name, cx, yy, 11, { w: 'bold', align: 'center' }); yy -= 25;
+    const title = kt.title.toUpperCase(); text(title, cx, yy, fitSize(title, 25, innerW), { w: 'bold', color: accentText, align: 'center' }); yy -= 19;
+    text(c.lead?.trim() || L.certifies, cx, yy, 9, { color: SOFT, align: 'center' }); yy -= 25;
+    const nm = input.client.name; text(nm, cx, yy, fitSize(nm, 22, innerW), { w: 'bold', align: 'center' }); const nw = Math.min(innerW, ink.width(nm, fitSize(nm, 22, innerW), 'bold') + 40);
+    hline(cx - nw / 2, cx + nw / 2, yy - 7, accent, 0.8); yy -= 26;
+    for (const l of ink.wrap(c.title, 12.5, innerW, 'bold')) { text(l, cx, yy, 12.5, { w: 'bold', align: 'center' }); yy -= 16; }
+    if (c.detail?.trim()) { yy -= 2; for (const l of ink.wrap(c.detail, 9, innerW)) { text(l, cx, yy, 9, { color: SOFT, align: 'center' }); yy -= 12; } }
+    /* signatories along the foot, with an optional seal between or beside them */
+    const sigs = c.signatories.filter((x) => x.name?.trim() || x.title?.trim()).slice(0, 3);
+    const baseY = 74; const left = inset + 34 + (fr === 'band' ? 10 : 0), right = W - inset - 34; const slot = (right - left) / Math.max(sigs.length, 1);
+    sigs.forEach((sg, i) => {
+      const x0 = left + i * slot + 10, x1 = left + (i + 1) * slot - 10; const mid = (x0 + x1) / 2;
+      hline(x0, x1, baseY, INK, 0.6); text(sg.name ?? '', mid, baseY - 11, 8.6, { w: 'bold', align: 'center' });
+      if (sg.title) { let ty = baseY - 21; for (const l of ink.wrap(sg.title, 7.4, x1 - x0).slice(0, 2)) { text(l, mid, ty, 7.4, { color: SOFT, align: 'center' }); ty -= 9; } }
+    });
+    if (fr === 'seal' || c.seal?.trim()) {
+      const sx = cx, sy = 92; const r = 25;
+      page.drawCircle({ x: sx, y: sy, size: r, borderColor: col(accent), borderWidth: 1.4 }); page.drawCircle({ x: sx, y: sy, size: r - 4.5, borderColor: col(accent), borderWidth: 0.5 });
+      const st = (c.seal?.trim() || input.issuer.monogram || input.issuer.name).slice(0, 24); const sl = ink.wrap(st, 6, (r - 6) * 1.8, 'bold').slice(0, 3);
+      let sy2 = sy + (sl.length - 1) * 3.6 - 2; for (const l of sl) { text(l, sx, sy2, 6, { w: 'bold', color: accentText, align: 'center' }); sy2 -= 7.2; }
+    }
+    text(`${kt.dateLabel}: ${day(input.issueDate)}`, inset + 28 + (fr === 'band' ? 10 : 0), 34, 7.4, { color: FAINT });
+    text(`${kt.numberLabel} ${input.number}`, W - inset - 28, 34, 7.4, { color: FAINT, align: 'right' });
+  };
+
   /* ---------- compose ---------- */
-  newPage(true);
-  partyAndMeta();
-  if (info.family === 'items') { itemsTable(); if (priced) totalsBlock(); paymentBlock(); notesBlock(); signatureBlock(); }
+  if (info.family === 'certificate') certificate();
+  else { newPage(true); partyAndMeta(); }
+  if (info.family === 'certificate') { /* drawn above */ }
+  else if (info.family === 'transcript') { factsBlock(); transcript(); signatureBlock(); notesBlock(); }
+  else if (info.family === 'items') { itemsTable(); if (priced) totalsBlock(); paymentBlock(); notesBlock(); signatureBlock(); }
   else if (info.family === 'statement') { statement(); notesBlock(); }
-  else { letter(); signatureBlock(); notesBlock(); }
+  else { factsBlock(); letter(); signatureBlock(); notesBlock(); }
 
   /* ---------- paid stamp ---------- */
   if (tpl.stamp && priced && T.total > 0 && T.balance <= 0) {
@@ -394,6 +489,7 @@ export async function renderDocument(input: DocInput, fonts: FontBytes): Promise
   /* ---------- footers ---------- */
   const n = pages.length;
   pages.forEach((p, i) => {
+    if (landscape) return;
     page = p; const fy = 26;
     if (tpl.footer === 'band') { rect(0, 0, W, 38, { fill: accent }); }
     else if (tpl.footer === 'rule') hline(ML, W - MR, fy + 12, RULE, 0.6);

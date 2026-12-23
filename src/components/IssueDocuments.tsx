@@ -11,8 +11,9 @@ const hasWordsFor = (l: string) => hasWords(l.slice(0, 2));
 import { IssuedRegister } from './IssuedRegister';
 import { Field, Seg, Toggle, EmptyState } from './ui';
 import { IcDownload, IcFile, IcPlus, IcTrash } from './icons';
-import { KINDS, KIND_LIST, amountInWordsFor, parseMoney, resolveTotals, formatMoney, validateInput, type DocKind, type DocInput, type Line, type StatementRow } from '../docs/model';
-import { TEMPLATES, defaultTemplateFor } from '../docs/templates';
+import { KINDS, KIND_LIST, CLASS_LABEL, type DocClass, type CourseRow, amountInWordsFor, parseMoney, resolveTotals, formatMoney, validateInput, type DocKind, type DocInput, type Line, type StatementRow } from '../docs/model';
+import { TEMPLATES, defaultTemplateFor, templateFamilyFor } from '../docs/templates';
+import { PRESETS } from '../docs/presets';
 import { addressLines, asHex, logoFromDataUrl, makePdf, readDefaults, saveDefaults } from '../docs/browser';
 
 const today = () => new Date().toISOString().slice(0, 10);
@@ -21,11 +22,14 @@ interface LineRow { description: string; detail: string; qty: string; unit: stri
 interface StmtRow { date: string; description: string; debit: string; credit: string }
 const emptyLine = (): LineRow => ({ description: '', detail: '', qty: '1', unit: '', price: '' });
 
-export function IssueDocuments() {
+interface TermRow { name: string; courses: { code: string; title: string; credits: string; grade: string; points: string }[] }
+const emptyCourse = () => ({ code: '', title: '', credits: '3', grade: '', points: '' });
+
+export function IssueDocuments({ classes = ['finance'] }: { classes?: DocClass[] }) {
   const { org, me, db, departments, addDocument, toast } = useStore();
   const orgId = org?.id ?? me?.orgId ?? '';
   const saved = useMemo(() => readDefaults(orgId), [orgId]);
-  const [kind, setKind] = useState<DocKind>('invoice');
+  const [kind, setKind] = useState<DocKind>(KIND_LIST.find((k) => classes.includes(k.docClass))?.kind ?? 'invoice');
   const info = KINDS[kind];
   const [templateId, setTemplateId] = useState(saved.templateId ?? 'inv-classic');
   const [accent, setAccent] = useState(saved.accent ?? '');
@@ -49,6 +53,10 @@ export function IssueDocuments() {
   const [terms, setTerms] = useState(saved.terms ?? '');
   const [subject, setSubject] = useState('');
   const [body, setBody] = useState('');
+  const [facts, setFacts] = useState<{ label: string; value: string }[]>([]);
+  const [cert, setCert] = useState({ lead: '', title: '', detail: '', seal: '', sigs: [{ name: '', title: '' }, { name: '', title: '' }, { name: '', title: '' }] });
+  const [terms3, setTerms3] = useState<TermRow[]>([{ name: '', courses: [emptyCourse()] }]);
+  const [gradingKey, setGradingKey] = useState('');
   const [signName, setSignName] = useState(saved.signName ?? me?.name ?? '');
   const [signTitle, setSignTitle] = useState(saved.signTitle ?? '');
   const [language, setLanguage] = useState<string>(docLangFor(org?.language));
@@ -85,7 +93,9 @@ export function IssueDocuments() {
   useEffect(() => {
     const year = new Date().getFullYear();
     setNumber(`${org?.refPrefix ?? 'ORG'}/${info.numberCode}/${year}/${BACKEND_MODE ? '0000' : String(Date.now() % 10000).padStart(4, '0')}`);
-    setTemplateId((t) => { const fam = TEMPLATES.find((x) => x.id === t)?.family; const want = defaultTemplateFor(kind).startsWith('rcp') ? 'receipt' : 'invoice'; return fam === want ? t : defaultTemplateFor(kind); });
+    setTemplateId((t) => { const fam = TEMPLATES.find((x) => x.id === t)?.family; return fam === templateFamilyFor(kind) ? t : defaultTemplateFor(kind); });
+    const pr = PRESETS[kind];
+    if (pr) { setFacts(pr.facts.map((f) => ({ label: f, value: '' }))); setSubject(pr.subject ?? ''); setBody(pr.body?.join('\n') ?? ''); setGradingKey(pr.gradingKey ?? ''); setCert((c) => ({ ...c, lead: '', title: pr.certTitle ?? '', detail: '' })); }
   }, [kind, org?.refPrefix]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const build = (): { input: DocInput | null; problems: string[] } => {
@@ -107,6 +117,11 @@ export function IssueDocuments() {
     if (!Number.isFinite(rate)) problems.push('The tax rate is not a valid number.');
     const paidMinor = paid ? parseMoney(paid) : undefined;
     if (paid && paidMinor === null) problems.push('The amount received must be an amount such as 12,500.00.');
+    const tNum = (v: string) => (v.trim() === '' ? NaN : Number(v));
+    const termsOut = terms3.map((t, ti) => ({ name: t.name || `Term ${ti + 1}`, courses: t.courses.filter((c) => c.code.trim() || c.title.trim() || c.grade.trim() || c.points.trim()).map((c, ci): CourseRow => {
+      const cr = tNum(c.credits), pt = tNum(c.points); if (info.family === 'transcript' && (!Number.isFinite(cr) || !Number.isFinite(pt))) problems.push(`${t.name || `Term ${ti + 1}`}, course ${ci + 1}: credits and grade points must be numbers.`);
+      return { code: c.code, title: c.title, credits: Number.isFinite(cr) ? cr : 0, grade: c.grade, points: Number.isFinite(pt) ? pt : 0 };
+    }) })).filter((t) => t.courses.length);
     if (problems.length) return { input: null, problems };
     const i = org;
     const input: DocInput = {
@@ -120,6 +135,9 @@ export function IssueDocuments() {
       bankLines: bank.split(/\r?\n/).map((s) => s.trim()).filter(Boolean), notes: notes || undefined, terms: terms || undefined,
       body: body.split(/\n{1,}/).map((s) => s.trim()).filter(Boolean), subject: subject || undefined,
       signatory: { name: signName || undefined, title: signTitle || undefined },
+      facts: info.docClass !== 'finance' && info.family !== 'certificate' ? facts.filter((f) => f.label.trim() && f.value.trim()) : undefined,
+      certificate: info.family === 'certificate' ? { lead: cert.lead || undefined, title: cert.title, detail: cert.detail || undefined, seal: cert.seal || undefined, signatories: cert.sigs.map((x) => ({ name: x.name || undefined, title: x.title || undefined })) } : undefined,
+      transcript: info.family === 'transcript' ? { terms: termsOut, gradingKey: gradingKey || undefined } : undefined,
     };
     return { input, problems: validateInput(input) };
   };
@@ -189,7 +207,7 @@ export function IssueDocuments() {
 
   const setLine = (i: number, p: Partial<LineRow>) => setLines((ls) => ls.map((l, k) => (k === i ? { ...l, ...p } : l)));
   const setRow = (i: number, p: Partial<StmtRow>) => setStmt((rs) => rs.map((r, k) => (k === i ? { ...r, ...p } : r)));
-  const templates = TEMPLATES.filter((t) => (defaultTemplateFor(kind).startsWith('rcp') ? t.family === 'receipt' : t.family === 'invoice'));
+  const templates = TEMPLATES.filter((t) => t.family === templateFamilyFor(kind));
   const settled = ['receipt', 'donation_receipt', 'fee_receipt', 'payment_voucher'].includes(kind);
 
   if (!org) return <EmptyState icon={<IcFile size={20} />} title="No organisation" body="Sign in to an organisation to issue documents." />;
@@ -198,15 +216,21 @@ export function IssueDocuments() {
       <div className="space-y-4 min-w-0">
         <div className="card p-4">
           <p className="label mb-2">What are you issuing?</p>
-          <div className="grid grid-cols-2 md:grid-cols-3 gap-2" role="radiogroup" aria-label="Document type">
-            {KIND_LIST.map((k) => (
-              <button key={k.kind} type="button" role="radio" aria-checked={kind === k.kind} onClick={() => setKind(k.kind)}
-                className={`text-left rounded-lg border p-2.5 transition ${kind === k.kind ? 'border-steel-500 bg-steel-50 ring-1 ring-steel-500' : 'border-line hover:bg-line-soft'}`}>
-                <span className="block text-[13px] font-semibold">{k.short}</span>
-                <span className="block text-[11px] text-ink-faint leading-snug mt-0.5">{k.hint}</span>
-              </button>
-            ))}
-          </div>
+          {classes.map((cl) => (
+            <div key={cl} className="mb-2">
+              {classes.length > 1 && <p className="text-[11px] font-semibold uppercase tracking-wide text-ink-faint mb-1">{CLASS_LABEL[cl]}</p>}
+              <div className="grid grid-cols-2 md:grid-cols-3 gap-2" role="radiogroup" aria-label={`${CLASS_LABEL[cl]} document type`}>
+                {KIND_LIST.filter((k) => k.docClass === cl).map((k) => (
+                  <button key={k.kind} type="button" role="radio" aria-checked={kind === k.kind} onClick={() => setKind(k.kind)}
+                    className={`text-left rounded-lg border p-2.5 transition ${kind === k.kind ? 'border-steel-500 bg-steel-50 ring-1 ring-steel-500' : 'border-line hover:bg-line-soft'}`}>
+                    <span className="block text-[13px] font-semibold">{k.short}</span>
+                    <span className="block text-[11px] text-ink-faint leading-snug mt-0.5">{k.hint}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          ))}
+          {classes.length > 1 && <p className="text-[11.5px] text-ink-faint mt-1">The server decides who may issue each kind. If your role does not allow one, you will be told when you try.</p>}
         </div>
 
         <div className="card p-4 space-y-3">
@@ -221,7 +245,7 @@ export function IssueDocuments() {
           </div>
           <p className="label pt-1">{info.partyLabel}</p>
           <div className="grid sm:grid-cols-2 gap-3">
-            <Field label="Name" req><input className="input" aria-label="Client name" value={client.name} onChange={(e) => setClient({ ...client, name: e.target.value })} /></Field>
+            <Field label="Name" req><input className="input" aria-label={`${info.nameNoun[0].toUpperCase()}${info.nameNoun.slice(1)} name`} value={client.name} onChange={(e) => setClient({ ...client, name: e.target.value })} /></Field>
             <Field label="Address" hint="One line per row."><textarea className="input min-h-[68px]" aria-label="Client address" value={client.address} onChange={(e) => setClient({ ...client, address: e.target.value })} /></Field>
             <Field label="Email"><input type="email" className="input" aria-label="Client email" value={client.email} onChange={(e) => setClient({ ...client, email: e.target.value })} /></Field>
             <Field label="Phone"><input className="input" aria-label="Client phone" value={client.phone} onChange={(e) => setClient({ ...client, phone: e.target.value })} /></Field>
@@ -267,6 +291,68 @@ export function IssueDocuments() {
               </div>
             ))}
             <button type="button" className="btn-ghost" onClick={() => setStmt((rs) => [...rs, { date: today(), description: '', debit: '', credit: '' }])}><IcPlus size={14} /> Add a row</button>
+          </div>
+        )}
+
+        {info.docClass === 'clinical' && (
+          <p className="rounded-lg border border-amber-300 bg-amber-50 text-amber-900 text-[12px] p-3" role="note">This is a template for a licensed clinician to complete, sign and take responsibility for. CORTEXA keeps no patient name or details on the server for clinical documents, only the number, date and a fingerprint of the PDF. Keep the PDF in your patient records system.</p>
+        )}
+        {language !== 'en' && info.docClass !== 'finance' && <p className="text-[11.5px] text-ink-faint">The starting wording for these documents is in English. Edit it freely; the headings and labels print in the chosen language.</p>}
+
+        {info.docClass !== 'finance' && info.family !== 'certificate' && (
+          <div className="card p-4 space-y-2">
+            <p className="label">{info.family === 'transcript' ? 'Student particulars' : 'Key particulars'}</p>
+            <p className="text-[11.5px] text-ink-faint">Shown as a small table. Rename, add or remove rows to suit your organisation.</p>
+            {facts.map((f, i) => (
+              <div key={i} className="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)_auto] gap-2">
+                <input className="input" aria-label={`Particular ${i + 1} label`} value={f.label} onChange={(e) => setFacts(facts.map((x, j) => (j === i ? { ...x, label: e.target.value } : x)))} />
+                <input className="input" aria-label={`Particular ${i + 1} value`} value={f.value} onChange={(e) => setFacts(facts.map((x, j) => (j === i ? { ...x, value: e.target.value } : x)))} />
+                <button type="button" className="btn-ghost" aria-label={`Remove particular ${i + 1}`} onClick={() => setFacts(facts.filter((_, j) => j !== i))}>Remove</button>
+              </div>))}
+            <button type="button" className="btn-ghost" onClick={() => setFacts([...facts, { label: '', value: '' }])}>Add a row</button>
+          </div>
+        )}
+
+        {info.family === 'certificate' && (
+          <div className="card p-4 space-y-3">
+            <Field label="Opening line" hint="Leave empty for the standard wording in the chosen language."><input className="input" aria-label="Opening line" value={cert.lead} onChange={(e) => setCert({ ...cert, lead: e.target.value })} /></Field>
+            <Field label="Achievement" req hint="For example: has successfully completed the Housing Policy Fellowship."><input className="input" aria-label="Achievement" value={cert.title} onChange={(e) => setCert({ ...cert, title: e.target.value })} /></Field>
+            <Field label="Further detail"><textarea className="input min-h-[60px]" aria-label="Further detail" value={cert.detail} onChange={(e) => setCert({ ...cert, detail: e.target.value })} /></Field>
+            <Field label="Seal text" hint="Printed inside a round seal. Leave empty for none (the Seal design always shows one)."><input className="input" aria-label="Seal text" maxLength={24} value={cert.seal} onChange={(e) => setCert({ ...cert, seal: e.target.value })} /></Field>
+            <p className="label">Signatories (up to three)</p>
+            {cert.sigs.map((g, i) => (
+              <div key={i} className="grid sm:grid-cols-2 gap-2">
+                <input className="input" aria-label={`Signatory ${i + 1} name`} placeholder="Name" value={g.name} onChange={(e) => setCert({ ...cert, sigs: cert.sigs.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)) })} />
+                <input className="input" aria-label={`Signatory ${i + 1} title`} placeholder="Title" value={g.title} onChange={(e) => setCert({ ...cert, sigs: cert.sigs.map((x, j) => (j === i ? { ...x, title: e.target.value } : x)) })} />
+              </div>))}
+          </div>
+        )}
+
+        {info.family === 'transcript' && (
+          <div className="card p-4 space-y-4">
+            <p className="label">Courses and grades</p>
+            <p className="text-[11.5px] text-ink-faint">Grade points are whatever scale your institution uses (4.0, 5.0, 10). The GPA for each term and the cumulative GPA are worked out for you from credits times points.</p>
+            {terms3.map((t, ti) => (
+              <div key={ti} className="rounded-lg border border-line p-3 space-y-2">
+                <div className="flex gap-2"><input className="input flex-1" aria-label={`Term ${ti + 1} name`} placeholder="2023/2024, First semester" value={t.name} onChange={(e) => setTerms3(terms3.map((x, j) => (j === ti ? { ...x, name: e.target.value } : x)))} />
+                  {terms3.length > 1 && <button type="button" className="btn-ghost" onClick={() => setTerms3(terms3.filter((_, j) => j !== ti))}>Remove term</button>}</div>
+                {t.courses.map((c, ci) => {
+                  const up = (k: keyof typeof c, v: string) => setTerms3(terms3.map((x, j) => (j === ti ? { ...x, courses: x.courses.map((y, m) => (m === ci ? { ...y, [k]: v } : y)) } : x)));
+                  return (
+                    <div key={ci} className="grid grid-cols-[70px_minmax(0,1fr)_56px_56px_60px_auto] gap-1.5 items-center">
+                      <input className="input" aria-label={`Term ${ti + 1} course ${ci + 1} code`} placeholder="Code" value={c.code} onChange={(e) => up('code', e.target.value)} />
+                      <input className="input" aria-label={`Term ${ti + 1} course ${ci + 1} title`} placeholder="Course title" value={c.title} onChange={(e) => up('title', e.target.value)} />
+                      <input className="input" inputMode="decimal" aria-label={`Term ${ti + 1} course ${ci + 1} credits`} placeholder="Cr." value={c.credits} onChange={(e) => up('credits', e.target.value)} />
+                      <input className="input" aria-label={`Term ${ti + 1} course ${ci + 1} grade`} placeholder="Grade" value={c.grade} onChange={(e) => up('grade', e.target.value)} />
+                      <input className="input" inputMode="decimal" aria-label={`Term ${ti + 1} course ${ci + 1} points`} placeholder="Points" value={c.points} onChange={(e) => up('points', e.target.value)} />
+                      <button type="button" className="btn-ghost" aria-label={`Remove course ${ci + 1} in term ${ti + 1}`} onClick={() => setTerms3(terms3.map((x, j) => (j === ti ? { ...x, courses: x.courses.filter((_, m) => m !== ci) } : x)))}>×</button>
+                    </div>);
+                })}
+                <button type="button" className="btn-ghost" onClick={() => setTerms3(terms3.map((x, j) => (j === ti ? { ...x, courses: [...x.courses, emptyCourse()] } : x)))}>Add a course</button>
+              </div>))}
+            <button type="button" className="btn-ghost" onClick={() => setTerms3([...terms3, { name: '', courses: [emptyCourse()] }])}>Add a term</button>
+            <Field label="Grading key" hint="Printed under the results."><textarea className="input min-h-[60px]" aria-label="Grading key" value={gradingKey} onChange={(e) => setGradingKey(e.target.value)} /></Field>
+            <Field label="Notes" hint="For example: not valid without the registrar's signature and seal."><textarea className="input min-h-[50px]" aria-label="Transcript notes" value={notes} onChange={(e) => setNotes(e.target.value)} /></Field>
           </div>
         )}
 
@@ -330,7 +416,7 @@ export function IssueDocuments() {
         {canInline
           ? <div className="card overflow-hidden"><div className="bg-line-soft aspect-[148/210] w-full">{previewUrl ? <iframe title="Document preview" src={`${previewUrl}#toolbar=0&navpanes=0`} className="w-full h-full border-0" /> : <div className="h-full grid place-items-center text-[12.5px] text-ink-faint p-6 text-center">{problems.length ? 'Fill in the required fields to see the preview.' : 'Preparing preview…'}</div>}</div></div>
           : <div className="card p-4 text-[12.5px] text-ink-soft">This browser opens PDFs in its own viewer, so there is no preview here. Use Download PDF, then open the file to check it.</div>}
-        {BACKEND_MODE && <IssuedRegister orgId={orgId} tick={regTick} />}
+        {BACKEND_MODE && <IssuedRegister orgId={orgId} tick={regTick} classes={classes} />}
       </div>
     </div>
   );

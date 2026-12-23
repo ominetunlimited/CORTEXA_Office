@@ -2,7 +2,8 @@ import { ExternalEdit } from '../components/ExternalEdit';
 import { DocumentCloud } from '../components/CloudStorage';
 import React, { useMemo, useState } from 'react';
 import { useStore, canSee } from '../lib/store';
-import { PageHead, Chip, EmptyState, Drawer, KV, Avatar, Field, Modal, Confirm, Hi, Seg } from '../components/ui';
+import { IssueDocuments } from '../components/IssueDocuments';
+import { Tabs, PageHead, Chip, EmptyState, Drawer, KV, Avatar, Field, Modal, Confirm, Hi, Seg } from '../components/ui';
 import { MinutingPanel } from './MinutingPanel';
 import { QAHost } from '../components/quick';
 import {
@@ -15,6 +16,16 @@ import { securityRank } from '../lib/offline-docs';
 import { IcFile, IcSearch, IcPlus, IcDownload, IcPaperclip, IcHistory, IcStamp, IcArchive, IcRestore, IcScan, IcCheck, IcX, IcEdit, IcLock, IcSeal, IcPrinter, IcUsers, IcShield } from '../components/icons';
 
 export function Documents() {
+  const [pane, setPane] = useState<'list' | 'issue'>('list');
+  return (
+    <div>
+      <Tabs tabs={[{ id: 'list', label: 'Documents' }, { id: 'issue', label: 'Issue documents' }]} active={pane} onChange={(id) => setPane(id as 'list' | 'issue')} />
+      <div className="mt-4">{pane === 'issue' ? <IssueDocuments classes={['people', 'academic', 'clinical']} /> : <DocumentsList />}</div>
+    </div>
+  );
+}
+
+function DocumentsList() {
   const { db, me, users, departments, route, nav, canUser } = useStore();
   const [q, setQ] = useState('');
   const [cat, setCat] = useState('');

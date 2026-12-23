@@ -33,4 +33,4 @@ All 11A designs and the demo-mode flow (local suggested number, local defaults).
 - No printing on a real A5 printer and no accountant review yet.
 
 ## Outstanding / next (11C)
-Hausa, Yoruba and Igbo need native-speaker wording (drafts can be prepared for review). Electronic signature stamp, emailing the PDF to the client (needs attachment support in the mailer and a new Edge Function), pdf.js preview for Android, a print calibration sheet. Arabic, Chinese and Hindi need extra fonts and text shaping and are not planned yet.
+Hausa, Yoruba and Igbo are deferred to a later update at the owner's request; they need native-speaker authorship and review. Electronic signature stamp, emailing the PDF to the client (needs attachment support in the mailer and a new Edge Function), pdf.js preview for Android, a print calibration sheet. Arabic, Chinese and Hindi need extra fonts and text shaping and are not planned yet.
