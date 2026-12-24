@@ -30,7 +30,7 @@ const srv = http.createServer((q, r) => {
   await p.getByLabel('Candidate name').fill('Amina Yusuf Bello'); await p.getByLabel('Particular 1 value').fill('Programme Officer'); await p.getByLabel('Subject').fill('Offer of appointment: Programme Officer');
   await p.getByLabel('Add a row').click().catch(() => {}); await p.getByRole('button', { name: 'Add a row' }).click();
   await p.getByLabel('Particular 8 label').fill('Notice period'); await p.getByLabel('Particular 8 value').fill('One month');
-  const offer = await pdfOf(/Download PDF/); ok(offer.getPageCount() === 1 && offer.getPage(0).getSize().width < offer.getPage(0).getSize().height, 'the offer letter downloads as a portrait A5 PDF');
+  const offer = await pdfOf(/Download PDF/); ok(offer.getPageCount() === 1 && offer.getPage(0).getSize().width < offer.getPage(0).getSize().height, 'the offer letter downloads as a portrait A4 PDF');
 
   /* certificate */
   await p.getByRole('radio', { name: /Certificate Completion/ }).click();

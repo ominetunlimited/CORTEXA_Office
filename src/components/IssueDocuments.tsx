@@ -1,4 +1,4 @@
-/* Issue documents: invoices, receipts and other client-facing documents as A5 PDFs.
+/* Issue documents: invoices, receipts and other client-facing documents as PDFs (receipts A5, everything else A4).
    Generated on the device, so it works offline once the fonts are cached. Filing a copy in Documents uses the
    ordinary document register, so it is numbered, permissioned and audited like every other record. */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
@@ -11,7 +11,7 @@ const hasWordsFor = (l: string) => hasWords(l.slice(0, 2));
 import { IssuedRegister } from './IssuedRegister';
 import { Field, Seg, Toggle, EmptyState } from './ui';
 import { IcDownload, IcFile, IcPlus, IcTrash } from './icons';
-import { KINDS, KIND_LIST, CLASS_LABEL, type DocClass, type CourseRow, amountInWordsFor, parseMoney, resolveTotals, formatMoney, validateInput, type DocKind, type DocInput, type Line, type StatementRow } from '../docs/model';
+import { paperFor, KINDS, KIND_LIST, CLASS_LABEL, type DocClass, type CourseRow, amountInWordsFor, parseMoney, resolveTotals, formatMoney, validateInput, type DocKind, type DocInput, type PayItem, payslipTotals, type Line, type StatementRow } from '../docs/model';
 import { TEMPLATES, defaultTemplateFor, templateFamilyFor } from '../docs/templates';
 import { PRESETS } from '../docs/presets';
 import { addressLines, asHex, logoFromDataUrl, makePdf, readDefaults, saveDefaults } from '../docs/browser';
@@ -57,6 +57,9 @@ export function IssueDocuments({ classes = ['finance'] }: { classes?: DocClass[]
   const [cert, setCert] = useState({ lead: '', title: '', detail: '', seal: '', sigs: [{ name: '', title: '' }, { name: '', title: '' }, { name: '', title: '' }] });
   const [terms3, setTerms3] = useState<TermRow[]>([{ name: '', courses: [emptyCourse()] }]);
   const [gradingKey, setGradingKey] = useState('');
+  const [earn, setEarn] = useState<{ label: string; amount: string }[]>([{ label: 'Basic salary', amount: '' }]);
+  const [deduct, setDeduct] = useState<{ label: string; amount: string }[]>([{ label: 'Income tax (PAYE)', amount: '' }]);
+  const [signoffs, setSignoffs] = useState<{ label: string; name: string }[]>([]);
   const [signName, setSignName] = useState(saved.signName ?? me?.name ?? '');
   const [signTitle, setSignTitle] = useState(saved.signTitle ?? '');
   const [language, setLanguage] = useState<string>(docLangFor(org?.language));
@@ -95,7 +98,7 @@ export function IssueDocuments({ classes = ['finance'] }: { classes?: DocClass[]
     setNumber(`${org?.refPrefix ?? 'ORG'}/${info.numberCode}/${year}/${BACKEND_MODE ? '0000' : String(Date.now() % 10000).padStart(4, '0')}`);
     setTemplateId((t) => { const fam = TEMPLATES.find((x) => x.id === t)?.family; return fam === templateFamilyFor(kind) ? t : defaultTemplateFor(kind); });
     const pr = PRESETS[kind];
-    if (pr) { setFacts(pr.facts.map((f) => ({ label: f, value: '' }))); setSubject(pr.subject ?? ''); setBody(pr.body?.join('\n') ?? ''); setGradingKey(pr.gradingKey ?? ''); setCert((c) => ({ ...c, lead: '', title: pr.certTitle ?? '', detail: '' })); }
+    if (pr) { setFacts(pr.facts.map((f) => ({ label: f, value: '' }))); setSubject(pr.subject ?? ''); setBody(pr.body?.join('\n') ?? ''); setGradingKey(pr.gradingKey ?? ''); setSignoffs((pr.signoffs ?? []).map((l) => ({ label: l, name: '' }))); setCert((c) => ({ ...c, lead: '', title: pr.certTitle ?? '', detail: '' })); }
   }, [kind, org?.refPrefix]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const build = (): { input: DocInput | null; problems: string[] } => {
@@ -122,6 +125,10 @@ export function IssueDocuments({ classes = ['finance'] }: { classes?: DocClass[]
       const cr = tNum(c.credits), pt = tNum(c.points); if (info.family === 'transcript' && (!Number.isFinite(cr) || !Number.isFinite(pt))) problems.push(`${t.name || `Term ${ti + 1}`}, course ${ci + 1}: credits and grade points must be numbers.`);
       return { code: c.code, title: c.title, credits: Number.isFinite(cr) ? cr : 0, grade: c.grade, points: Number.isFinite(pt) ? pt : 0 };
     }) })).filter((t) => t.courses.length);
+    const payRows = (rows: { label: string; amount: string }[], what: string): PayItem[] => rows.filter((r) => r.label.trim() || r.amount.trim()).map((r, k) => {
+      const a = r.amount.trim() ? parseMoney(r.amount) : 0; if (a === null) problems.push(`${what} ${k + 1}: use an amount such as 650,000.00.`); return { label: r.label, amountMinor: a ?? 0 };
+    });
+    const payslipOut = kind === 'payslip' ? { earnings: payRows(earn, 'Earning'), deductions: payRows(deduct, 'Deduction') } : undefined;
     if (problems.length) return { input: null, problems };
     const i = org;
     const input: DocInput = {
@@ -137,6 +144,7 @@ export function IssueDocuments({ classes = ['finance'] }: { classes?: DocClass[]
       signatory: { name: signName || undefined, title: signTitle || undefined },
       facts: info.docClass !== 'finance' && info.family !== 'certificate' ? facts.filter((f) => f.label.trim() && f.value.trim()) : undefined,
       certificate: info.family === 'certificate' ? { lead: cert.lead || undefined, title: cert.title, detail: cert.detail || undefined, seal: cert.seal || undefined, signatories: cert.sigs.map((x) => ({ name: x.name || undefined, title: x.title || undefined })) } : undefined,
+      payslip: payslipOut, signoffs: signoffs.some((x) => x.label.trim()) ? signoffs.filter((x) => x.label.trim()).map((x) => ({ label: x.label, name: x.name || undefined })) : undefined,
       transcript: info.family === 'transcript' ? { terms: termsOut, gradingKey: gradingKey || undefined } : undefined,
     };
     return { input, problems: validateInput(input) };
@@ -169,7 +177,7 @@ export function IssueDocuments({ classes = ['finance'] }: { classes?: DocClass[]
       let doc = input; let issuedId: string | undefined; let fresh = false;
       if (BACKEND_MODE) {
         const { number: _n, ...rest } = input; void _n;
-        const snap = { ...rest, issuer: { ...rest.issuer, logo: undefined } }; const key = JSON.stringify(snap);
+        const snap = { ...rest, issuer: { ...rest.issuer, logo: undefined }, payslip: undefined }; const key = JSON.stringify(snap);
         let rec = issuedRef.current;
         if (!rec || rec.key !== key) {
           const r = await idn.issueDocument({ orgId, kind, template: templateId, language, issueDate, client: client.name, currency: currency.code, totalMinor: info.family === 'items' ? (resolveTotals(input).total) : 0, snapshot: snap });
@@ -356,10 +364,42 @@ export function IssueDocuments({ classes = ['finance'] }: { classes?: DocClass[]
           </div>
         )}
 
+        {kind === 'payslip' && (
+          <div className="card p-4 space-y-3">
+            <p className="text-[11.5px] text-ink-faint">Gross pay, total deductions and net pay are worked out for you. The amounts are printed on the PDF only and are never stored on the server.</p>
+            {([['Earnings', earn, setEarn], ['Deductions', deduct, setDeduct]] as const).map(([title, rows, set]) => (
+              <div key={title} className="space-y-2">
+                <p className="label">{title}</p>
+                {rows.map((r, i) => (
+                  <div key={i} className="grid grid-cols-[minmax(0,3fr)_minmax(0,2fr)_auto] gap-2">
+                    <input className="input" aria-label={`${title} ${i + 1} label`} value={r.label} onChange={(e) => set(rows.map((x, j) => (j === i ? { ...x, label: e.target.value } : x)))} />
+                    <input className="input" inputMode="decimal" aria-label={`${title} ${i + 1} amount`} placeholder="0.00" value={r.amount} onChange={(e) => set(rows.map((x, j) => (j === i ? { ...x, amount: e.target.value } : x)))} />
+                    <button type="button" className="btn-ghost" aria-label={`Remove ${title.toLowerCase()} ${i + 1}`} onClick={() => set(rows.filter((_, j) => j !== i))}>Remove</button>
+                  </div>))}
+                <button type="button" className="btn-ghost" onClick={() => set([...rows, { label: '', amount: '' }])}>Add a row</button>
+              </div>))}
+            {input?.payslip && (() => { const t = payslipTotals(input.payslip); return <p className="text-[12.5px] text-ink">Gross {formatMoney(t.gross, currency, language)} · Deductions {formatMoney(t.deductions, currency, language)} · <strong>Net {formatMoney(t.net, currency, language)}</strong></p>; })()}
+          </div>
+        )}
+
         {info.family === 'letter' && (
           <div className="card p-4 space-y-3">
             <Field label="Subject"><input className="input" aria-label="Subject" value={subject} onChange={(e) => setSubject(e.target.value)} /></Field>
-            <Field label="Letter" req hint="A new line starts a new paragraph."><textarea className="input min-h-[150px]" aria-label="Letter text" value={body} onChange={(e) => setBody(e.target.value)} /></Field>
+            <Field label={kind === 'payslip' ? 'Note (optional)' : 'Letter'} req={kind !== 'payslip'} hint="A new line starts a new paragraph."><textarea className="input min-h-[150px]" aria-label="Letter text" value={body} onChange={(e) => setBody(e.target.value)} /></Field>
+          </div>
+        )}
+
+        {kind === 'leave_form' && (
+          <div className="card p-4 space-y-2">
+            <p className="label">Approval lines</p>
+            <p className="text-[11.5px] text-ink-faint">Each line prints as a signature space under the form. Rename, add or remove to match your approval chain.</p>
+            {signoffs.map((g, i) => (
+              <div key={i} className="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)_auto] gap-2">
+                <input className="input" aria-label={`Approval line ${i + 1} role`} value={g.label} onChange={(e) => setSignoffs(signoffs.map((x, j) => (j === i ? { ...x, label: e.target.value } : x)))} />
+                <input className="input" aria-label={`Approval line ${i + 1} name`} placeholder="Name (optional)" value={g.name} onChange={(e) => setSignoffs(signoffs.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))} />
+                <button type="button" className="btn-ghost" aria-label={`Remove approval line ${i + 1}`} onClick={() => setSignoffs(signoffs.filter((_, j) => j !== i))}>Remove</button>
+              </div>))}
+            <button type="button" className="btn-ghost" onClick={() => setSignoffs([...signoffs, { label: '', name: '' }])}>Add an approval line</button>
           </div>
         )}
 
@@ -411,7 +451,7 @@ export function IssueDocuments({ classes = ['finance'] }: { classes?: DocClass[]
             <button type="button" className="btn-primary" disabled={!!busy || problems.length > 0} onClick={download}><IcDownload size={14} /> {busy === 'download' ? 'Making PDF…' : 'Download PDF'}</button>
             <button type="button" className="btn-ghost" disabled={!!busy || problems.length > 0} onClick={file}><IcFile size={14} /> {busy === 'file' ? 'Filing…' : 'File in Documents'}</button>
           </div>
-          <p className="text-[11.5px] text-ink-faint mt-2">A5, {pages ? `${pages} page${pages > 1 ? 's' : ''}` : 'made on this device'}. Filing keeps a confidential copy in Financial documents with a register number.</p>
+          <p className="text-[11.5px] text-ink-faint mt-2">{paperFor(kind)}{kind === 'certificate' ? ' landscape' : ''}, {pages ? `${pages} page${pages > 1 ? 's' : ''}` : 'made on this device'}. Filing keeps a confidential copy in Financial documents with a register number.</p>
         </div>
         {canInline
           ? <div className="card overflow-hidden"><div className="bg-line-soft aspect-[148/210] w-full">{previewUrl ? <iframe title="Document preview" src={`${previewUrl}#toolbar=0&navpanes=0`} className="w-full h-full border-0" /> : <div className="h-full grid place-items-center text-[12.5px] text-ink-faint p-6 text-center">{problems.length ? 'Fill in the required fields to see the preview.' : 'Preparing preview…'}</div>}</div></div>
