@@ -154,7 +154,7 @@ export function PasswordMeter({ pwd, showHint }: { pwd: string; showHint?: boole
   const chk: PasswordCheck = pwd ? checkPassword(pwd) : { ok: false, score: 0, label: '' };
   const tones = ['', 'bg-clay-500', 'bg-brass-500', 'bg-pine-500', 'bg-moss-600'];
   const texts = ['', 'text-clay-600', 'text-brass-600', 'text-pine-600', 'text-moss-700'];
-  if (!pwd) return showHint ? <p className="text-[11px] text-ink-faint mt-1">At least 8 characters. Longer is stronger.</p> : null;
+  if (!pwd) return showHint ? <p className="text-[11px] text-ink-faint mt-1">8 to 12 characters. Mix letters, numbers and symbols.</p> : null;
   return (
     <div className="mt-1.5" aria-live="polite">
       <div className="flex gap-1">

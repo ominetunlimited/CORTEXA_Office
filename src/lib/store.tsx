@@ -190,7 +190,7 @@ interface StoreCtx {
   changeSignupEmail: (oldEmail: string, newEmail: string) => { ok: boolean; error?: string };
   demoMailFor: (email: string) => { code: string; sentAt: number } | null;
   completeSetup: (input: { address: string; phone: string; logoInitials: string; refPrefix: string; departments: { name: string; code: string }[]; inviteEmails: string[] }) => MaybeP<{ ok: boolean; error?: string }>;
-  changePassword: (current: string, next: string) => { ok: boolean; error?: string };
+  changePassword: (current: string, next: string) => MaybeP<{ ok: boolean; error?: string }>;
   updateProfile: (patch: Partial<Pick<User, 'name' | 'title' | 'phone' | 'country'>>) => Promise<{ ok: boolean; error?: string }>;
   mySessions: SessionInfo[];
   revokeSession: (id: string) => void;
@@ -1232,6 +1232,16 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const changePassword = useCallback((current: string, next: string) => {
     if (!me) return { ok: false, error: 'Not signed in.' };
+    if (BACKEND_MODE) {
+      /* the server is the only record of a real password; the local copy used by the demo plays no part */
+      const rule = checkPassword(next);
+      if (!rule.ok) return { ok: false, error: rule.reason ?? 'Choose a stronger password.' };
+      if (next === current) return { ok: false, error: 'Choose a password that differs from the current one.' };
+      return idn.changePassword(me.email, current, next).then((r) => {
+        if (r.ok) toast('Password changed. Other sessions were signed out.');
+        return { ok: r.ok, error: r.error };
+      });
+    }
     if (!verifySecret(current, me.pwdHash ?? hashSecret('cortexa'))) return { ok: false, error: 'Current password is incorrect.' };
     const pw = checkPassword(next);
     if (!pw.ok) return { ok: false, error: pw.reason ?? 'Choose a stronger password.' };

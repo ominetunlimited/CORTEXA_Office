@@ -6,7 +6,7 @@
 import { localeForCountry, currencySymbol } from './locale.ts';
 import { sectorForOrgType, type ModuleState, type SectorConfig } from './sectors';
 import type { Session } from '@supabase/supabase-js';
-import { supabase } from './supabase';
+import { supabase, throwawayClient } from './supabase';
 import type { Department, OrgType, Organisation, Role, User } from './types';
 
 export interface Result<T = undefined> { ok: boolean; error?: string; data?: T; code?: string }
@@ -44,6 +44,8 @@ export function friendly(m?: string): string | undefined {
   if (s.includes('specialisation is already applied')) return 'A specialisation is already applied. Restore an earlier revision in the configuration history if you want to change it.';
   if (s.includes('unknown specialisation')) return 'That specialisation is not available for this organisation.';
   if (s.includes('verify your email')) return 'Verify your email address first.';
+  if (s.includes('already exists for this email')) return 'An organisation already exists for this email address. Sign in to open it.';
+  if (s.includes('already used by an organisation') || s.includes('organisations_official_email_unique')) return 'Another organisation already uses that email address. Use a different one.';
   return undefined;
 }
 
@@ -69,6 +71,45 @@ export async function signUp(input: { email: string; password: string; fullName:
 export async function verifyCode(email: string, token: string): Promise<Result> {
   const { error } = await supabase().auth.verifyOtp({ email, token: token.trim(), type: 'signup' });
   return error ? fail(error) : { ok: true };
+}
+
+/** Change the password of the signed-in person. The current one is checked against the server first. */
+export async function changePassword(email: string, current: string, next: string): Promise<Result> {
+  const probe = throwawayClient();
+  const check = await probe.auth.signInWithPassword({ email, password: current });
+  if (check.error) {
+    return /invalid login/i.test(check.error.message) ? { ok: false, error: 'Current password is incorrect.' } : fail(check.error);
+  }
+  await probe.auth.signOut({ scope: 'local' });
+  const { error } = await supabase().auth.updateUser({ password: next });
+  if (error) return fail(error);
+  await supabase().auth.signOut({ scope: 'others' });
+  return { ok: true };
+}
+
+/* Password reset. The code is exchanged on a separate client that stores nothing, so the app does
+   not treat the person as signed in half way through. The client is kept until the new password is
+   accepted, because a code works only once. */
+let recovery: { email: string; client: ReturnType<typeof throwawayClient> } | null = null;
+
+export async function requestPasswordReset(email: string): Promise<Result> {
+  recovery = null;
+  const { error } = await supabase().auth.resetPasswordForEmail(email, { redirectTo: window.location.origin });
+  return error ? fail(error) : { ok: true };
+}
+
+export async function completePasswordReset(email: string, token: string, next: string): Promise<Result> {
+  if (!recovery || recovery.email !== email) {
+    const client = throwawayClient();
+    const v = await client.auth.verifyOtp({ email, token: token.trim(), type: 'recovery' });
+    if (v.error) return fail(v.error, 'That code is not correct or has expired. Ask for a new one.');
+    recovery = { email, client };
+  }
+  const { error } = await recovery.client.auth.updateUser({ password: next });
+  if (error) return fail(error);
+  await recovery.client.auth.signOut({ scope: 'global' });
+  recovery = null;
+  return { ok: true };
 }
 
 export async function resendCode(email: string): Promise<Result> {

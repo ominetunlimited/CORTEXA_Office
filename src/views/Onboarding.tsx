@@ -6,7 +6,7 @@ import { BrandHorizontalAuto } from '../components/brand';
 import { Field } from '../components/ui';
 import { CountrySelect, PasswordMeter, PasswordField, Spinner, Alert } from '../components/authbits';
 import { cx } from '../lib/utils';
-import { isValidEmail, ORG_TYPE_LIST } from '../lib/security';
+import { checkPassword, isValidEmail, ORG_TYPE_LIST } from '../lib/security';
 import type { OrgType } from '../lib/types';
 import { SECTORS, sectorForOrgType, type SectorKey } from '../lib/sectors';
 import deskArt from '../assets/signup-desk.webp';
@@ -38,7 +38,7 @@ const Svg = ({ d, size = 17 }: { d: string; size?: number }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d={d} /></svg>
 );
 
-export function Onboarding({ onSignIn, onHome, onVerify, invite }: { onSignIn: () => void; onHome?: () => void; onVerify: (email: string) => void; invite?: { email: string; org: string; role: string } }) {
+export function Onboarding({ onSignIn, onReset, onHome, onVerify, invite }: { onSignIn: () => void; onReset?: (email: string) => void; onHome?: () => void; onVerify: (email: string) => void; invite?: { email: string; org: string; role: string } }) {
   const { registerSignup, backend } = useStore();
   const [step, setStep] = useState<1 | 2 | 3>(invite ? 3 : 1);
   const [path, setPath] = useState<Path>(invite ? 'invite' : 'create');
@@ -74,7 +74,8 @@ export function Onboarding({ onSignIn, onHome, onVerify, invite }: { onSignIn: (
     const parts = f.fullName.trim().split(/\s+/).filter(Boolean);
     if (parts.length < 2) e.fullName = 'Enter your first and last name.';
     if (!isValidEmail(f.email)) e.email = 'Enter a valid work email address.';
-    if (f.pwd.length < 8) e.pwd = 'Use at least 8 characters.';
+    const pwCheck = checkPassword(f.pwd);
+    if (!pwCheck.ok) e.pwd = pwCheck.reason ?? 'Choose a stronger password.';
     if (f.pwd2 !== f.pwd) e.pwd2 = 'Passwords do not match.';
     if (!f.terms) e.terms = 'Accept the terms and privacy policy to continue.';
     setErrors(e);
@@ -174,6 +175,12 @@ export function Onboarding({ onSignIn, onHome, onVerify, invite }: { onSignIn: (
               <div className="space-y-3.5">
                 <Field label="Full name" req error={errors.fullName}><input className="input" autoComplete="name" placeholder="Your full name" value={f.fullName} onChange={(e) => set('fullName', e.target.value)} /></Field>
                 <Field label="Work email address" req error={errors.email}><input className="input" type="email" autoComplete="email" placeholder="name@organisation.com" value={f.email} readOnly={!!invite} aria-readonly={!!invite} onChange={(e) => set('email', e.target.value)} /></Field>
+                {errors.email?.startsWith('An account with this email already exists') && (
+                  <div className="flex flex-wrap gap-2" data-testid="account-exists">
+                    <button type="button" className="btn-ghost btn-sm" onClick={onSignIn}>Sign in instead</button>
+                    {onReset && <button type="button" className="btn-ghost btn-sm" onClick={() => onReset(f.email)}>Reset my password</button>}
+                  </div>
+                )}
                 <div className="grid sm:grid-cols-2 gap-3">
                   <Field label="Create password" req error={errors.pwd}>
                     <PasswordField value={f.pwd} onChange={(v) => set('pwd', v)} autoComplete="new-password" />

@@ -45,12 +45,19 @@ export interface PasswordCheck {
   reason?: string;
 }
 
+/* Set by the product owner: 8 to 12 characters. The limit applies when a password is chosen,
+   never at sign-in, so nobody with an older, longer password is locked out. The server can
+   enforce the minimum only; the maximum is enforced here. */
+export const PASSWORD_MIN = 8;
+export const PASSWORD_MAX = 12;
+
 export function checkPassword(pwd: string): PasswordCheck {
-  if (!pwd || pwd.length < 8) return { ok: false, score: 0, label: 'Too short', reason: 'Password must contain at least 8 characters.' };
+  if (!pwd || pwd.length < PASSWORD_MIN) return { ok: false, score: 0, label: 'Too short', reason: `Password must contain at least ${PASSWORD_MIN} characters.` };
+  if (pwd.length > PASSWORD_MAX) return { ok: false, score: 0, label: 'Too long', reason: `Password must contain no more than ${PASSWORD_MAX} characters.` };
   if (COMMON_PASSWORDS.includes(pwd.toLowerCase())) return { ok: false, score: 0, label: 'Too common', reason: 'This password appears on common breached-password lists. Choose something less predictable.' };
   let pts = 0;
   if (pwd.length >= 8) pts++;
-  if (pwd.length >= 12) pts++;
+  if (pwd.length >= 10) pts++;
   if (/[a-z]/.test(pwd) && /[A-Z]/.test(pwd)) pts++;
   if (/\d/.test(pwd)) pts++;
   if (/[^A-Za-z0-9]/.test(pwd)) pts++;
