@@ -96,11 +96,13 @@ export interface DocInput {
   watermark?: Watermark;                  // faint mark behind the content, set once in the administration settings
   footerNote?: string;                    // organisation line printed in every footer
   payslip?: { earnings: PayItem[]; deductions: PayItem[] };   // never stored on the server
+  esign?: ESign;                                            // electronic signature stamp (not a certified digital signature)
   signoffs?: { label: string; name?: string }[];            // approval lines under a form: line manager, HR, director
   facts?: { label: string; value: string }[];     // key terms or particulars shown as a small table (offer, referral, medical certificate)
   certificate?: { lead?: string; title: string; detail?: string; seal?: string; signatories: { name?: string; title?: string }[] };
   transcript?: { terms: TranscriptTerm[]; gradingKey?: string };
 }
+export interface ESign { name: string; title?: string; at: string; fingerprint: string; image?: { bytes: Uint8Array; type: 'png' | 'jpg' } }
 export interface PayItem { label: string; amountMinor: number }
 export function payslipTotals(p: { earnings: PayItem[]; deductions: PayItem[] }): { gross: number; deductions: number; net: number } {
   const g = p.earnings.reduce((a, i) => a + i.amountMinor, 0); const d = p.deductions.reduce((a, i) => a + i.amountMinor, 0); return { gross: g, deductions: d, net: g - d };

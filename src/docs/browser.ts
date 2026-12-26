@@ -41,3 +41,8 @@ export async function makePdf(input: DocInput): Promise<{ blob: Blob; pages: num
   const r = await renderDocument(input, fonts);
   return { blob: new Blob([r.bytes.slice().buffer as ArrayBuffer], { type: 'application/pdf' }), pages: r.pages };
 }
+
+export async function makeCalibrationPdf(paper: 'A4' | 'A5', org: string): Promise<Blob> {
+  const { renderCalibration } = await import('./calibration.ts');
+  return new Blob([(await renderCalibration(paper, org)).slice().buffer as ArrayBuffer], { type: 'application/pdf' });
+}

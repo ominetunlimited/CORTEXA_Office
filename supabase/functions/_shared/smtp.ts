@@ -12,7 +12,7 @@ export async function sendSmtp(cfg: SmtpConfig, to: string, mail: Mail): Promise
       host: cfg.host, port: cfg.port, secure: cfg.port === 465,
       auth: { user: cfg.user, pass: cfg.pass }, connectionTimeout: 10000, greetingTimeout: 10000, socketTimeout: 15000,
     });
-    const info = await t.sendMail({ from: cfg.from, to, subject: mail.subject, text: mail.text, html: mail.html });
+    const info = await t.sendMail({ from: cfg.from, to, subject: mail.subject, text: mail.text, html: mail.html, attachments: mail.attachments?.map((a) => ({ filename: a.filename, content: a.base64, encoding: 'base64', contentType: a.contentType })) });
     return { ok: true, ref: typeof info?.messageId === 'string' ? info.messageId : undefined };
   } catch (e) {
     /* 5xx replies from the server (bad address, bad login) will not improve on retry, except 535 which is a

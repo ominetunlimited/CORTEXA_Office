@@ -1,7 +1,7 @@
 /* Issue documents: invoices, receipts and other client-facing documents as PDFs (receipts A5, everything else A4).
    Generated on the device, so it works offline once the fonts are cached. Filing a copy in Documents uses the
    ordinary document register, so it is numbered, permissioned and audited like every other record. */
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useStore } from '../lib/store';
 import { BACKEND_MODE } from '../lib/supabase';
 import * as idn from '../lib/identity';
@@ -13,20 +13,25 @@ import { Field, Seg, Toggle, EmptyState } from './ui';
 import { IcDownload, IcFile, IcPlus, IcTrash } from './icons';
 import { paperFor, KINDS, KIND_LIST, CLASS_LABEL, type DocClass, type CourseRow, amountInWordsFor, parseMoney, resolveTotals, formatMoney, validateInput, type DocKind, type DocInput, type PayItem, payslipTotals, type Line, type StatementRow } from '../docs/model';
 import { TEMPLATES, defaultTemplateFor, templateFamilyFor } from '../docs/templates';
+import { EMPTY_BRANDING, loadBranding, watermarkOf, WATERMARK_STYLES } from '../docs/branding';
+import { SignaturePad } from './SignaturePad';
+const PdfPages = lazy(() => import('./PdfPages'));
 import { PRESETS } from '../docs/presets';
-import { addressLines, asHex, logoFromDataUrl, makePdf, readDefaults, saveDefaults } from '../docs/browser';
+import { addressLines, asHex, logoFromDataUrl, makeCalibrationPdf, makePdf, readDefaults, saveDefaults } from '../docs/browser';
 
 const today = () => new Date().toISOString().slice(0, 10);
 const plusDays = (n: number) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
 interface LineRow { description: string; detail: string; qty: string; unit: string; price: string }
 interface StmtRow { date: string; description: string; debit: string; credit: string }
+const sha256Hex = async (b: Uint8Array) => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', b as BufferSource))).map((x) => x.toString(16).padStart(2, '0')).join('');
+const sigImage = (url: string | null) => logoFromDataUrl(url ?? undefined);
 const emptyLine = (): LineRow => ({ description: '', detail: '', qty: '1', unit: '', price: '' });
 
 interface TermRow { name: string; courses: { code: string; title: string; credits: string; grade: string; points: string }[] }
 const emptyCourse = () => ({ code: '', title: '', credits: '3', grade: '', points: '' });
 
 export function IssueDocuments({ classes = ['finance'] }: { classes?: DocClass[] }) {
-  const { org, me, db, departments, addDocument, toast } = useStore();
+  const { org, me, db, departments, addDocument, toast, canUser } = useStore();
   const orgId = org?.id ?? me?.orgId ?? '';
   const saved = useMemo(() => readDefaults(orgId), [orgId]);
   const [kind, setKind] = useState<DocKind>(KIND_LIST.find((k) => classes.includes(k.docClass))?.kind ?? 'invoice');
@@ -57,6 +62,15 @@ export function IssueDocuments({ classes = ['finance'] }: { classes?: DocClass[]
   const [cert, setCert] = useState({ lead: '', title: '', detail: '', seal: '', sigs: [{ name: '', title: '' }, { name: '', title: '' }, { name: '', title: '' }] });
   const [terms3, setTerms3] = useState<TermRow[]>([{ name: '', courses: [emptyCourse()] }]);
   const [gradingKey, setGradingKey] = useState('');
+  const [branding, setBranding] = useState(EMPTY_BRANDING);
+  const [wmOff, setWmOff] = useState(false);
+  const [esignOn, setEsignOn] = useState(false);
+  const [mySig, setMySig] = useState<string | null>(null);
+  const [sigMsg, setSigMsg] = useState('');
+  const [pageBlob, setPageBlob] = useState<Blob | null>(null);
+  const showPreview = async () => { if (!input || problems.length) return; setBusy('preview'); try { const r = await makePdf(input); setPageBlob(r.blob); setPages(r.pages); setError(''); } catch (e) { setError(e instanceof Error ? e.message : 'The preview could not be made.'); } finally { setBusy(''); } };
+  const [mailOpen, setMailOpen] = useState(false);
+  const [mail, setMail] = useState({ to: '', message: '' });
   const [earn, setEarn] = useState<{ label: string; amount: string }[]>([{ label: 'Basic salary', amount: '' }]);
   const [deduct, setDeduct] = useState<{ label: string; amount: string }[]>([{ label: 'Income tax (PAYE)', amount: '' }]);
   const [signoffs, setSignoffs] = useState<{ label: string; name: string }[]>([]);
@@ -65,8 +79,8 @@ export function IssueDocuments({ classes = ['finance'] }: { classes?: DocClass[]
   const [language, setLanguage] = useState<string>(docLangFor(org?.language));
   const [lhMsg, setLhMsg] = useState('');
   const [regTick, setRegTick] = useState(0);
-  const issuedRef = useRef<{ key: string; id: string; number: string; recorded: boolean } | null>(null);
-  const [busy, setBusy] = useState<'' | 'preview' | 'download' | 'file'>('');
+  const issuedRef = useRef<{ key: string; id: string; number: string; recorded: boolean; signedAt?: string; fp?: string } | null>(null);
+  const [busy, setBusy] = useState<'' | 'preview' | 'download' | 'file' | 'email'>('');
   const [error, setError] = useState('');
   const [previewUrl, setPreviewUrl] = useState('');
   const [pages, setPages] = useState(0);
@@ -85,6 +99,23 @@ export function IssueDocuments({ classes = ['finance'] }: { classes?: DocClass[]
     });
     return () => { live = false; };
   }, [orgId]);
+  /* organisation branding (watermark, footer, preferred designs) and the signer's own saved signature */
+  useEffect(() => {
+    if (!orgId) return; let live = true;
+    loadBranding(orgId).then((b) => { if (live) setBranding(b); });
+    if (BACKEND_MODE) idn.loadMySignature().then((r) => { if (live && r.ok) setMySig(r.data ?? null); });
+    else { try { if (live) setMySig(localStorage.getItem(`cortexa.mysig.${me?.id ?? 'me'}`)); } catch { /* optional */ } }
+    return () => { live = false; };
+  }, [orgId]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    const d = branding.default_templates[templateFamilyFor(kind)];
+    if (d && TEMPLATES.some((t) => t.id === d && t.family === templateFamilyFor(kind)) && !saved.templateId) setTemplateId(d);
+  }, [branding, kind]); // eslint-disable-line react-hooks/exhaustive-deps
+  const changeSignature = async (png: string | null) => {
+    setMySig(png); setSigMsg('');
+    if (BACKEND_MODE) { const r = await idn.saveMySignature(png); setSigMsg(r.ok ? 'Signature saved to your account only.' : r.error ?? 'Could not save the signature.'); }
+    else { try { if (png) localStorage.setItem(`cortexa.mysig.${me?.id ?? 'me'}`, png); else localStorage.removeItem(`cortexa.mysig.${me?.id ?? 'me'}`); } catch { /* optional */ } }
+  };
   const saveLetterhead = async () => {
     setLhMsg('');
     const rate = taxRate ? Number(taxRate) : 0; if (!Number.isFinite(rate) || rate < 0 || rate > 100) { setLhMsg('The tax rate must be between 0 and 100.'); return; }
@@ -134,6 +165,7 @@ export function IssueDocuments({ classes = ['finance'] }: { classes?: DocClass[]
     const input: DocInput = {
       kind, language, templateId, number, issueDate, dueDate: info.dueLabel && dueDate ? dueDate : undefined, reference: reference || undefined, currency,
       issuer: { name: i?.name ?? '', monogram: i?.logoInitials ?? '', address: addressLines(i?.address), email: i?.email, phone: i?.phone, website: i?.website, logo: logoFromDataUrl(i?.logoUrl) },
+      watermark: wmOff ? undefined : watermarkOf(branding), footerNote: branding.footer_note ?? undefined,
       accent: asHex(accent), client: { name: client.name, address: client.address.split(/\r?\n/).map((s) => s.trim()).filter(Boolean), email: client.email || undefined, phone: client.phone || undefined, taxId: client.taxId || undefined },
       lines: parsedLines, statementRows: rows,
       discount: dm ? { type: discType, value: dm as number } : undefined,
@@ -177,7 +209,7 @@ export function IssueDocuments({ classes = ['finance'] }: { classes?: DocClass[]
       let doc = input; let issuedId: string | undefined; let fresh = false;
       if (BACKEND_MODE) {
         const { number: _n, ...rest } = input; void _n;
-        const snap = { ...rest, issuer: { ...rest.issuer, logo: undefined }, payslip: undefined }; const key = JSON.stringify(snap);
+        const snap = { ...rest, issuer: { ...rest.issuer, logo: undefined }, payslip: undefined }; const key = JSON.stringify(snap) + (esignOn && canUser('approve') ? '|esign' : '');
         let rec = issuedRef.current;
         if (!rec || rec.key !== key) {
           const r = await idn.issueDocument({ orgId, kind, template: templateId, language, issueDate, client: client.name, currency: currency.code, totalMinor: info.family === 'items' ? (resolveTotals(input).total) : 0, snapshot: snap });
@@ -185,6 +217,18 @@ export function IssueDocuments({ classes = ['finance'] }: { classes?: DocClass[]
           rec = { key, id: r.data.id, number: r.data.number, recorded: false }; issuedRef.current = rec; fresh = true;
         }
         doc = { ...input, number: rec.number }; issuedId = rec.id; setNumber(rec.number);
+      }
+      if (esignOn && canUser('approve')) {
+        const rec = issuedRef.current;
+        const fp = await sha256Hex(new TextEncoder().encode(JSON.stringify({ ...doc, esign: undefined, issuer: { ...doc.issuer, logo: undefined } })));
+        let at = new Date().toISOString();
+        if (BACKEND_MODE && issuedId && rec) {
+          if (!rec.signedAt) {
+            const r = await idn.recordEsignature(issuedId, fp); if (!r.ok || !r.data) { setError(r.error ?? 'The electronic signature could not be recorded.'); return null; }
+            rec.signedAt = r.data; rec.fp = fp;
+          }
+          at = rec.signedAt; doc = { ...doc, esign: { name: signName || me?.name || '', title: signTitle || undefined, at, fingerprint: rec.fp ?? fp, image: sigImage(mySig) } };
+        } else doc = { ...doc, esign: { name: signName || me?.name || '', title: signTitle || undefined, at, fingerprint: fp, image: sigImage(mySig) } };
       }
       const r = await makePdf(doc); setPages(r.pages); setError('');
       return { blob: r.blob, number: doc.number, fresh: BACKEND_MODE ? !issuedRef.current?.recorded : false, issuedId };
@@ -194,6 +238,16 @@ export function IssueDocuments({ classes = ['finance'] }: { classes?: DocClass[]
     const rec = issuedRef.current; if (!BACKEND_MODE || !m.issuedId || !rec || rec.recorded) { setRegTick((t) => t + 1); return; }
     const buf = await m.blob.arrayBuffer(); const h = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', buf))).map((x) => x.toString(16).padStart(2, '0')).join('');
     const r = await idn.recordIssuedPdf(m.issuedId, h, documentId); if (r.ok) rec.recorded = true; setRegTick((t) => t + 1);
+  };
+  const emailIt = async () => {
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(mail.to.trim())) { setError('Enter a valid email address for the client.'); return; }
+    setBusy('email'); const m = await make(); if (!m || !m.issuedId) { setBusy(''); return; }
+    await seal(m); const buf = new Uint8Array(await m.blob.arrayBuffer()); let bin = ''; for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode(...buf.subarray(i, i + 0x8000));
+    const r = await idn.emailIssuedDocument({ issuedId: m.issuedId, to: mail.to.trim(), subject: `${L.kind[kind].title} ${m.number} from ${org?.name ?? ''}`, message: mail.message, filename: outName(m.number), pdfBase64: btoa(bin) });
+    setBusy(''); if (r.ok) { toast(`Sent to ${mail.to.trim()}`, 'success'); setMailOpen(false); setRegTick((t) => t + 1); } else setError(r.error ?? 'The email could not be sent.');
+  };
+  const calibrate = async (paper: 'A4' | 'A5') => {
+    const b = await makeCalibrationPdf(paper, org?.name ?? ''); const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `CORTEXA print check ${paper}.pdf`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
   };
   const outName = (n: string) => `${L.kind[kind].title} ${n}`.replace(/[^\p{L}\p{N} ._-]+/gu, '-').replace(/\s+/g, ' ').trim() + '.pdf';
   const download = async () => {
@@ -376,7 +430,7 @@ export function IssueDocuments({ classes = ['finance'] }: { classes?: DocClass[]
                     <input className="input" inputMode="decimal" aria-label={`${title} ${i + 1} amount`} placeholder="0.00" value={r.amount} onChange={(e) => set(rows.map((x, j) => (j === i ? { ...x, amount: e.target.value } : x)))} />
                     <button type="button" className="btn-ghost" aria-label={`Remove ${title.toLowerCase()} ${i + 1}`} onClick={() => set(rows.filter((_, j) => j !== i))}>Remove</button>
                   </div>))}
-                <button type="button" className="btn-ghost" onClick={() => set([...rows, { label: '', amount: '' }])}>Add a row</button>
+                <button type="button" className="btn-ghost" aria-label={`Add a row to ${title.toLowerCase()}`} onClick={() => set([...rows, { label: '', amount: '' }])}>Add a row</button>
               </div>))}
             {input?.payslip && (() => { const t = payslipTotals(input.payslip); return <p className="text-[12.5px] text-ink">Gross {formatMoney(t.gross, currency, language)} · Deductions {formatMoney(t.deductions, currency, language)} · <strong>Net {formatMoney(t.net, currency, language)}</strong></p>; })()}
           </div>
@@ -402,6 +456,19 @@ export function IssueDocuments({ classes = ['finance'] }: { classes?: DocClass[]
             <button type="button" className="btn-ghost" onClick={() => setSignoffs([...signoffs, { label: '', name: '' }])}>Add an approval line</button>
           </div>
         )}
+
+        <div className="card p-4 space-y-3">
+          <p className="label">Branding and signature</p>
+          {branding.watermark_style !== 'none' && (
+            <label className="flex items-center gap-2 text-[13px] cursor-pointer"><input type="checkbox" checked={wmOff} onChange={(e) => setWmOff(e.target.checked)} /> Leave off the {WATERMARK_STYLES.find((w) => w.key === branding.watermark_style)?.label.toLowerCase()} watermark on this document</label>)}
+          {canUser('approve') ? (
+            <div className="space-y-2">
+              <label className="flex items-center gap-2 text-[13px] cursor-pointer"><input type="checkbox" checked={esignOn} onChange={(e) => setEsignOn(e.target.checked)} /> Add my electronic signature stamp</label>
+              <p className="text-[11.5px] text-ink-faint">The stamp shows your name, the date and a fingerprint of the document's content, and is recorded in the audit trail. It is an electronic signature, not a certified digital signature. Where the law or a regulator requires a certified signature, sign with an approved provider.</p>
+              {esignOn && <div><p className="text-[12px] text-ink-soft mb-1">Your signature image (optional, kept on your account only)</p><SignaturePad value={mySig} onChange={changeSignature} />{sigMsg && <p className="text-[11.5px] text-ink-soft" role="status">{sigMsg}</p>}</div>}
+            </div>
+          ) : <p className="text-[11.5px] text-ink-faint">Electronic signature stamps are applied by people with signing authority.</p>}
+        </div>
 
         <div className="card p-4 space-y-3">
           {info.shows.payment && (
@@ -449,13 +516,26 @@ export function IssueDocuments({ classes = ['finance'] }: { classes?: DocClass[]
           {error && <p className="text-[12px] text-clay-700 mb-3" role="alert">{error}</p>}
           <div className="flex flex-wrap gap-2">
             <button type="button" className="btn-primary" disabled={!!busy || problems.length > 0} onClick={download}><IcDownload size={14} /> {busy === 'download' ? 'Making PDF…' : 'Download PDF'}</button>
+            {BACKEND_MODE && info.docClass !== 'clinical' && <button type="button" className="btn-ghost" disabled={!!busy || problems.length > 0} onClick={() => { setMail((m) => ({ ...m, to: m.to || client.email })); setMailOpen(true); }}>Email to client</button>}
             <button type="button" className="btn-ghost" disabled={!!busy || problems.length > 0} onClick={file}><IcFile size={14} /> {busy === 'file' ? 'Filing…' : 'File in Documents'}</button>
           </div>
+          {mailOpen && (
+            <div className="mt-3 rounded-lg border border-line p-3 space-y-2" role="group" aria-label="Email this document">
+              <Field label="Send to"><input type="email" className="input" aria-label="Recipient email" value={mail.to} onChange={(e) => setMail({ ...mail, to: e.target.value })} /></Field>
+              <Field label="Message (optional)"><textarea className="input" rows={3} maxLength={1000} aria-label="Email message" value={mail.message} onChange={(e) => setMail({ ...mail, message: e.target.value })} /></Field>
+              <div className="flex gap-2"><button type="button" className="btn-primary" disabled={!!busy} onClick={emailIt}>{busy === 'email' ? 'Sending…' : 'Send PDF'}</button><button type="button" className="btn-ghost" onClick={() => setMailOpen(false)}>Cancel</button></div>
+              <p className="text-[11.5px] text-ink-faint">The PDF is sent as an attachment from your organisation's mail setup. Sending is recorded in the audit trail with the recipient's domain only.</p>
+            </div>)}
           <p className="text-[11.5px] text-ink-faint mt-2">{paperFor(kind)}{kind === 'certificate' ? ' landscape' : ''}, {pages ? `${pages} page${pages > 1 ? 's' : ''}` : 'made on this device'}. Filing keeps a confidential copy in Financial documents with a register number.</p>
         </div>
+        <div className="card p-3 text-[12px] text-ink-soft">Printing for the first time? Print a check sheet at actual size and measure it, so receipts and certificates come out the right size.{' '}
+          <button type="button" className="underline text-steel-700" onClick={() => calibrate('A4')}>A4 check sheet</button>{' · '}<button type="button" className="underline text-steel-700" onClick={() => calibrate('A5')}>A5 check sheet</button></div>
         {canInline
           ? <div className="card overflow-hidden"><div className="bg-line-soft aspect-[148/210] w-full">{previewUrl ? <iframe title="Document preview" src={`${previewUrl}#toolbar=0&navpanes=0`} className="w-full h-full border-0" /> : <div className="h-full grid place-items-center text-[12.5px] text-ink-faint p-6 text-center">{problems.length ? 'Fill in the required fields to see the preview.' : 'Preparing preview…'}</div>}</div></div>
-          : <div className="card p-4 text-[12.5px] text-ink-soft">This browser opens PDFs in its own viewer, so there is no preview here. Use Download PDF, then open the file to check it.</div>}
+          : <div className="card overflow-hidden">
+              <div className="p-3 flex items-center gap-2 border-b border-line"><button type="button" className="btn-ghost" disabled={!!busy || problems.length > 0} onClick={showPreview}>{pageBlob ? 'Refresh preview' : 'Preview document'}</button><span className="text-[11.5px] text-ink-faint">This device cannot show PDFs inside the page, so the preview is drawn here instead.</span></div>
+              {pageBlob && <Suspense fallback={<p className="p-3 text-[12.5px] text-ink-soft">Preparing preview…</p>}><PdfPages blob={pageBlob} /></Suspense>}
+            </div>}
         {BACKEND_MODE && <IssuedRegister orgId={orgId} tick={regTick} classes={classes} />}
       </div>
     </div>

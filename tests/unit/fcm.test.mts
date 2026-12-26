@@ -55,3 +55,19 @@ test('send outcomes: ok, expired phone, bad token, refused sender, transient', a
   assert.equal((await sendFcm(res(429), 'p', 'a', 't', payload)).transient, true);
   assert.equal((await sendFcm(async () => { throw new Error('x'); }, 'p', 'a', 't', payload)).transient, true);
 });
+
+import { sendMailgun } from '../../supabase/functions/_shared/notify.ts';
+test('Mailgun sends a PDF attachment as multipart, and plain mail as before', async () => {
+  const seen: { body?: unknown; headers?: Record<string, string> }[] = [];
+  const f = async (_u: string, init?: RequestInit) => { seen.push({ body: init?.body, headers: init?.headers as Record<string, string> }); return new Response(JSON.stringify({ id: '<x>' }), { status: 200 }); };
+  const cfg = { key: 'k', domain: 'mg.example.org', from: 'a@example.org', region: 'eu' };
+  const pdf = btoa('%PDF-1.7 test');
+  const r = await sendMailgun(f, cfg, 'client@example.org', { subject: 'S', text: 'T', html: '<p>T</p>', attachments: [{ filename: 'Invoice 1.pdf', contentType: 'application/pdf', base64: pdf }] });
+  assert.equal(r.ok, true);
+  assert.ok(seen[0].body instanceof FormData);
+  const file = (seen[0].body as FormData).get('attachment') as File;
+  assert.equal(file.name, 'Invoice 1.pdf'); assert.equal(await file.text(), '%PDF-1.7 test');
+  assert.ok(!('Content-Type' in (seen[0].headers ?? {})), 'the multipart boundary is left to fetch');
+  await sendMailgun(f, cfg, 'client@example.org', { subject: 'S', text: 'T', html: '<p>T</p>' });
+  assert.ok(seen[1].body instanceof URLSearchParams);
+});

@@ -551,6 +551,19 @@ export async function renderDocument(input: DocInput, fonts: FontBytes): Promise
     y -= 36;
   };
 
+  /* ---------- electronic signature stamp: who, when, and a fingerprint of the content. Not a certified digital signature. ---------- */
+  const esignStamp = async (atX: number, atTop: number) => {
+    const e = input.esign; if (!e) return;
+    const w = 196, h = e.image ? 62 : 40; const fp = e.fingerprint.slice(0, 12).toUpperCase().replace(/(.{4})(?=.)/g, '$1 ');
+    const when = new Date(e.at); const date = Number.isNaN(when.getTime()) ? e.at : day(when.toISOString().slice(0, 10));
+    rect(atX, atTop - h, w, h, { stroke: accent, sw: 0.8 });
+    let ty = atTop - 10;
+    text(L.signedElectronically.toUpperCase(), atX + 6, ty, 6.2, { w: 'bold', color: accentText }); ty -= 3;
+    if (e.image) { try { const img = e.image.type === 'png' ? await pdf.embedPng(e.image.bytes) : await pdf.embedJpg(e.image.bytes); const k = Math.min(110 / img.width, 24 / img.height); page.drawImage(img, { x: atX + 6, y: ty - img.height * k - 1, width: img.width * k, height: img.height * k }); ty -= 25; } catch { /* the stamp still stands without the image */ } }
+    ty -= 8; text([e.name, e.title].filter(Boolean).join(', '), atX + 6, ty, 7.4, { w: 'bold' }); ty -= 9;
+    text(`${date}  ·  ${fp}`, atX + 6, ty, 6.4, { color: SOFT });
+  };
+
   /* ---------- compose ---------- */
   if (info.family === 'certificate') certificate();
   else { newPage(true); partyAndMeta(); }
@@ -559,6 +572,10 @@ export async function renderDocument(input: DocInput, fonts: FontBytes): Promise
   else if (info.family === 'items') { itemsTable(); if (priced) totalsBlock(); paymentBlock(); notesBlock(); signatureBlock(); }
   else if (info.family === 'statement') { statement(); notesBlock(); }
   else { factsBlock(); if (input.payslip) payslip(); if (input.body?.some((b) => b.trim())) letter(); signoffsBlock(); signatureBlock(); notesBlock(); }
+  if (input.esign) {
+    if (info.family === 'certificate') await esignStamp(40, input.esign.image ? 172 : 150);
+    else { const sh = input.esign.image ? 62 : 40; ensure(sh + 24); y -= 10; await esignStamp(ML, y); y -= sh + 6; }
+  }
 
   /* ---------- paid stamp ---------- */
   if (tpl.stamp && priced && T.total > 0 && T.balance <= 0) {
