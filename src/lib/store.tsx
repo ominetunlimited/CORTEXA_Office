@@ -225,6 +225,7 @@ interface StoreCtx {
   /** Bring the edited file back as a new version, then release the lock. */
   finishExternalEdit: (docId: string, file: File, note: string) => Promise<{ ok: boolean; error?: string }>;
   addServerVersion: (docId: string, file: File, note: string) => Promise<{ ok: boolean; error?: string }>;
+  saveEditorVersion: (docId: string, input: { expectedRowVersion: number; title: string; file: File; content: string; text: string; note: string }) => Promise<{ ok: boolean; error?: string; rowVersion?: number }>;
   abandonExternalEdit: (docId: string) => Promise<void>;
   renewEditLock: (docId: string) => Promise<void>;
   addDocumentVersion: (docId: string, input: { fileName?: string; sizeKb?: number; note: string; body?: string; file?: File }) => void;
@@ -1476,7 +1477,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     /* server-layer upload validation — never trust the client-supplied filename */
     const safeName = sanitizeFilename(input.fileName);
     const ext = (safeName.split('.').pop() ?? '').toLowerCase();
-    const ALLOWED = ['pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'jpg', 'jpeg', 'png', 'tiff', 'tif', 'txt', 'csv'];
+    const ALLOWED = [...(input.editorContent ? ['json'] : []), 'pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'jpg', 'jpeg', 'png', 'tiff', 'tif', 'txt', 'csv'];
     if (!ALLOWED.includes(ext)) { toast(`"${ext || 'unknown'}" files are not accepted by the records vault.`, 'error'); return null; }
     if ((input.sizeKb ?? 0) > 15 * 1024) { toast('File exceeds the 15 MB institutional upload limit.', 'error'); return null; }
     let created: DocumentRecord | null = null;
@@ -1490,7 +1491,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         fileName: safeName, storageKey: storageKey(me!.orgId, ext),
         sizeKb: input.sizeKb ?? 240, mime: input.mime ?? 'application/pdf',
         versions: [{ version: '1.0', authorId: me!.id, at: new Date().toISOString(), note: input.versions?.[0]?.note ?? 'Registered copy', fileName: input.fileName, sizeKb: input.sizeKb ?? 240 }],
-        body: input.body, ocr: input.ocr ?? false, matterId: input.matterId,
+        body: input.body, editorContent: input.editorContent, ocr: input.ocr ?? false, matterId: input.matterId,
         retention: 'Active', archived: false, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
       };
       dd.documents.unshift(rec);
@@ -1656,6 +1657,36 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     toast('The file is now a new version of this document');
     return { ok: true };
   }, [reloadDocuments, toast]);
+
+  /* CORTEXA Word saves against the row version the editor opened, so a colleague's newer work is never overwritten. */
+  const saveEditorVersion = useCallback(async (docId: string, input: { expectedRowVersion: number; title: string; file: File; content: string; text: string; note: string }) => {
+    if (!canUser('create')) return { ok: false, error: 'Your role is read-only.' };
+    if (BACKEND_MODE) {
+      const sd = srvDoc(docId);
+      if (!sd) return { ok: false, error: 'That document is no longer available to you.' };
+      const r = await docsvc.addVersion({ ...sd, rowVersion: input.expectedRowVersion }, input.note, input.file, input.text);
+      if (!r.ok) { await reloadDocuments(); return { ok: false, error: r.error }; }
+      let rowVersion = input.expectedRowVersion + 1;
+      if (input.title !== sd.title) {
+        const m = await docsvc.updateMeta({ ...sd, rowVersion }, { title: input.title });
+        if (m.ok) rowVersion += 1;
+      }
+      await reloadDocuments();
+      return { ok: true, rowVersion };
+    }
+    if (!own(dbRef.current, dbRef.current.documents, docId)) return { ok: false, error: 'That document is not available to you.' };
+    mutate((dd) => {
+      const rec = own(dd, dd.documents, docId);
+      if (!rec) return;
+      const last = rec.versions[rec.versions.length - 1];
+      const label = (parseFloat(last?.version ?? '0.9') + 0.1).toFixed(1);
+      const sizeKb = Math.max(1, Math.ceil(input.file.size / 1024));
+      rec.versions.push({ version: label, authorId: me!.id, at: new Date().toISOString(), note: input.note, fileName: input.file.name, sizeKb });
+      Object.assign(rec, { title: input.title, fileName: input.file.name, mime: input.file.type, sizeKb, body: input.text, editorContent: input.content, updatedAt: new Date().toISOString() });
+      audit(dd, `Saved in CORTEXA Word (v${label})`, 'document', rec.title, rec.id);
+    });
+    return { ok: true };
+  }, [canUser, mutate, me, reloadDocuments]);
 
   const abandonExternalEdit = useCallback(async (docId: string) => {
     await docsvc.unlock(docId);
@@ -3541,7 +3572,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     toasts, toast, dismissToast,
     nextRef, canUser, searchAll, askAssistant,
     registerCorrespondence, updateCorrespondence, respondCorrespondence,
-    addDocument, docDownload, offlineStart, offlineCopies, offlinePolicy, saveOffline, removeOffline, openOffline, savePolicy, beginExternalEdit, finishExternalEdit, addServerVersion, abandonExternalEdit, renewEditLock, addDocumentVersion, updateDocument, restoreVersion, addComment, minuteDocument, createDelegation, revokeDelegation, offboardPreview, offboardUser, saveNote, setNoteFlag, deleteNote,
+    addDocument, docDownload, offlineStart, offlineCopies, offlinePolicy, saveOffline, removeOffline, openOffline, savePolicy, beginExternalEdit, finishExternalEdit, addServerVersion, saveEditorVersion, abandonExternalEdit, renewEditLock, addDocumentVersion, updateDocument, restoreVersion, addComment, minuteDocument, createDelegation, revokeDelegation, offboardPreview, offboardUser, saveNote, setNoteFlag, deleteNote,
     addDocTag, removeDocTag, lockDocument, unlockDocument, shareDocument, unshareDocument,
     compressDocument, secureDeleteDocument,
     createMatter, updateMatter, addMatterNote, linkToMatter,
