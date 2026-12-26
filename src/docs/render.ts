@@ -1,12 +1,16 @@
 /* Draws an issued document as an A5 PDF. Text is set in Inter, embedded and subset, so the naira sign and
    letters such as ọ, ẹ, ṣ, ị and ụ print correctly. The PDF library is loaded only when a document is made. */
-import { PDFDocument, rgb, degrees, type PDFFont, type PDFPage, type PDFImage } from 'pdf-lib';
+import { PDFDocument, rgb, degrees, pushGraphicsState, popGraphicsState, concatTransformationMatrix, type PDFFont, type PDFPage, type PDFImage } from 'pdf-lib';
 import fontkit from '@pdf-lib/fontkit';
 import { labelsFor } from './i18n.ts';
-import { transcriptStats, KINDS, formatMoney, amountInWordsFor, lineTotal, resolveTotals, validateInput, type DocInput } from './model.ts';
+import { paperFor, payslipTotals, transcriptStats, KINDS, formatMoney, amountInWordsFor, lineTotal, resolveTotals, validateInput, type DocInput } from './model.ts';
 import { templateById, type TemplateStyle } from './templates.ts';
 
 export const A5 = { w: 419.53, h: 595.28 };
+export const A4 = { w: 595.28, h: 841.89 };
+/* Layouts are drawn on a logical page and scaled onto the paper: receipts on A5 as designed, other documents on a
+   logical page 1.2 times smaller than A4 (so body text prints at about 10 pt), certificates on A5 landscape blown up to A4. */
+const A4_SCALE = 1.2;
 import { FONT_FILES, type FontBytes, type Script } from './fontfiles.ts';
 export { FONT_FILES };
 export type { FontBytes, Script };
@@ -95,7 +99,9 @@ export async function renderDocument(input: DocInput, fonts: FontBytes): Promise
   if (input.issuer.logo) { try { logo = input.issuer.logo.type === 'png' ? await pdf.embedPng(input.issuer.logo.bytes) : await pdf.embedJpg(input.issuer.logo.bytes); } catch { logo = null; } }
 
   const landscape = info.family === 'certificate';
-  const { w: W, h: H } = landscape ? { w: A5.h, h: A5.w } : A5;
+  const paper = paperFor(input.kind);
+  const K = paper === 'A5' ? 1 : landscape ? A4.h / A5.h : A4_SCALE;            // logical to physical scale
+  const { w: W, h: H } = landscape ? { w: A5.h, h: A5.w } : paper === 'A4' ? { w: A4.w / A4_SCALE, h: A4.h / A4_SCALE } : A5;
   const ML = tpl.header === 'sidebar' ? 38 : 30, MR = 30, CW = W - ML - MR;
   const BOTTOM = 46;
   const fs = tpl.compact ? 7.6 : 8.6;                 // body size
@@ -110,6 +116,33 @@ export async function renderDocument(input: DocInput, fonts: FontBytes): Promise
     page.drawRectangle({ x, y: yy, width: w, height: h, color: o.fill ? col(o.fill) : undefined, borderColor: o.stroke ? col(o.stroke) : undefined, borderWidth: o.stroke ? o.sw ?? 0.6 : 0, opacity: o.opacity });
   const hline = (x1: number, x2: number, yy: number, c = RULE, w = 0.6) => page.drawLine({ start: { x: x1, y: yy }, end: { x: x2, y: yy }, thickness: w, color: col(c) });
   const text = (s: string, x: number, yy: number, size: number, o: Parameters<Ink['draw']>[5] = {}) => ink.draw(page, s, x, yy, size, o);
+
+  /* a faint mark behind the content: the organisation's logo or monogram, a diagonal word, or a tiled word */
+  const watermark = () => {
+    const w = input.watermark; if (!w || w.style === 'none') return;
+    const op = Math.min(0.25, Math.max(0.03, w.opacity ?? 0.08)); const tone = col(accent);
+    const label = (w.text?.trim() || input.issuer.name).slice(0, 40);
+    if (w.style === 'logo' && logo) {
+      const k = Math.min((W * 0.6) / logo.width, (H * 0.4) / logo.height); const lw = logo.width * k, lh2 = logo.height * k;
+      page.drawImage(logo, { x: (W - lw) / 2, y: (H - lh2) / 2, width: lw, height: lh2, opacity: op }); return;
+    }
+    if (w.style === 'logo' || w.style === 'monogram') {
+      const r = Math.min(W, H) * 0.26; const m = (input.issuer.monogram || input.issuer.name).replace(/[^\p{L}\p{N}]/gu, '').slice(0, 3).toUpperCase();
+      page.drawCircle({ x: W / 2, y: H / 2, size: r, borderColor: tone, borderWidth: 5, opacity: op, borderOpacity: op });
+      page.drawCircle({ x: W / 2, y: H / 2, size: r - 12, borderColor: tone, borderWidth: 1.2, opacity: op, borderOpacity: op });
+      const fz = r * (m.length > 2 ? 0.7 : 0.9); const f = ink.faces.bold[0].font; const tw = f.widthOfTextAtSize(m, fz);
+      if (ink.faces.bold[0].has.has(m.codePointAt(0) ?? 0)) page.drawText(m, { x: W / 2 - tw / 2, y: H / 2 - fz * 0.34, size: fz, font: f, color: tone, opacity: op });
+      return;
+    }
+    const f = ink.faces.bold[0].font; const safe = [...label].filter((c) => ink.faces.bold[0].has.has(c.codePointAt(0) ?? 0)).join('') || input.issuer.name.slice(0, 20);
+    if (w.style === 'text') {
+      const ang = Math.atan2(H, W) * 0.8; const len = Math.hypot(W, H) * 0.62; const sz = Math.min(80, len / Math.max(safe.length * 0.62, 1)); const tw = f.widthOfTextAtSize(safe, sz);
+      page.drawText(safe, { x: W / 2 - (tw / 2) * Math.cos(ang) + (sz * 0.3) * Math.sin(ang), y: H / 2 - (tw / 2) * Math.sin(ang) - sz * 0.3 * Math.cos(ang), size: sz, font: f, color: tone, opacity: op, rotate: degrees((ang * 180) / Math.PI) });
+      return;
+    }
+    const sz = 13; const tw = f.widthOfTextAtSize(safe, sz); const gx = tw + 60, gy = 78;
+    for (let row = -2, j = 0; row * gy < H + 200; row++, j++) for (let x = -tw + (j % 2) * (gx / 2); x < W + tw; x += gx) page.drawText(safe, { x: x + row * 22, y: row * gy + 20, size: sz, font: f, color: tone, opacity: op * 0.8, rotate: degrees(30) });
+  };
 
   const mark = (x: number, top: number, size: number, tone: 'accent' | 'light') => {
     const fill = tone === 'accent' ? accent : '#FFFFFF'; const fg = tone === 'accent' ? onAcc : accent;
@@ -188,7 +221,13 @@ export async function renderDocument(input: DocInput, fonts: FontBytes): Promise
     hline(ML, W - MR, yy - 7, accent, 1); return yy - 22;
   };
 
-  const newPage = (first = false) => { page = pdf.addPage([W, H]); pages.push(page); y = first ? header() : continued(); };
+  const addPage = () => {
+    const pw = paper === 'A5' ? W : landscape ? A4.h : A4.w, ph = paper === 'A5' ? H : landscape ? A4.w : A4.h;   // exact paper size
+    page = pdf.addPage([pw, ph]); pages.push(page);
+    if (K !== 1) page.pushOperators(pushGraphicsState(), concatTransformationMatrix(K, 0, 0, K, (pw - W * K) / 2, (ph - H * K) / 2));
+    watermark();
+  };
+  const newPage = (first = false) => { addPage(); y = first ? header() : continued(); };
   const ensure = (h: number, redraw?: () => void) => { if (y - h < BOTTOM) { newPage(); redraw?.(); } };
 
   /* ---------- party and meta ---------- */
@@ -434,7 +473,7 @@ export async function renderDocument(input: DocInput, fonts: FontBytes): Promise
   /* ---------- certificate (landscape) ---------- */
   const certificate = () => {
     const c = input.certificate!; const fr = tpl.frame ?? 'double';
-    page = pdf.addPage([W, H]); pages.push(page);
+    addPage();
     const inset = fr === 'band' ? 30 : 20;
     if (fr === 'double') { rect(18, 18, W - 36, H - 36, { stroke: accent, sw: 2.2 }); rect(25, 25, W - 50, H - 50, { stroke: accent, sw: 0.6 }); }
     if (fr === 'thin') rect(20, 20, W - 40, H - 40, { stroke: accent, sw: 0.9 });
@@ -457,7 +496,8 @@ export async function renderDocument(input: DocInput, fonts: FontBytes): Promise
     const sigs = c.signatories.filter((x) => x.name?.trim() || x.title?.trim()).slice(0, 3);
     const baseY = 74; const left = inset + 34 + (fr === 'band' ? 10 : 0), right = W - inset - 34; const slot = (right - left) / Math.max(sigs.length, 1);
     sigs.forEach((sg, i) => {
-      const x0 = left + i * slot + 10, x1 = left + (i + 1) * slot - 10; const mid = (x0 + x1) / 2;
+      const single = sigs.length === 1;   // a lone signatory sits to the right so the seal keeps the centre
+      const x0 = single ? right - 190 : left + i * slot + 10, x1 = single ? right : left + (i + 1) * slot - 10; const mid = (x0 + x1) / 2;
       hline(x0, x1, baseY, INK, 0.6); text(sg.name ?? '', mid, baseY - 11, 8.6, { w: 'bold', align: 'center' });
       if (sg.title) { let ty = baseY - 21; for (const l of ink.wrap(sg.title, 7.4, x1 - x0).slice(0, 2)) { text(l, mid, ty, 7.4, { color: SOFT, align: 'center' }); ty -= 9; } }
     });
@@ -471,6 +511,59 @@ export async function renderDocument(input: DocInput, fonts: FontBytes): Promise
     text(`${kt.numberLabel} ${input.number}`, W - inset - 28, 34, 7.4, { color: FAINT, align: 'right' });
   };
 
+  /* ---------- payslip: earnings and deductions side by side, with computed totals ---------- */
+  const payslip = () => {
+    const ps = input.payslip!; const t = payslipTotals(ps); const gap = 18; const cw = (CW - gap) / 2;
+    const col2 = (title: string, items: typeof ps.earnings, x: number) => {
+      let yy = y; const hh = 16;
+      if (tpl.table === 'filled') rect(x, yy - hh + 5, cw, hh, { fill: accent }); if (tpl.table === 'grid') rect(x, yy - hh + 5, cw, hh, { fill: TINT, stroke: accent, sw: 0.7 });
+      text(title.toUpperCase(), x + 2, yy - 6, 6.8, { w: 'bold', color: tpl.table === 'filled' ? onAcc : tpl.table === 'plain' ? SOFT : accentText });
+      if (tpl.table === 'underline') hline(x, x + cw, yy - hh + 5, accent, 1); if (tpl.table === 'plain') hline(x, x + cw, yy - hh + 5, INK, 0.8);
+      yy -= hh + 2;
+      for (const it of items.filter((i) => i.label.trim())) {
+        const dl = ink.wrap(it.label, fs, cw - 80); const rh = dl.length * lh + 3; let dy = yy - 6;
+        for (const l of dl) { text(l, x + 2, dy, fs); dy -= lh; }
+        text(money(it.amountMinor), x + cw - 2, yy - 6, fs, { align: 'right' }); hline(x, x + cw, yy - rh + 3.2, RULE, 0.4); yy -= rh;
+      }
+      return yy;
+    };
+    ensure(120);
+    const yE = col2(L.earnings, ps.earnings, ML); const yD = col2(L.deductions, ps.deductions, ML + cw + gap); y = Math.min(yE, yD) - 4;
+    const row = (label: string, amt: number, x: number) => { text(label, x + 2, y - 6, fs - 0.2, { w: 'bold' }); text(money(amt), x + cw - 2, y - 6, fs, { w: 'bold', align: 'right' }); };
+    row(L.grossPay, t.gross, ML); row(L.totalDeductions, t.deductions, ML + cw + gap); y -= 22;
+    ensure(40);
+    rect(ML + CW * 0.45, y - 24, CW * 0.55, 30, { fill: tpl.header === 'bar' ? accent : TINT, stroke: accent, sw: 0.8 });
+    const fg = tpl.header === 'bar' ? onAcc : INK;
+    text(L.netPay.toUpperCase(), ML + CW * 0.45 + 10, y - 13, 7.4, { w: 'bold', color: fg }); text(money(t.net), ML + CW - 10, y - 15, 13, { w: 'bold', color: fg, align: 'right' }); y -= 38;
+    const words = amountInWordsFor(t.net, cur, lang);
+    if (words) { const wl = ink.wrap(words, fs, CW - 60); ensure(wl.length * lh + 6); text(L.inWords.toUpperCase(), ML, y, 6.8, { w: 'bold', color: accentText }); wl.forEach((l, i) => text(l, ML + 54, y - i * lh, fs)); y -= wl.length * lh + 8; }
+  };
+
+  /* ---------- approval lines under a form ---------- */
+  const signoffsBlock = () => {
+    const so = (input.signoffs ?? []).filter((x) => x.label.trim()); if (!so.length) return;
+    const lw = (CW - 24) / 2; ensure(46); y -= 10;
+    so.forEach((sg, i) => {
+      const col = i % 2; if (col === 0 && i > 0) { y -= 50; ensure(46); }
+      const x = ML + col * (lw + 24); hline(x, x + lw, y, INK, 0.6); text(sg.label, x, y - 9, 6.8, { color: FAINT }); if (sg.name?.trim()) text(sg.name, x, y - 19, 7.6, { w: 'bold' });
+      if (col === 1 || i === so.length - 1) { /* row complete */ }
+    });
+    y -= 36;
+  };
+
+  /* ---------- electronic signature stamp: who, when, and a fingerprint of the content. Not a certified digital signature. ---------- */
+  const esignStamp = async (atX: number, atTop: number) => {
+    const e = input.esign; if (!e) return;
+    const w = 196, h = e.image ? 62 : 40; const fp = e.fingerprint.slice(0, 12).toUpperCase().replace(/(.{4})(?=.)/g, '$1 ');
+    const when = new Date(e.at); const date = Number.isNaN(when.getTime()) ? e.at : day(when.toISOString().slice(0, 10));
+    rect(atX, atTop - h, w, h, { stroke: accent, sw: 0.8 });
+    let ty = atTop - 10;
+    text(L.signedElectronically.toUpperCase(), atX + 6, ty, 6.2, { w: 'bold', color: accentText }); ty -= 3;
+    if (e.image) { try { const img = e.image.type === 'png' ? await pdf.embedPng(e.image.bytes) : await pdf.embedJpg(e.image.bytes); const k = Math.min(110 / img.width, 24 / img.height); page.drawImage(img, { x: atX + 6, y: ty - img.height * k - 1, width: img.width * k, height: img.height * k }); ty -= 25; } catch { /* the stamp still stands without the image */ } }
+    ty -= 8; text([e.name, e.title].filter(Boolean).join(', '), atX + 6, ty, 7.4, { w: 'bold' }); ty -= 9;
+    text(`${date}  ·  ${fp}`, atX + 6, ty, 6.4, { color: SOFT });
+  };
+
   /* ---------- compose ---------- */
   if (info.family === 'certificate') certificate();
   else { newPage(true); partyAndMeta(); }
@@ -478,7 +571,11 @@ export async function renderDocument(input: DocInput, fonts: FontBytes): Promise
   else if (info.family === 'transcript') { factsBlock(); transcript(); signatureBlock(); notesBlock(); }
   else if (info.family === 'items') { itemsTable(); if (priced) totalsBlock(); paymentBlock(); notesBlock(); signatureBlock(); }
   else if (info.family === 'statement') { statement(); notesBlock(); }
-  else { factsBlock(); letter(); signatureBlock(); notesBlock(); }
+  else { factsBlock(); if (input.payslip) payslip(); if (input.body?.some((b) => b.trim())) letter(); signoffsBlock(); signatureBlock(); notesBlock(); }
+  if (input.esign) {
+    if (info.family === 'certificate') await esignStamp(40, input.esign.image ? 172 : 150);
+    else { const sh = input.esign.image ? 62 : 40; ensure(sh + 24); y -= 10; await esignStamp(ML, y); y -= sh + 6; }
+  }
 
   /* ---------- paid stamp ---------- */
   if (tpl.stamp && priced && T.total > 0 && T.balance <= 0) {
@@ -497,7 +594,9 @@ export async function renderDocument(input: DocInput, fonts: FontBytes): Promise
     const left = [input.issuer.name, input.issuer.email, input.issuer.phone].filter(Boolean).join('  |  ');
     text(left, ML, fy, 6.8, { color: fg });
     text(L.page(i + 1, n), W - MR, fy, 6.8, { color: fg, align: 'right' });
+    if (input.footerNote?.trim()) text(input.footerNote.trim().slice(0, 140), W / 2, fy - 8.5, 6.3, { color: fg, align: 'center' });
   });
+  if (K !== 1) for (const p of pages) p.pushOperators(popGraphicsState());
 
   return { bytes: await pdf.save(), pages: n };
 }

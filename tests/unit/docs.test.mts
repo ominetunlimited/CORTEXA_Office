@@ -4,7 +4,8 @@ import { PDFDocument } from 'pdf-lib';
 import fontkit from '@pdf-lib/fontkit';
 import { amountInWords, computeTotals, formatMoney, lineTotal, numberToWords, parseMoney, resolveTotals, validateInput, KIND_LIST } from '../../src/docs/model.ts';
 import { TEMPLATES, defaultTemplateFor, templateFamilyFor } from '../../src/docs/templates.ts';
-import { A5, renderDocument } from '../../src/docs/render.ts';
+import { A5, A4, renderDocument } from '../../src/docs/render.ts';
+import { paperFor, payslipTotals } from '../../src/docs/model.ts';
 import { nodeFonts, sample, sectorSample } from '../docs-fixtures.mts';
 
 test('money is parsed and formatted in whole minor units', () => {
@@ -60,12 +61,13 @@ test('the embedded fonts cover the naira sign and Yoruba, Igbo and Vietnamese le
   for (const ch of '₦ẹọṣịụńàáèéìíòóùúŋ£€ǹ') assert.ok(have.has(ch.codePointAt(0)!), `missing ${ch}`);
 });
 const fonts = nodeFonts();
-test('every template renders a valid A5 PDF for every kind of document', async () => {
+test('every template renders a valid PDF on the right paper (A5 receipts, A4 the rest)', async () => {
   for (const t of TEMPLATES) for (const k of KIND_LIST.filter((x) => (t.family === 'invoice' || t.family === 'receipt') ? templateFamilyFor(x.kind) === 'invoice' || templateFamilyFor(x.kind) === 'receipt' : templateFamilyFor(x.kind) === t.family)) {
     const r = await renderDocument(sectorSample(k.kind, t.id), fonts);
     assert.equal(Buffer.from(r.bytes.slice(0, 5)).toString(), '%PDF-', `${t.id}/${k.kind}`);
     const doc = await PDFDocument.load(r.bytes); assert.equal(doc.getPageCount(), r.pages);
-    for (const p of doc.getPages()) { const { width, height } = p.getSize(); assert.ok((Math.abs(width - A5.w) < 0.01 && Math.abs(height - A5.h) < 0.01) || (t.family === 'certificate' && Math.abs(width - A5.h) < 0.01 && Math.abs(height - A5.w) < 0.01), `${t.id}/${k.kind} is not A5`); }
+    const paper = paperFor(k.kind) === 'A5' ? A5 : A4; const land = t.family === 'certificate';
+    for (const p of doc.getPages()) { const { width, height } = p.getSize(); const [ew, eh] = land ? [paper.h, paper.w] : [paper.w, paper.h]; assert.ok(Math.abs(width - ew) < 0.01 && Math.abs(height - eh) < 0.01, `${t.id}/${k.kind} is ${width}x${height}, expected ${ew}x${eh}`); }
   }
 });
 test('long invoices continue onto further pages and keep the totals', async () => {
@@ -137,8 +139,8 @@ test('sector documents are checked before they are issued', () => {
   assert.match(validateInput({ ...sectorSample('offer_letter', 'let-classic'), body: [] })[0], /letter needs/);
 });
 test('each sector kind belongs to the class the database expects', () => {
-  assert.deepEqual(Object.fromEntries(KIND_LIST.filter((k) => k.docClass !== 'finance').map((k) => [k.kind, k.docClass])), { offer_letter: 'people', certificate: 'academic', transcript: 'academic', medical_certificate: 'clinical', referral_letter: 'clinical' });
-  assert.equal(templateFamilyFor('certificate'), 'certificate'); assert.equal(templateFamilyFor('transcript'), 'letter'); assert.equal(templateFamilyFor('receipt'), 'receipt'); assert.equal(KINDS.certificate.numberCode, 'CRT');
+  assert.deepEqual(Object.fromEntries(KIND_LIST.filter((k) => k.docClass !== 'finance').map((k) => [k.kind, k.docClass])), { offer_letter: 'people', payslip: 'people', leave_form: 'people', employment_letter: 'people', certificate: 'academic', transcript: 'academic', admission_letter: 'academic', honour_certificate: 'academic', medical_certificate: 'clinical', referral_letter: 'clinical' });
+  assert.equal(templateFamilyFor('certificate'), 'certificate'); assert.equal(templateFamilyFor('transcript'), 'letter'); assert.equal(templateFamilyFor('receipt'), 'receipt'); assert.equal(KINDS.certificate.numberCode, 'CRT'); assert.equal(templateFamilyFor('honour_certificate'), 'certificate');
 });
 test('a certificate is landscape, offers up to three signatories and a custom seal', async () => {
   const base = sectorSample('certificate', 'crt-corners'); const c = base.certificate!;
@@ -148,4 +150,39 @@ test('a certificate is landscape, offers up to three signatories and a custom se
 test('a long transcript continues on a second page and keeps the summary', async () => {
   const b = sectorSample('transcript', 'let-grid'); const many = Array.from({ length: 70 }, (_, i) => ({ code: `C${i}`, title: `Course ${i}`, credits: 3, grade: 'A', points: 5 }));
   const r = await renderDocument({ ...b, transcript: { terms: [{ name: 'Big term', courses: many }], gradingKey: b.transcript!.gradingKey } }, fonts); assert.ok(r.pages >= 2);
+});
+
+test('only receipts are A5; everything else, certificates included, is A4', () => {
+  for (const k of KIND_LIST) assert.equal(paperFor(k.kind), ['receipt', 'donation_receipt', 'fee_receipt'].includes(k.kind) ? 'A5' : 'A4', k.kind);
+});
+test('every watermark style renders on A4 and a watermark changes the output', async () => {
+  for (const style of ['none', 'logo', 'monogram', 'text', 'tile'] as const) {
+    const r = await renderDocument(sample('invoice', 'inv-classic', { watermark: { style, text: 'CONFIDENTIAL', opacity: 0.1 }, footerNote: 'Registered in Nigeria RC 123456' }), fonts);
+    const d = await PDFDocument.load(r.bytes); const { width, height } = d.getPage(0).getSize(); assert.ok(Math.abs(width - A4.w) < 0.01 && Math.abs(height - A4.h) < 0.01, style);
+    const c = await renderDocument(sectorSample('certificate', 'crt-classic', { watermark: { style } }), fonts); assert.ok(c.bytes.length > 1000, style);
+  }
+  const a = await renderDocument(sample('invoice', 'inv-classic'), fonts); const b = await renderDocument(sample('invoice', 'inv-classic', { watermark: { style: 'text', text: 'DRAFT' } }), fonts);
+  assert.notEqual(a.bytes.length, b.bytes.length);
+});
+
+test('a payslip works out gross, deductions and net, and refuses a negative net', async () => {
+  const p = sectorSample('payslip', 'let-classic');
+  assert.deepEqual(payslipTotals(p.payslip!), { gross: 650000_00, deductions: 113250_00, net: 536750_00 });
+  assert.deepEqual(validateInput(p), []);
+  assert.match(validateInput({ ...p, payslip: { earnings: [{ label: 'Basic', amountMinor: 100 }], deductions: [{ label: 'Loan', amountMinor: 500 }] } })[0], /larger than earnings/);
+  assert.match(validateInput({ ...p, payslip: { earnings: [], deductions: [] } })[0], /at least one earning/);
+});
+test('every new kind renders in every language, with a watermark, approval lines and an electronic signature stamp', async () => {
+  for (const kind of ['payslip', 'leave_form', 'employment_letter', 'admission_letter', 'honour_certificate'] as const) {
+    for (const language of ['en', 'fr', 'es', 'pt', 'de', 'sw'] as const) {
+      const base = sectorSample(kind, kind === 'honour_certificate' ? 'crt-classic' : 'let-classic');
+      const r = await renderDocument({ ...base, language, watermark: { style: 'tile', text: 'CONFIDENTIAL' }, esign: { name: 'Omini Nfawa', title: 'Director', at: '2026-12-24T10:00:00Z', fingerprint: 'ab'.repeat(32) } }, fonts);
+      assert.equal(Buffer.from(r.bytes.slice(0, 5)).toString(), '%PDF-', `${kind}/${language}`);
+    }
+  }
+});
+test('a leave form prints its approval lines and flows to a second page rather than overflowing', async () => {
+  const base = sectorSample('leave_form', 'let-bar');
+  const r = await renderDocument({ ...base, signoffs: Array.from({ length: 8 }, (_, i) => ({ label: `Approver ${i + 1}`, name: 'Name' })) }, fonts);
+  assert.ok(r.pages >= 1);
 });

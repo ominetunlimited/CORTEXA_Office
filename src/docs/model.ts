@@ -8,7 +8,8 @@ export type DocKind =
   | 'invoice' | 'proforma' | 'quotation' | 'receipt' | 'donation_receipt' | 'fee_receipt'
   | 'credit_note' | 'delivery_note' | 'purchase_order' | 'payment_voucher'
   | 'statement' | 'payment_reminder' | 'acknowledgement'
-  | 'offer_letter' | 'certificate' | 'transcript' | 'medical_certificate' | 'referral_letter';
+  | 'offer_letter' | 'certificate' | 'transcript' | 'medical_certificate' | 'referral_letter'
+  | 'payslip' | 'leave_form' | 'employment_letter' | 'admission_letter' | 'honour_certificate';
 
 /** Who may issue and read each class of document. The database enforces the same classes. */
 export type DocClass = 'finance' | 'people' | 'academic' | 'clinical';
@@ -40,12 +41,22 @@ export const KINDS: Record<DocKind, KindInfo> = {
   payment_reminder: { kind: 'payment_reminder', title: 'Payment reminder', short: 'Reminder', family: 'letter', docClass: 'finance', nameNoun: 'client', priced: false, numberLabel: 'Ref.', partyLabel: 'To', dateLabel: 'Date', hint: 'A courteous reminder about an overdue invoice.', numberCode: 'REM', shows: { signature: true } },
   acknowledgement: { kind: 'acknowledgement', title: 'Acknowledgement of receipt', short: 'Acknowledgement', family: 'letter', docClass: 'finance', nameNoun: 'client', priced: false, numberLabel: 'Ref.', partyLabel: 'To', dateLabel: 'Date', hint: 'Confirm that documents or a letter were received.', numberCode: 'ACK', shows: { signature: true } },
   offer_letter: { kind: 'offer_letter', title: 'Offer letter', short: 'Offer letter', family: 'letter', docClass: 'people', nameNoun: 'candidate', priced: false, numberLabel: 'Ref.', partyLabel: 'Offered to', dateLabel: 'Date', hint: 'Offer a post, with the key terms set out clearly.', numberCode: 'OFR', shows: { signature: true } },
-  certificate: { kind: 'certificate', title: 'Certificate', short: 'Certificate', family: 'certificate', docClass: 'academic', nameNoun: 'recipient', priced: false, numberLabel: 'Certificate no.', partyLabel: 'Awarded to', dateLabel: 'Date', hint: 'Completion, achievement, membership or appreciation. Landscape A5.', numberCode: 'CRT', shows: { signature: true } },
+  certificate: { kind: 'certificate', title: 'Certificate', short: 'Certificate', family: 'certificate', docClass: 'academic', nameNoun: 'recipient', priced: false, numberLabel: 'Certificate no.', partyLabel: 'Awarded to', dateLabel: 'Date', hint: 'Completion, achievement, membership or appreciation. Landscape A4.', numberCode: 'CRT', shows: { signature: true } },
   transcript: { kind: 'transcript', title: 'Academic transcript', short: 'Transcript', family: 'transcript', docClass: 'academic', nameNoun: 'student', priced: false, numberLabel: 'Transcript no.', partyLabel: 'Student', dateLabel: 'Date issued', hint: 'Courses, credits and grades by term, with GPA worked out for you.', numberCode: 'TRN', shows: { signature: true } },
   medical_certificate: { kind: 'medical_certificate', title: 'Medical certificate', short: 'Medical certificate', family: 'letter', docClass: 'clinical', nameNoun: 'patient', priced: false, numberLabel: 'Certificate no.', partyLabel: 'Patient', dateLabel: 'Date', hint: 'Certify illness, fitness or rest. For a licensed clinician to complete.', numberCode: 'MCT', shows: { signature: true } },
   referral_letter: { kind: 'referral_letter', title: 'Referral letter', short: 'Referral', family: 'letter', docClass: 'clinical', nameNoun: 'patient', priced: false, numberLabel: 'Ref.', partyLabel: 'Patient', dateLabel: 'Date', hint: 'Refer a patient to another clinician or service. For a licensed clinician to complete.', numberCode: 'REF', shows: { signature: true } },
+  payslip: { kind: 'payslip', title: 'Payslip', short: 'Payslip', family: 'letter', docClass: 'people', nameNoun: 'employee', priced: false, numberLabel: 'Ref.', partyLabel: 'Employee', dateLabel: 'Pay date', hint: 'Earnings, deductions and net pay for one pay period. Amounts are never stored on the server.', numberCode: 'PSL', shows: { words: true } },
+  leave_form: { kind: 'leave_form', title: 'Leave application', short: 'Leave form', family: 'letter', docClass: 'people', nameNoun: 'employee', priced: false, numberLabel: 'Ref.', partyLabel: 'Employee', dateLabel: 'Date', hint: 'A leave request with the dates and the approval lines for each officer who signs.', numberCode: 'LVE', shows: {} },
+  employment_letter: { kind: 'employment_letter', title: 'Employment letter', short: 'Employment letter', family: 'letter', docClass: 'people', nameNoun: 'employee', priced: false, numberLabel: 'Ref.', partyLabel: 'Issued to', dateLabel: 'Date', hint: 'Confirmation of employment, experience or a reference.', numberCode: 'EMP', shows: { signature: true } },
+  admission_letter: { kind: 'admission_letter', title: 'Admission letter', short: 'Admission letter', family: 'letter', docClass: 'academic', nameNoun: 'student', priced: false, numberLabel: 'Ref.', partyLabel: 'Admitted student', dateLabel: 'Date', hint: 'Offer a place on a programme, with the terms and the date to accept.', numberCode: 'ADM', shows: { signature: true } },
+  honour_certificate: { kind: 'honour_certificate', title: 'Certificate of honour', short: 'Honour certificate', family: 'certificate', docClass: 'academic', nameNoun: 'recipient', priced: false, numberLabel: 'Certificate no.', partyLabel: 'Awarded to', dateLabel: 'Date', hint: 'Honour an award, long service or distinguished conduct. Landscape A4.', numberCode: 'HON', shows: { signature: true } },
 };
 export const KIND_LIST: KindInfo[] = Object.values(KINDS);
+/** Receipts are small slips (A5). Every other document, certificates included, is A4. */
+export type Paper = 'A5' | 'A4';
+export const paperFor = (kind: DocKind): Paper => (kind === 'receipt' || kind === 'donation_receipt' || kind === 'fee_receipt' ? 'A5' : 'A4');
+export type WatermarkStyle = 'none' | 'logo' | 'monogram' | 'text' | 'tile';
+export interface Watermark { style: WatermarkStyle; text?: string; opacity?: number }
 export const CLASS_LABEL: Record<DocClass, string> = { finance: 'Finance', people: 'People and HR', academic: 'Education and records', clinical: 'Clinical' };
 
 export interface Party { name: string; address?: string[]; email?: string; phone?: string; taxId?: string }
@@ -82,9 +93,19 @@ export interface DocInput {
   body?: string[];                       // paragraphs for letters
   subject?: string;                      // letter subject
   signatory?: { name?: string; title?: string; label?: string };
+  watermark?: Watermark;                  // faint mark behind the content, set once in the administration settings
+  footerNote?: string;                    // organisation line printed in every footer
+  payslip?: { earnings: PayItem[]; deductions: PayItem[] };   // never stored on the server
+  esign?: ESign;                                            // electronic signature stamp (not a certified digital signature)
+  signoffs?: { label: string; name?: string }[];            // approval lines under a form: line manager, HR, director
   facts?: { label: string; value: string }[];     // key terms or particulars shown as a small table (offer, referral, medical certificate)
   certificate?: { lead?: string; title: string; detail?: string; seal?: string; signatories: { name?: string; title?: string }[] };
   transcript?: { terms: TranscriptTerm[]; gradingKey?: string };
+}
+export interface ESign { name: string; title?: string; at: string; fingerprint: string; image?: { bytes: Uint8Array; type: 'png' | 'jpg' } }
+export interface PayItem { label: string; amountMinor: number }
+export function payslipTotals(p: { earnings: PayItem[]; deductions: PayItem[] }): { gross: number; deductions: number; net: number } {
+  const g = p.earnings.reduce((a, i) => a + i.amountMinor, 0); const d = p.deductions.reduce((a, i) => a + i.amountMinor, 0); return { gross: g, deductions: d, net: g - d };
 }
 export interface CourseRow { code: string; title: string; credits: number; grade: string; points: number }
 export interface TranscriptTerm { name: string; courses: CourseRow[] }
@@ -199,7 +220,12 @@ export function validateInput(d: DocInput): string[] {
     if (d.discount && d.discount.type === 'percent' && (d.discount.value < 0 || d.discount.value > 100)) e.push('The discount must be between 0 and 100 per cent.');
   }
   if (info.family === 'statement' && !(d.statementRows?.length)) e.push('Add at least one statement row.');
-  if (info.family === 'letter' && !(d.body?.some((p) => p.trim()))) e.push('The letter needs some text.');
+  if (info.family === 'letter' && d.kind !== 'payslip' && !(d.body?.some((p) => p.trim()))) e.push('The letter needs some text.');
+  if (d.kind === 'payslip') {
+    if (!d.payslip?.earnings.some((i) => i.label.trim() && i.amountMinor > 0)) e.push('Add at least one earning.');
+    for (const i of [...(d.payslip?.earnings ?? []), ...(d.payslip?.deductions ?? [])]) if (!Number.isFinite(i.amountMinor) || i.amountMinor < 0) e.push(`"${i.label || 'An item'}" has an invalid amount.`);
+    if (d.payslip && payslipTotals(d.payslip).net < 0) e.push('Deductions are larger than earnings.');
+  }
   if (info.family === 'certificate') {
     if (!d.certificate?.title.trim()) e.push('The certificate needs a title line, for example the programme or achievement.');
     if (!d.certificate?.signatories.some((x) => x.name?.trim())) e.push('Add at least one signatory.');

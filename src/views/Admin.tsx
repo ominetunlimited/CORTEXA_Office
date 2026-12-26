@@ -6,6 +6,7 @@ import { AccessGrantsAdmin } from '../components/AccessGrants';
 import { PageHead, Tabs, RoleBadge, Avatar, Toggle, Field, Modal, Confirm, Chip } from '../components/ui';
 import { ROLES, type Role, ALL_FLAGS, type FlagKey } from '../lib/types';
 import { cx, fmtDateTime, pad, relTime } from '../lib/utils';
+import { DocBrandingSection } from '../components/DocBrandingSection';
 import { WorkspaceTab, ServerModulesTab, PlanTab, OfflinePolicyTab } from './WorkspaceSettings';
 import { CloudConnections } from '../components/CloudStorage';
 import { OfficesTab } from './OfficesAdmin';
@@ -13,7 +14,7 @@ import { DeliveryPolicy } from '../components/NotificationSettings';
 import { BACKEND_MODE } from '../lib/supabase';
 import { IcShield, IcPlus, IcSearch, IcCheck, IcX, IcAlert, IcStamp, IcUsers, IcSpark, IcLogout, IcLock } from '../components/icons';
 
-type AdminTab = 'users' | 'offices' | 'access' | 'grants' | 'roles' | 'aiseats' | 'modules' | 'workspace' | 'cloud' | 'plan' | 'org' | 'workflow' | 'notifications' | 'audit' | 'security' | 'danger' | 'offline';
+type AdminTab = 'users' | 'offices' | 'access' | 'grants' | 'roles' | 'aiseats' | 'modules' | 'workspace' | 'cloud' | 'plan' | 'org' | 'workflow' | 'notifications' | 'audit' | 'security' | 'danger' | 'offline' | 'docbrand';
 
 const MATRIX: { cap: _C; label: string }[] = [
   { cap: 'register', label: 'Register correspondence' },
@@ -31,7 +32,7 @@ const MATRIX: { cap: _C; label: string }[] = [
 ];
 
 export function Admin() {
-  const { canUser } = useStore();
+  const { canUser, org } = useStore();
   const available: { id: AdminTab; label: string }[] = [];
   if (canUser('manageUsers')) available.push({ id: 'users', label: 'Users' }, { id: 'access', label: 'Delegation' });
   if (canUser('manageUsers') && BACKEND_MODE) available.push({ id: 'grants', label: 'Temporary access' });
@@ -39,6 +40,7 @@ export function Admin() {
   if (canUser('manageUsers')) available.push({ id: 'aiseats', label: 'AI Assistant' });
   if (canUser('manageOrg') && BACKEND_MODE) available.push({ id: 'workspace', label: 'Workspace' });
   if (canUser('manageOrg')) available.push({ id: 'offices', label: 'Offices' });
+  if (canUser('manageOrg')) available.push({ id: 'docbrand', label: 'Documents' });
   if (canUser('manageOrg')) available.push({ id: 'modules', label: 'Modules' });
   if (canUser('manageOrg') && BACKEND_MODE) available.push({ id: 'cloud', label: 'Cloud storage' });
   if (canUser('manageOrg') && BACKEND_MODE) available.push({ id: 'offline', label: 'Offline' });
@@ -63,6 +65,7 @@ export function Admin() {
         {tab === 'aiseats' && <AISeatsTab />}
         {tab === 'modules' && (BACKEND_MODE ? <ServerModulesTab /> : <ModulesTab />)}
         {tab === 'workspace' && <WorkspaceTab />}
+        {tab === 'docbrand' && org && <div className="max-w-3xl"><DocBrandingSection orgId={org.id} /></div>}
         {tab === 'cloud' && <CloudConnections scope="organisation" />}
         {tab === 'offline' && <OfflinePolicyTab />}
         {tab === 'plan' && <PlanTab />}

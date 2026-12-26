@@ -24,6 +24,7 @@ export interface Labels {
   debit: string; credit: string; balance: string; creditBalance: string;
   signedElectronically: string;
   certifies: string; courseCode: string; courseTitle: string; credits: string; grade: string; points: string; termGpa: string; cgpa: string; totalCredits: string; gradingKey: string;
+  earnings: string; deductions: string; grossPay: string; totalDeductions: string; netPay: string;
   months: string[]; locale: string; symbolAfter: boolean;
 }
 
@@ -47,6 +48,11 @@ const en: Labels = {
     transcript: { title: 'Academic transcript', numberLabel: 'Transcript no.', partyLabel: 'Student', dateLabel: 'Date issued' },
     medical_certificate: { title: 'Medical certificate', numberLabel: 'Certificate no.', partyLabel: 'Patient', dateLabel: 'Date' },
     referral_letter: { title: 'Referral letter', numberLabel: 'Ref.', partyLabel: 'Patient', dateLabel: 'Date' },
+    payslip: { title: 'Payslip', numberLabel: 'Ref.', partyLabel: 'Employee', dateLabel: 'Pay date' },
+    leave_form: { title: 'Leave application', numberLabel: 'Ref.', partyLabel: 'Employee', dateLabel: 'Date' },
+    employment_letter: { title: 'Employment letter', numberLabel: 'Ref.', partyLabel: 'Issued to', dateLabel: 'Date' },
+    admission_letter: { title: 'Admission letter', numberLabel: 'Ref.', partyLabel: 'Admitted student', dateLabel: 'Date' },
+    honour_certificate: { title: 'Certificate of honour', numberLabel: 'Certificate no.', partyLabel: 'Awarded to', dateLabel: 'Date' },
   },
   reference: 'Reference', taxId: 'Tax ID', page: (n, t) => `Page ${n} of ${t}`, continued: 'continued', paidStamp: 'PAID', inclTax: 'incl.',
   no: '#', description: 'Description', qty: 'Qty', quantity: 'Quantity', unitPrice: 'Unit price', amount: 'Amount',
@@ -65,6 +71,7 @@ const en: Labels = {
   cgpa: 'Cumulative GPA',
   totalCredits: 'Total credits',
   gradingKey: 'Grading key',
+  earnings: 'Earnings', deductions: 'Deductions', grossPay: 'Gross pay', totalDeductions: 'Total deductions', netPay: 'Net pay',
   months: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'], locale: 'en', symbolAfter: false,
 };
 const fr: Labels = {
@@ -87,6 +94,11 @@ const fr: Labels = {
     transcript: { title: 'Relevé de notes', numberLabel: 'Relevé n°', partyLabel: 'Étudiant', dateLabel: 'Délivré le' },
     medical_certificate: { title: 'Certificat médical', numberLabel: 'Certificat n°', partyLabel: 'Patient', dateLabel: 'Date' },
     referral_letter: { title: 'Lettre d’orientation', numberLabel: 'Réf.', partyLabel: 'Patient', dateLabel: 'Date' },
+    payslip: { title: 'Bulletin de paie', numberLabel: 'Réf.', partyLabel: 'Employé', dateLabel: 'Date de paie' },
+    leave_form: { title: 'Demande de congé', numberLabel: 'Réf.', partyLabel: 'Employé', dateLabel: 'Date' },
+    employment_letter: { title: 'Attestation de travail', numberLabel: 'Réf.', partyLabel: 'Délivrée à', dateLabel: 'Date' },
+    admission_letter: { title: 'Lettre d’admission', numberLabel: 'Réf.', partyLabel: 'Étudiant admis', dateLabel: 'Date' },
+    honour_certificate: { title: 'Certificat d’honneur', numberLabel: 'Certificat n°', partyLabel: 'Décerné à', dateLabel: 'Date' },
   },
   reference: 'Référence', taxId: 'N° fiscal', page: (n, t) => `Page ${n} sur ${t}`, continued: 'suite', paidStamp: 'PAYÉ', inclTax: 'incl.',
   no: 'N°', description: 'Désignation', qty: 'Qté', quantity: 'Quantité', unitPrice: 'Prix unitaire', amount: 'Montant',
@@ -105,6 +117,7 @@ const fr: Labels = {
   cgpa: 'Moyenne cumulée',
   totalCredits: 'Total des crédits',
   gradingKey: 'Barème',
+  earnings: 'Gains', deductions: 'Retenues', grossPay: 'Salaire brut', totalDeductions: 'Total des retenues', netPay: 'Salaire net',
   months: ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'], locale: 'fr', symbolAfter: true,
 };
 const es: Labels = {
@@ -127,6 +140,11 @@ const es: Labels = {
     transcript: { title: 'Expediente académico', numberLabel: 'Expediente n.º', partyLabel: 'Estudiante', dateLabel: 'Emitido el' },
     medical_certificate: { title: 'Certificado médico', numberLabel: 'Certificado n.º', partyLabel: 'Paciente', dateLabel: 'Fecha' },
     referral_letter: { title: 'Carta de derivación', numberLabel: 'Ref.', partyLabel: 'Paciente', dateLabel: 'Fecha' },
+    payslip: { title: 'Recibo de nómina', numberLabel: 'Ref.', partyLabel: 'Empleado', dateLabel: 'Fecha de pago' },
+    leave_form: { title: 'Solicitud de permiso', numberLabel: 'Ref.', partyLabel: 'Empleado', dateLabel: 'Fecha' },
+    employment_letter: { title: 'Carta de empleo', numberLabel: 'Ref.', partyLabel: 'Dirigida a', dateLabel: 'Fecha' },
+    admission_letter: { title: 'Carta de admisión', numberLabel: 'Ref.', partyLabel: 'Estudiante admitido', dateLabel: 'Fecha' },
+    honour_certificate: { title: 'Diploma de honor', numberLabel: 'Certificado n.º', partyLabel: 'Otorgado a', dateLabel: 'Fecha' },
   },
   reference: 'Referencia', taxId: 'ID fiscal', page: (n, t) => `Página ${n} de ${t}`, continued: 'continuación', paidStamp: 'PAGADO', inclTax: 'incl.',
   no: 'N.º', description: 'Descripción', qty: 'Cant.', quantity: 'Cantidad', unitPrice: 'Precio unit.', amount: 'Importe',
@@ -145,6 +163,7 @@ const es: Labels = {
   cgpa: 'Promedio acumulado',
   totalCredits: 'Total de créditos',
   gradingKey: 'Escala de calificaciones',
+  earnings: 'Percepciones', deductions: 'Deducciones', grossPay: 'Salario bruto', totalDeductions: 'Total deducciones', netPay: 'Salario neto',
   months: ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'], locale: 'es', symbolAfter: true,
 };
 const pt: Labels = {
@@ -167,6 +186,11 @@ const pt: Labels = {
     transcript: { title: 'Histórico escolar', numberLabel: 'Histórico n.º', partyLabel: 'Aluno', dateLabel: 'Emitido em' },
     medical_certificate: { title: 'Atestado médico', numberLabel: 'Atestado n.º', partyLabel: 'Paciente', dateLabel: 'Data' },
     referral_letter: { title: 'Carta de encaminhamento', numberLabel: 'Ref.', partyLabel: 'Paciente', dateLabel: 'Data' },
+    payslip: { title: 'Recibo de vencimento', numberLabel: 'Ref.', partyLabel: 'Colaborador', dateLabel: 'Data de pagamento' },
+    leave_form: { title: 'Pedido de licença', numberLabel: 'Ref.', partyLabel: 'Colaborador', dateLabel: 'Data' },
+    employment_letter: { title: 'Declaração de emprego', numberLabel: 'Ref.', partyLabel: 'Emitida para', dateLabel: 'Data' },
+    admission_letter: { title: 'Carta de admissão', numberLabel: 'Ref.', partyLabel: 'Estudante admitido', dateLabel: 'Data' },
+    honour_certificate: { title: 'Certificado de mérito', numberLabel: 'Certificado n.º', partyLabel: 'Concedido a', dateLabel: 'Data' },
   },
   reference: 'Referência', taxId: 'NIF', page: (n, t) => `Página ${n} de ${t}`, continued: 'continuação', paidStamp: 'PAGO', inclTax: 'incl.',
   no: 'N.º', description: 'Descrição', qty: 'Qtd.', quantity: 'Quantidade', unitPrice: 'Preço unit.', amount: 'Valor',
@@ -185,6 +209,7 @@ const pt: Labels = {
   cgpa: 'Média acumulada',
   totalCredits: 'Total de créditos',
   gradingKey: 'Escala de notas',
+  earnings: 'Proventos', deductions: 'Descontos', grossPay: 'Salário bruto', totalDeductions: 'Total de descontos', netPay: 'Salário líquido',
   months: ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'], locale: 'pt', symbolAfter: true,
 };
 const de: Labels = {
@@ -207,6 +232,11 @@ const de: Labels = {
     transcript: { title: 'Leistungsnachweis', numberLabel: 'Nachweis Nr.', partyLabel: 'Studierende/r', dateLabel: 'Ausgestellt am' },
     medical_certificate: { title: 'Ärztliche Bescheinigung', numberLabel: 'Bescheinigung Nr.', partyLabel: 'Patient/in', dateLabel: 'Datum' },
     referral_letter: { title: 'Überweisungsschreiben', numberLabel: 'Az.', partyLabel: 'Patient/in', dateLabel: 'Datum' },
+    payslip: { title: 'Gehaltsabrechnung', numberLabel: 'Az.', partyLabel: 'Mitarbeiter', dateLabel: 'Zahltag' },
+    leave_form: { title: 'Urlaubsantrag', numberLabel: 'Az.', partyLabel: 'Mitarbeiter', dateLabel: 'Datum' },
+    employment_letter: { title: 'Arbeitsbescheinigung', numberLabel: 'Az.', partyLabel: 'Ausgestellt für', dateLabel: 'Datum' },
+    admission_letter: { title: 'Zulassungsbescheid', numberLabel: 'Az.', partyLabel: 'Zugelassene Person', dateLabel: 'Datum' },
+    honour_certificate: { title: 'Ehrenurkunde', numberLabel: 'Urkunde Nr.', partyLabel: 'Verliehen an', dateLabel: 'Datum' },
   },
   reference: 'Referenz', taxId: 'Steuer-Nr.', page: (n, t) => `Seite ${n} von ${t}`, continued: 'Fortsetzung', paidStamp: 'BEZAHLT', inclTax: 'inkl.',
   no: 'Nr.', description: 'Beschreibung', qty: 'Menge', quantity: 'Menge', unitPrice: 'Einzelpreis', amount: 'Betrag',
@@ -225,6 +255,7 @@ const de: Labels = {
   cgpa: 'Gesamtdurchschnitt',
   totalCredits: 'Credits gesamt',
   gradingKey: 'Notenschlüssel',
+  earnings: 'Bezüge', deductions: 'Abzüge', grossPay: 'Brutto', totalDeductions: 'Summe der Abzüge', netPay: 'Netto',
   months: ['Jan.', 'Feb.', 'März', 'Apr.', 'Mai', 'Juni', 'Juli', 'Aug.', 'Sep.', 'Okt.', 'Nov.', 'Dez.'], locale: 'de', symbolAfter: true,
 };
 const sw: Labels = {
@@ -247,6 +278,11 @@ const sw: Labels = {
     transcript: { title: 'Nakala ya matokeo', numberLabel: 'Nakala Na.', partyLabel: 'Mwanafunzi', dateLabel: 'Imetolewa tarehe' },
     medical_certificate: { title: 'Cheti cha daktari', numberLabel: 'Cheti Na.', partyLabel: 'Mgonjwa', dateLabel: 'Tarehe' },
     referral_letter: { title: 'Barua ya rufaa', numberLabel: 'Kumb.', partyLabel: 'Mgonjwa', dateLabel: 'Tarehe' },
+    payslip: { title: 'Hati ya mshahara', numberLabel: 'Kumb.', partyLabel: 'Mfanyakazi', dateLabel: 'Tarehe ya malipo' },
+    leave_form: { title: 'Ombi la likizo', numberLabel: 'Kumb.', partyLabel: 'Mfanyakazi', dateLabel: 'Tarehe' },
+    employment_letter: { title: 'Barua ya ajira', numberLabel: 'Kumb.', partyLabel: 'Imetolewa kwa', dateLabel: 'Tarehe' },
+    admission_letter: { title: 'Barua ya kujiunga', numberLabel: 'Kumb.', partyLabel: 'Mwanafunzi aliyekubaliwa', dateLabel: 'Tarehe' },
+    honour_certificate: { title: 'Cheti cha heshima', numberLabel: 'Cheti na.', partyLabel: 'Kimetolewa kwa', dateLabel: 'Tarehe' },
   },
   reference: 'Kumbukumbu', taxId: 'Namba ya kodi', page: (n, t) => `Ukurasa ${n} kati ya ${t}`, continued: 'inaendelea', paidStamp: 'IMELIPWA', inclTax: 'pamoja na',
   no: 'Na.', description: 'Maelezo', qty: 'Idadi', quantity: 'Idadi', unitPrice: 'Bei ya kila moja', amount: 'Kiasi',
@@ -265,6 +301,7 @@ const sw: Labels = {
   cgpa: 'GPA ya jumla',
   totalCredits: 'Jumla ya vipimo',
   gradingKey: 'Mwongozo wa madaraja',
+  earnings: 'Mapato', deductions: 'Makato', grossPay: 'Mshahara ghafi', totalDeductions: 'Jumla ya makato', netPay: 'Mshahara halisi',
   months: ['Jan', 'Feb', 'Mac', 'Apr', 'Mei', 'Jun', 'Jul', 'Ago', 'Sep', 'Okt', 'Nov', 'Des'], locale: 'sw', symbolAfter: false,
 };
 export const LABELS: Record<DocLang, Labels> = { en, fr, es, pt, de, sw };

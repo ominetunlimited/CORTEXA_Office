@@ -25,7 +25,8 @@ const first = (name: string | null) => (name ?? '').trim().split(/\s+/)[0] || 't
 /** Where a notification opens. The page signs the person in if needed and checks permission on the record itself. */
 export const deepLink = (site: string, notificationId: string): string => `${site.replace(/\/+$/, '')}/?n=${encodeURIComponent(notificationId)}`;
 
-export interface Mail { subject: string; text: string; html: string }
+export interface MailAttachment { filename: string; contentType: string; base64: string }
+export interface Mail { subject: string; text: string; html: string; attachments?: MailAttachment[] }
 
 export function buildEmail(d: Pick<Delivery, 'name' | 'org_name' | 'category' | 'notification_id'>, site: string): Mail {
   const org = d.org_name ?? 'your organisation';
@@ -94,11 +95,14 @@ export interface SendResult { ok: boolean; ref?: string; error?: string; permane
 export async function sendMailgun(f: Fetch, cfg: MailgunConfig, to: string, mail: Mail): Promise<SendResult> {
   const host = cfg.region.toLowerCase() === 'us' ? 'api.mailgun.net' : 'api.eu.mailgun.net';
   try {
-    const r = await f(`https://${host}/v3/${cfg.domain}/messages`, {
-      method: 'POST',
-      headers: { Authorization: `Basic ${btoa(`api:${cfg.key}`)}`, 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({ from: cfg.from, to, subject: mail.subject, text: mail.text, html: mail.html }),
-    });
+    let init: { method: string; headers: Record<string, string>; body: BodyInit };
+    const auth = `Basic ${btoa(`api:${cfg.key}`)}`;
+    if (mail.attachments?.length) {
+      const fd = new FormData(); fd.set('from', cfg.from); fd.set('to', to); fd.set('subject', mail.subject); fd.set('text', mail.text); fd.set('html', mail.html);
+      for (const a of mail.attachments) { const bin = atob(a.base64); const u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); fd.append('attachment', new Blob([u], { type: a.contentType }), a.filename); }
+      init = { method: 'POST', headers: { Authorization: auth }, body: fd };
+    } else init = { method: 'POST', headers: { Authorization: auth, 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ from: cfg.from, to, subject: mail.subject, text: mail.text, html: mail.html }) };
+    const r = await f(`https://${host}/v3/${cfg.domain}/messages`, init);
     if (!r.ok) return { ok: false, error: `mail provider returned ${r.status}`, permanent: isPermanentFailure(r.status) };
     let ref: string | undefined;
     try { ref = (await r.json())?.id; } catch { /* the id is a courtesy */ }

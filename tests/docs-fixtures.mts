@@ -57,6 +57,20 @@ export function sectorSample(kind: DocKind, templateId: string, over: Partial<Do
     case 'referral_letter': return { ...base, client: { name: 'Hauwa Sani', address: [] }, subject: 'Referral for specialist review',
       facts: [{ label: 'Age', value: '52 years' }, { label: 'Referred to', value: 'Consultant Cardiologist, Federal Medical Centre' }, { label: 'Urgency', value: 'Routine, within four weeks' }],
       body: ['Dear Colleague,', 'Thank you for seeing this patient, who has had intermittent chest tightness on exertion over the past three months.', 'Relevant findings, investigations and current medication are summarised below. Please advise on further management.'], signatory: { name: 'Dr A. Danjuma', title: 'Medical Officer', label: 'Referring clinician' }, ...over };
+    case 'payslip': return { ...base, client: { name: 'Amina Yusuf Bello', address: [] }, subject: 'Payslip for December 2026', body: [],
+      facts: [{ label: 'Employee no.', value: 'HIC-0042' }, { label: 'Position', value: 'Programme Officer' }, { label: 'Pay period', value: 'December 2026' }],
+      payslip: { earnings: [{ label: 'Basic salary', amountMinor: 450000_00 }, { label: 'Housing allowance', amountMinor: 120000_00 }, { label: 'Transport allowance, including a longer description that wraps', amountMinor: 80000_00 }], deductions: [{ label: 'Income tax (PAYE)', amountMinor: 61250_00 }, { label: 'Pension (8%)', amountMinor: 52000_00 }] }, ...over };
+    case 'leave_form': return { ...base, client: { name: 'Amina Yusuf Bello', address: [] }, subject: 'Application for leave',
+      facts: [{ label: 'Type of leave', value: 'Annual leave' }, { label: 'First day', value: '4 January 2027' }, { label: 'Last day', value: '15 January 2027' }, { label: 'Days requested', value: '10' }],
+      body: ['I wish to apply for annual leave for the period stated above and will hand over to Mr Eze before I go.'],
+      signoffs: [{ label: 'Employee', name: 'Amina Yusuf Bello' }, { label: 'Line manager' }, { label: 'Human resources' }, { label: 'Approved by' }], ...over };
+    case 'employment_letter': return { ...base, client: { name: 'Amina Yusuf Bello', address: [] }, subject: 'Confirmation of employment',
+      facts: [{ label: 'Position', value: 'Programme Officer' }, { label: 'Date of appointment', value: '4 January 2027' }],
+      body: ['To whom it may concern,', 'This is to confirm that Ms Bello is employed by this organisation in the position stated above.'], signatory: { name: 'Omini Nfawa', title: 'Director' }, ...over };
+    case 'admission_letter': return { ...base, client: person, subject: 'Offer of admission',
+      facts: [{ label: 'Programme', value: 'B.Sc. Urban and Regional Planning' }, { label: 'Session', value: '2027/2028' }, { label: 'Date to accept by', value: '30 June 2027' }],
+      body: ['Dear Ms Bello,', 'We are pleased to offer you a place on the programme above, subject to the conditions in this letter.'], signatory: { name: 'Mrs Ifeoma Nwosu', title: 'Registrar' }, ...over };
+    case 'honour_certificate': return { ...base, client: { name: 'Dr Ngozi Eze' }, certificate: { title: 'is hereby honoured for twenty years of distinguished service', detail: 'With the gratitude of the board, staff and members.', seal: 'HipCity Innovation Centre', signatories: [{ name: 'Omini Nfawa', title: 'Director' }] }, ...over };
     default: return sample(kind, templateId, over);
   }
 }

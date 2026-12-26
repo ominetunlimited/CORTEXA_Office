@@ -568,3 +568,33 @@ export async function setOrgLanguage(orgId: string, language: string): Promise<R
   const { error } = await supabase().rpc('set_org_language', { p_org: orgId, p_language: language });
   return error ? fail(error) : { ok: true };
 }
+
+/* ---------- Stage 11C: document branding, personal signature, electronic signature stamp, emailing ---------- */
+export interface DocBranding { watermark_style: 'none' | 'logo' | 'monogram' | 'text' | 'tile'; watermark_text: string | null; watermark_opacity: number; footer_note: string | null; default_templates: Record<string, string> }
+export async function loadDocBranding(orgId: string): Promise<Result<DocBranding | null>> {
+  const { data, error } = await supabase().from('org_doc_branding').select('watermark_style,watermark_text,watermark_opacity,footer_note,default_templates').eq('org_id', orgId).maybeSingle();
+  return error ? fail(error) : { ok: true, data: (data as DocBranding | null) ?? null };
+}
+export async function saveDocBranding(orgId: string, d: DocBranding): Promise<Result> {
+  const { error } = await supabase().rpc('save_doc_branding', { p_org: orgId, p_data: d });
+  return error ? fail(error) : { ok: true };
+}
+export async function loadMySignature(): Promise<Result<string | null>> {
+  const { data, error } = await supabase().from('user_signatures').select('image').maybeSingle();
+  return error ? fail(error) : { ok: true, data: (data as { image: string } | null)?.image ?? null };
+}
+export async function saveMySignature(image: string | null): Promise<Result> {
+  const { error } = await supabase().rpc('save_my_signature', { p_image: image });
+  return error ? fail(error) : { ok: true };
+}
+export async function recordEsignature(issuedId: string, fingerprint: string): Promise<Result<string>> {
+  const { data, error } = await supabase().rpc('record_esignature', { p_id: issuedId, p_fingerprint: fingerprint });
+  return error ? fail(error) : { ok: true, data: String(data) };
+}
+/** Sends an issued PDF to a client. The Edge Function asks the database whether the caller may, then sends through the organisation's mail setup. */
+export async function emailIssuedDocument(p: { issuedId: string; to: string; subject: string; message: string; filename: string; pdfBase64: string }): Promise<Result> {
+  const { data, error } = await supabase().functions.invoke('send-issued-document', { body: p });
+  if (error) { let msg: string | undefined; try { msg = ((await (error as { context?: Response }).context?.json?.()) as { error?: string } | undefined)?.error; } catch { /* not JSON */ } return { ok: false, error: msg ?? friendly((error as { message?: string }).message) ?? 'The email service is not reachable.' }; }
+  const d = data as { ok?: boolean; error?: string } | null;
+  return d?.ok ? { ok: true } : { ok: false, error: d?.error ?? 'The email could not be sent.' };
+}

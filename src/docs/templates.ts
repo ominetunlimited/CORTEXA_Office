@@ -45,7 +45,7 @@ export const TEMPLATES: TemplateStyle[] = [
   { id: 'let-letterhead', name: 'Letterhead', family: 'letter', description: 'Centred organisation block, like official stationery.', header: 'centered', table: 'underline', totals: 'right', footer: 'rule', accent: '#0F5C4D' },
   { id: 'let-minimal', name: 'Minimal letter', family: 'letter', description: 'Quiet and spare. Prints well in black and white.', header: 'classic', table: 'plain', totals: 'right', footer: 'none', accent: '#1F2937' },
   { id: 'let-grid', name: 'Ruled grid', family: 'letter', description: 'Every cell ruled, the usual look for transcripts and registers.', header: 'boxed', table: 'grid', totals: 'box', footer: 'rule', accent: '#0B2A5B' },
-  /* certificates are landscape A5 */
+  /* certificates are landscape A4 */
   { id: 'crt-classic', name: 'Double border', family: 'certificate', description: 'A formal double rule around the page.', header: 'centered', table: 'plain', totals: 'right', footer: 'none', accent: '#0B2A5B', frame: 'double' },
   { id: 'crt-corners', name: 'Corner brackets', family: 'certificate', description: 'Gold-toned corner brackets for awards and appreciation.', header: 'centered', table: 'plain', totals: 'right', footer: 'none', accent: '#8A6A1F', frame: 'corners' },
   { id: 'crt-band', name: 'Side band', family: 'certificate', description: 'A deep colour band down the left edge.', header: 'sidebar', table: 'plain', totals: 'right', footer: 'none', accent: '#0F5C4D', frame: 'band' },
@@ -59,8 +59,8 @@ export const RECEIPT_KINDS: DocKind[] = ['receipt', 'donation_receipt', 'fee_rec
 /** Which family of designs a kind of document is offered. */
 export function templateFamilyFor(kind: DocKind): TemplateFamily {
   if (RECEIPT_KINDS.includes(kind)) return 'receipt';
-  if (kind === 'certificate') return 'certificate';
-  if (['offer_letter', 'transcript', 'medical_certificate', 'referral_letter'].includes(kind)) return 'letter';
+  if (kind === 'certificate' || kind === 'honour_certificate') return 'certificate';
+  if (['offer_letter', 'transcript', 'medical_certificate', 'referral_letter', 'payslip', 'leave_form', 'employment_letter', 'admission_letter'].includes(kind)) return 'letter';
   return 'invoice';
 }
 /** The design a new document starts with. */

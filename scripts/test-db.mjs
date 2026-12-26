@@ -3129,5 +3129,82 @@ ok((await fails(`select public.update_billing_profile($1,'a@b.org')`, [delta])) 
   await db.exec('reset role');
 }
 
+// ---------------------------------------------------------------------------
+// Stage 11C: more documents, branding, signature images, electronic signature stamps, email authorisation
+// ---------------------------------------------------------------------------
+{
+  const [own, fin, hr, reg, exe, stf] = [await mk('own@s11d.test'), await mk('fin@s11d.test'), await mk('hr@s11d.test'), await mk('reg@s11d.test'), await mk('exe@s11d.test'), await mk('stf@s11d.test')];
+  await as(own); const org = (await q(`select public.create_organisation('Branding Org','business') id`))[0].id;
+  for (const [em, role] of [['fin@s11d.test', 'finance'], ['hr@s11d.test', 'hr'], ['reg@s11d.test', 'registry'], ['exe@s11d.test', 'executive'], ['stf@s11d.test', 'staff']]) await q(`select public.invite_staff($1,$2,$3)`, [org, em, role]);
+  for (const u of [fin, hr, reg, exe, stf]) { await as(u); await q(`select public.accept_invitations()`); }
+  const issue = (o, kind, name = 'Amina Bello', snap = '{"payslip":{"x":1}}') => q(`select * from public.issue_document($1,$2,'let-classic','en',current_date,$3,'NGN',5000,$4::jsonb)`, [o, kind, name, snap]);
+
+  await as(hr);
+  const ps = (await issue(org, 'payslip'))[0];
+  ok(/\/PSL\/\d{4}\/0001$/.test(ps.number), 'HR can issue a payslip: ' + ps.number);
+  const prow = (await q(`select snapshot::text s, total_minor::int t from public.issued_documents where id = $1`, [ps.id]))[0];
+  ok(prow.s === '{}' && prow.t === 0, 'a payslip keeps no amounts or snapshot on the server');
+  ok(/\/LVE\//.test((await issue(org, 'leave_form'))[0].number) && /\/EMP\//.test((await issue(org, 'employment_letter'))[0].number), 'HR can issue leave forms and employment letters');
+  await as(fin);
+  ok((await fails(`select * from public.issue_document($1,'payslip','x','en',current_date,'C','NGN',0,'{}'::jsonb)`, [org])) !== null, 'finance cannot issue payslips');
+  ok((await q(`select count(*)::int n from public.issued_documents where kind = 'payslip'`))[0].n === 0, 'finance cannot read payslips');
+  await as(reg);
+  ok(/\/ADM\//.test((await issue(org, 'admission_letter'))[0].number) && /\/HON\//.test((await issue(org, 'honour_certificate'))[0].number), 'the registry can issue admission letters and honour certificates');
+  ok((await fails(`select * from public.issue_document($1,'payslip','x','en',current_date,'C','NGN',0,'{}'::jsonb)`, [org])) !== null, 'the registry cannot issue payslips');
+
+  // branding
+  await as(own);
+  await q(`select public.save_doc_branding($1, '{"watermark_style":"tile","watermark_text":"HIPCITY","watermark_opacity":0.1,"footer_note":"RC 123456","default_templates":{"invoice":"inv-bar","bogus":"x"}}'::jsonb)`, [org]);
+  const br = (await q(`select watermark_style, watermark_opacity::float o, footer_note, default_templates::text d from public.org_doc_branding where org_id = $1`, [org]))[0];
+  ok(br.watermark_style === 'tile' && br.o === 0.1 && br.footer_note === 'RC 123456' && br.d.includes('inv-bar') && !br.d.includes('bogus'), 'the administrator saves branding; unknown keys are dropped');
+  ok((await fails(`select public.save_doc_branding($1,'{"watermark_style":"flames"}'::jsonb)`, [org])) !== null, 'an unknown watermark style is refused');
+  ok((await fails(`select public.save_doc_branding($1,'{"watermark_opacity":0.9}'::jsonb)`, [org])) !== null, 'an excessive opacity is refused');
+  await as(stf);
+  ok((await q(`select count(*)::int n from public.org_doc_branding`))[0].n === 1, 'any member can read the branding');
+  ok((await fails(`select public.save_doc_branding($1,'{}'::jsonb)`, [org])) !== null, 'staff cannot change branding');
+  await as(fin);
+  ok((await fails(`select public.save_doc_branding($1,'{}'::jsonb)`, [org])) !== null, 'finance cannot change branding');
+
+  // personal signature
+  const png = 'data:image/png;base64,iVBORw0KGgo=';
+  await as(exe); await q(`select public.save_my_signature($1)`, [png]);
+  ok((await q(`select count(*)::int n from public.user_signatures`))[0].n === 1, 'a person reads their own signature');
+  await as(hr);
+  ok((await q(`select count(*)::int n from public.user_signatures`))[0].n === 0, 'nobody reads another person\'s signature');
+  ok((await fails(`select public.save_my_signature('data:text/html;base64,AAAA')`)) !== null, 'only a PNG signature is accepted');
+
+  // electronic signature stamp: needs issuing rights and documents.sign
+  const fp = 'a'.repeat(64);
+  await as(own);
+  const off = (await issue(org, 'offer_letter'))[0];
+  const at = (await q(`select public.record_esignature($1,$2) t`, [off.id, fp]))[0].t;
+  ok(!!at, 'a signing authority records an electronic signature');
+  ok((await fails(`select public.record_esignature($1,$2)`, [off.id, fp])) !== null, 'a document cannot be signed twice');
+  await as(hr);
+  const off2 = (await issue(org, 'offer_letter'))[0];
+  ok((await fails(`select public.record_esignature($1,$2)`, [off2.id, fp])) !== null, 'HR without documents.sign cannot apply a signature stamp');
+  await as(own);
+  ok((await fails(`select public.record_esignature($1,'nothex')`, [off2.id])) !== null, 'an invalid fingerprint is refused');
+  await db.exec('reset role');
+  ok((await q(`select count(*)::int n from public.audit_log where action = 'issued_document.esigned' and entity_id = $1`, [off.id]))[0].n === 1, 'the signature is audited');
+
+  // email authorisation
+  await as(hr);
+  ok((await q(`select * from public.authorise_issued_email($1)`, [off2.id])).length === 1, 'the issuer may email a document');
+  await q(`select public.record_issued_email($1,'client@example.org')`, [off2.id]);
+  await db.exec('reset role');
+  ok((await q(`select detail::text d from public.audit_log where action = 'issued_document.emailed' and entity_id = $1`, [off2.id]))[0].d.includes('example.org') , 'the email is audited by recipient domain');
+  ok(!(await q(`select detail::text d from public.audit_log where action = 'issued_document.emailed' and entity_id = $1`, [off2.id]))[0].d.includes('client@'), 'the address itself is not in the audit log');
+  await as(fin);
+  ok((await fails(`select * from public.authorise_issued_email($1)`, [off2.id])) !== null, 'finance cannot email an HR document');
+  await as(exe);
+  const med = (await issue(org, 'medical_certificate'))[0];
+  ok((await fails(`select * from public.authorise_issued_email($1)`, [med.id])) !== null, 'clinical documents cannot be emailed');
+  await as(hr);
+  await q(`select public.void_issued_document($1,'issued in error')`, [off2.id]);
+  ok((await fails(`select * from public.authorise_issued_email($1)`, [off2.id])) !== null, 'a void document cannot be emailed');
+  await db.exec('reset role');
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
