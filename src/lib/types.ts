@@ -581,6 +581,7 @@ export interface DocumentRecord {
   mime: string;
   versions: DocVersion[];
   body?: string;             // text content (OCR-extracted or authored) — searchable
+  editorContent?: string;    // CORTEXA Word body in demonstration mode only; the server stores it as a file
   ocr: boolean;
   matterId?: string;
   retention: Retention;
