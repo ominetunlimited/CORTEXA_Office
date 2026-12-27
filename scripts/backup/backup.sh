@@ -1,12 +1,15 @@
 #!/usr/bin/env bash
-# Encrypted backup of the CORTEXA database and uploaded files to Cloudflare R2.
+# Encrypted backup of the CORTEXA database and uploaded files, to Cloudflare R2 or to a folder.
 # Prints sizes and object names only: this repository's build logs may be public.
 #
-# Required: SUPABASE_DB_URL BACKUP_PASSPHRASE R2_ENDPOINT R2_BUCKET AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY
+# Required: SUPABASE_DB_URL BACKUP_PASSPHRASE, and either OUT_DIR (keep the encrypted file there)
+#           or R2_ENDPOINT R2_BUCKET AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY
 # For uploaded files: FILES_S3_ENDPOINT FILES_S3_REGION FILES_S3_ACCESS_KEY_ID FILES_S3_SECRET_ACCESS_KEY
 # Optional: FILES_BUCKET (default org-documents), PG_DUMP (default pg_dump), BACKUP_STAMP
 set -euo pipefail
-for v in SUPABASE_DB_URL BACKUP_PASSPHRASE R2_ENDPOINT R2_BUCKET AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY; do
+needed="SUPABASE_DB_URL BACKUP_PASSPHRASE"
+[ -n "${R2_ENDPOINT:-}" ] && needed="$needed R2_BUCKET AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY" || needed="$needed OUT_DIR"
+for v in $needed; do
   [ -n "${!v:-}" ] || { echo "Missing setting: $v" >&2; exit 2; }
 done
 [ "${#BACKUP_PASSPHRASE}" -ge 20 ] || { echo "BACKUP_PASSPHRASE must be at least 20 characters." >&2; exit 2; }
@@ -34,6 +37,13 @@ fi
 tar -C "$work/set" -czf "$work/backup.tgz" .
 printf '%s' "$BACKUP_PASSPHRASE" | gpg --batch --quiet --pinentry-mode loopback --passphrase-fd 0 \
   --symmetric --cipher-algo AES256 -o "$work/backup.tgz.gpg" "$work/backup.tgz"
+
+if [ -z "${R2_ENDPOINT:-}" ]; then
+  mkdir -p "$OUT_DIR"
+  cp "$work/backup.tgz.gpg" "$OUT_DIR/cortexa-$STAMP.tgz.gpg"
+  echo "Backup written: cortexa-$STAMP.tgz.gpg ($(stat -c %s "$work/backup.tgz.gpg") bytes, $files uploaded files)."
+  exit 0
+fi
 
 key="backups/cortexa-$STAMP.tgz.gpg"
 aws s3 cp "$work/backup.tgz.gpg" "s3://$R2_BUCKET/$key" --endpoint-url "$R2_ENDPOINT" --region auto --only-show-errors

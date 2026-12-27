@@ -47,3 +47,6 @@ a=$($P "$(url source)" -tAc "$counts"); b=$($P "$(url target)" -tAc "$counts")
 cmp -s "$d/letter.txt" "$d/out/files/org-a/doc-1/letter.txt" && echo "PASS  the uploaded file is back, byte for byte"
 if TARGET_DB_URL="$(url target)" PSQL="$P" PG_RESTORE="$BIN/pg_restore" scripts/backup/restore.sh "$d/got.gpg" "$d/again" >/dev/null 2>&1; then echo "FAIL  restored over live data"; exit 1; fi
 echo "PASS  restore refuses a database that already holds organisations"
+env -u R2_ENDPOINT -u R2_BUCKET OUT_DIR="$d/kept" BACKUP_STAMP=kept scripts/backup/backup.sh >/dev/null
+[ -s "$d/kept/cortexa-kept.tgz.gpg" ] && ! grep -qa 'rehearsal@example.org' "$d/kept/cortexa-kept.tgz.gpg" || { echo "FAIL  no encrypted copy without R2"; exit 1; }
+echo "PASS  without R2 an encrypted copy is written to a folder"
