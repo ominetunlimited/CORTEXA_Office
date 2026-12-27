@@ -135,13 +135,15 @@ ok((await fails(`select private.write_audit($1,'x','y','z')`, [alpha])) !== null
 await as(eve);
 ok((await fails(`select public.create_organisation('Unverified Org')`)) !== null, 'unverified email cannot create an organisation');
 ok((await q(`select count(*)::int n from public.my_pending_invitations()`))[0].n === 0, 'unverified user sees no pending invitations');
-await as(cy);
+await db.exec('reset role');
+const gil = await mk('gil@gamma.org');
+await as(gil);
 const gamma = (await q(`select public.create_organisation('Gamma Schools','education','Africa/Lagos','ng','Education','Secondary','51-200','en','ngn') id`))[0].id;
 const gp = (await q(`select country, sector, size_band, currency from public.organisations where id=$1`, [gamma]))[0];
 ok(gp.country === 'NG' && gp.sector === 'Education' && gp.size_band === '51-200' && gp.currency === 'NGN', 'organisation profile stored and normalised');
 ok((await fails(`select public.create_organisation('Bad Size','other','UTC','NG',null,null,'huge')`)) !== null, 'invalid size band rejected');
 ok((await fails(`select public.create_organisation('Bad Country','other','UTC','Nigeria')`)) !== null, 'invalid country code rejected');
-await as(cy); await q(`select public.invite_staff($1,'dee@alpha.org','staff')`, [gamma]);
+await as(gil); await q(`select public.invite_staff($1,'dee@alpha.org','staff')`, [gamma]);
 await as(dee);
 const mine = await q(`select org_name, role_name from public.my_pending_invitations()`);
 ok(mine.length === 1 && mine[0].org_name === 'Gamma Schools', 'invitee sees only their own pending invitation');
@@ -154,7 +156,7 @@ ok((await fails(`select public.invite_staff($1,'x@y.org','staff')`, [alpha])) !=
 await as(dee);
 ok((await fails(`select public.invite_staff($1,'x@y.org','staff')`, [gamma])) !== null, 'pending invitee cannot invite into the organisation');
 ok((await fails(`select public.set_member_status($1,$2,'removed')`, [alpha, ada])) !== null, 'suspended member cannot change other members');
-await as(cy);
+await as(gil);
 ok((await fails(`select public.invite_staff($1,'x@y.org','staff')`, [alpha])) !== null, 'cross-tenant: beta owner cannot invite into alpha');
 ok((await fails(`select public.set_member_status($1,$2,'suspended')`, [alpha, ben])) !== null, 'cross-tenant: cannot suspend another organisation\'s member');
 ok((await fails(`select public.change_member_role($1,$2,'staff')`, [alpha, ben])) !== null, 'cross-tenant: cannot change another organisation\'s role');
@@ -163,7 +165,7 @@ ok((await fails(`select public.issue_access_grant($1,$2,'finance.view',5,'x')`, 
 // --- Stage 1A: invitation tokens
 const tok = 'a'.repeat(40) + 'B1';
 const hash = (await q(`select encode(sha256(convert_to($1,'utf8')),'hex') h`, [tok]))[0].h;
-await as(cy);
+await as(gil);
 const invG = (await q(`select public.invite_staff($1,'newhire@gamma.org','staff') id`, [gamma]))[0].id;
 await q(`select public.set_invitation_token($1,$2)`, [invG, hash]);
 await q(`select public.record_invitation_email($1,true,null)`, [invG]);
@@ -180,7 +182,7 @@ await as(ben);
 ok((await fails(`select public.set_invitation_token($1,$2)`, [invG, 'f'.repeat(64)])) !== null, 'cross-tenant: other organisation cannot set a token');
 await as(dee);
 ok((await fails(`select public.record_invitation_email($1,true,null)`, [invG])) !== null, 'non-admin cannot record email status');
-await as(cy);
+await as(gil);
 ok((await fails(`select public.set_invitation_token($1,'nothex')`, [invG])) !== null, 'malformed hash rejected');
 await q(`select public.revoke_invitation($1)`, [invG]);
 ok((await fails(`select public.set_invitation_token($1,$2)`, [invG, hash])) !== null, 'revoked invitation cannot get a token');
@@ -188,7 +190,7 @@ await as(null);
 ok((await q(`select status from public.invitation_preview($1)`, [tok]))[0].status === 'revoked', 'preview reports revoked status');
 
 // --- Copy invitation link: issuing a link is audited, the old link stops working
-await as(cy);
+await as(gil);
 const invL = (await q(`select public.invite_staff($1,'copylink@gamma.org','staff') id`, [gamma]))[0].id;
 const tokA = 'c'.repeat(40) + 'A1', tokB = 'd'.repeat(40) + 'B2';
 const hA = (await q(`select encode(sha256(convert_to($1,'utf8')),'hex') h`, [tokA]))[0].h;
@@ -201,7 +203,7 @@ ok((await q(`select * from public.invitation_preview($1)`, [tokA])).length === 0
 ok((await q(`select * from public.invitation_preview($1)`, [tokB])).length === 1, 'the newest link previews');
 await as(dee);
 ok((await fails(`select public.set_invitation_token($1,$2)`, [invL, hA])) !== null, 'non-admin cannot issue a link');
-await as(cy);
+await as(gil);
 ok(!JSON.stringify(await q(`select detail from public.audit_log where entity_id=$1`, [invL])).includes(hB), 'the audit row never holds the token hash');
 
 // --- Stage 1B: plans, entitlements, billing identity, seats
@@ -218,7 +220,7 @@ await as(ben);
 ok((await q(`select * from public.subscriptions where org_id=$1`, [alpha])).length === 1, 'member can read the subscription');
 ok((await q(`select * from public.billing_profiles where org_id=$1`, [alpha])).length === 0, 'member without billing.view cannot read the billing profile');
 ok((await fails(`select public.start_trial($1)`, [alpha])) !== null, 'member without billing.manage cannot start a trial');
-await as(cy);
+await as(gil);
 ok((await q(`select * from public.subscriptions where org_id=$1`, [alpha])).length === 0, 'cross-tenant: cannot read another organisation\'s subscription');
 ok((await fails(`select * from public.my_entitlements($1)`, [alpha])) !== null, 'cross-tenant: cannot read another organisation\'s entitlements');
 await as(null);
@@ -3203,6 +3205,36 @@ ok((await fails(`select public.update_billing_profile($1,'a@b.org')`, [delta])) 
   await as(hr);
   await q(`select public.void_issued_document($1,'issued in error')`, [off2.id]);
   ok((await fails(`select * from public.authorise_issued_email($1)`, [off2.id])) !== null, 'a void document cannot be emailed');
+  await db.exec('reset role');
+}
+
+/* ── Stage 11D: one email, one organisation ─────────────────────────── */
+{
+  await db.exec('reset role');
+  const mk = async (email) => { const id = (await q(`select gen_random_uuid() id`))[0].id; await q(`insert into auth.users (id, email, email_confirmed_at) values ($1,$2,now())`, [id, email]); return id; };
+  const one = await mk('first.owner@samename.test');
+  const two = await mk('second.owner@samename.test');
+  await as(one);
+  const a = (await q(`select public.create_organisation('Same Name Ltd','business') id`))[0].id;
+  ok((await q(`select official_email e from public.organisations where id = $1`, [a]))[0].e === 'first.owner@samename.test', 'a new organisation takes its owner\'s email');
+  const again = await fails(`select public.create_organisation('Same Name Ltd','business')`);
+  ok(String(again).includes('already exists for this email'), 'the same account cannot open a second organisation');
+  ok(String(await fails(`select public.create_organisation('A Different Name','business')`)).includes('already exists for this email'), 'a different name does not get round it');
+  await as(two);
+  const b = (await q(`select public.create_organisation('Same Name Ltd','business') id`))[0].id;
+  ok(!!b && b !== a, 'two organisations may share a name');
+  ok((await fails(`select public.update_org_profile($1, p_name => 'Same Name Ltd', p_email => 'FIRST.OWNER@samename.test')`, [b])) !== null, 'an organisation cannot take another organisation\'s email, whatever the capitals');
+
+  // CORTEXA Word: the editor's own file type is accepted and each save refreshes the search text
+  await as(one);
+  const w = (await q(`select * from public.create_document($1,'Word draft','Memo',null,'Internal','draft.cxw.json','application/vnd.cortexa.word+json',10,true)`, [a]))[0];
+  await q(`insert into storage.objects (bucket_id,name,metadata) values ('org-documents',$1,'{"size":10}')`, [w.storage_path]);
+  await q(`select * from public.confirm_document_version($1,10,$2)`, [w.version_id, 'b'.repeat(64)]);
+  const rv = (await q(`select row_version v from public.documents where id=$1`, [w.document_id]))[0].v;
+  const w2 = (await q(`select * from public.add_document_version($1,$2,'save','working','draft.cxw.json','application/vnd.cortexa.word+json',12,true,'quarterly budget words')`, [w.document_id, rv]))[0];
+  await q(`insert into storage.objects (bucket_id,name,metadata) values ('org-documents',$1,'{"size":12}')`, [w2.storage_path]);
+  await q(`select * from public.confirm_document_version($1,12,$2)`, [w2.version_id, 'c'.repeat(64)]);
+  ok((await q(`select body_text b from public.documents where id=$1`, [w.document_id]))[0].b === 'quarterly budget words', 'a saved CORTEXA Word document is searchable by its current text');
   await db.exec('reset role');
 }
 

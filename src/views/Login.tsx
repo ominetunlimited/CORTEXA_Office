@@ -6,11 +6,12 @@ import { IcChevL, IcShield, IcCheck, IcMail, IcClock, IcPlus, IcX, IcSeal } from
 import { Field, RoleBadge, ToastHost, Tabs, Modal } from '../components/ui';
 import { OtpInput, CountrySelect, PasswordMeter, PasswordField, Spinner, Alert } from '../components/authbits';
 import { cx, pad } from '../lib/utils';
-import { maskEmail, OTP_RULES, isValidEmail, COUNTRIES, ORG_TYPE_LIST } from '../lib/security';
+import { maskEmail, OTP_RULES, isValidEmail, checkPassword, COUNTRIES, ORG_TYPE_LIST } from '../lib/security';
+import { requestPasswordReset, completePasswordReset } from '../lib/identity';
 import { Onboarding } from './Onboarding';
 import signinArt from '../assets/signin-office.webp';
 
-type AuthScreen = 'signin' | 'register' | 'verify';
+type AuthScreen = 'signin' | 'register' | 'verify' | 'forgot';
 
 /* ── optional sign-in page branding ─────────────────────────────────────
    Preview only: the choices are kept in this browser. Once the secure
@@ -48,7 +49,7 @@ function OrgMark({ brand, size }: { brand: SigninBrand; size: number }) {
 }
 
 export function Login({ initialScreen = 'signin', onHome, invite }: { initialScreen?: 'signin' | 'register'; onHome?: () => void; invite?: { email: string; org: string; role: string } }) {
-  const { db, demoLogin } = useStore();
+  const { db, demoLogin, backend } = useStore();
   const [screen, setScreen] = useState<AuthScreen>(initialScreen);
   const [verifyEmail, setVerifyEmail] = useState('');
   const [brand, setBrand] = useState<SigninBrand>(loadBrand);
@@ -65,7 +66,7 @@ export function Login({ initialScreen = 'signin', onHome, invite }: { initialScr
   const orgName = brand.name || 'Your Organisation';
   const orgDesc = brand.desc || 'A workspace powered by CORTEXA';
 
-  if (screen === 'register') return <><Onboarding invite={invite} onSignIn={() => setScreen('signin')} onHome={onHome} onVerify={(em) => { setVerifyEmail(em); setScreen('verify'); }} /><ToastHost /></>;
+  if (screen === 'register') return <><Onboarding invite={invite} onReset={backend ? (em) => { setVerifyEmail(em); setScreen('forgot'); } : undefined} onSignIn={() => setScreen('signin')} onHome={onHome} onVerify={(em) => { setVerifyEmail(em); setScreen('verify'); }} /><ToastHost /></>;
 
   return (
     <div className="min-h-screen bg-paper md:grid md:grid-cols-[minmax(300px,.8fr)_1.2fr] lg:grid-cols-[minmax(380px,.95fr)_1.05fr] md:gap-5 md:p-5"
@@ -87,7 +88,8 @@ export function Login({ initialScreen = 'signin', onHome, invite }: { initialScr
             <img src={signinArt} alt="" width={1328} height={843} className="w-full h-auto max-h-[220px] object-contain" />
           </div>
 
-          {screen === 'signin' && <SignIn onRegister={() => setScreen('register')} onVerify={(em) => { setVerifyEmail(em); setScreen('verify'); }} demoAccounts={demoAccounts} demoLogin={demoLogin} />}
+          {screen === 'signin' && <SignIn onForgot={backend ? (em) => { setVerifyEmail(em); setScreen('forgot'); } : undefined} onRegister={() => setScreen('register')} onVerify={(em) => { setVerifyEmail(em); setScreen('verify'); }} demoAccounts={demoAccounts} demoLogin={demoLogin} />}
+          {screen === 'forgot' && <Forgot initialEmail={verifyEmail} onBack={() => setScreen('signin')} />}
           {screen === 'verify' && <Verify email={verifyEmail} onChangeEmail={() => setScreen('register')} onDone={() => setScreen('signin')} />}
 
           <p className="text-center text-[10.5px] text-ink-faint mt-6">Access is managed by your organisation administrator. · Powered by CORTEXA Office</p>
@@ -212,8 +214,8 @@ function BrandModal({ open, onClose, brand, onSave }: { open: boolean; onClose: 
 }
 
 /* ── sign in ─────────────────────────────────────────────────────────── */
-function SignIn({ onRegister, onVerify, demoAccounts, demoLogin }: {
-  onRegister: () => void; onVerify: (email: string) => void;
+function SignIn({ onRegister, onVerify, onForgot, demoAccounts, demoLogin }: {
+  onRegister: () => void; onVerify: (email: string) => void; onForgot?: (email: string) => void;
   demoAccounts: { id: string; name: string; email: string; role: string; title: string; color: string }[];
   demoLogin: (id: string) => void;
 }) {
@@ -261,6 +263,11 @@ function SignIn({ onRegister, onVerify, demoAccounts, demoLogin }: {
         <Field label="Password" req>
           <PasswordField value={pwd} onChange={setPwd} placeholder="••••••••" autoComplete="current-password" />
         </Field>
+        {onForgot && (
+          <div className="text-right -mt-1">
+            <button type="button" className="text-[12.5px] font-semibold text-[var(--accent)] hover:underline cursor-pointer" onClick={() => onForgot(email)}>Forgot your password?</button>
+          </div>
+        )}
         <button type="submit" className="btn-primary w-full !h-12 !rounded-[10px]" disabled={busy || lockS > 0}>
           {busy ? <><Spinner /> Verifying credentials…</> : lockS > 0 ? <><IcClock size={14} /> Locked, retry in {lockS}s</> : 'Sign in securely →'}
         </button>
@@ -300,6 +307,78 @@ function SignIn({ onRegister, onVerify, demoAccounts, demoLogin }: {
         </p>
         <p className="text-[10.5px] text-ink-faint mt-2">Demonstration workspace: all data stays in this browser and is not sent to any server.</p>
       </div>
+      )}
+    </div>
+  );
+}
+
+/* ── forgotten password (real accounts only) ─────────────────────────── */
+function Forgot({ initialEmail, onBack }: { initialEmail: string; onBack: () => void }) {
+  const [email, setEmail] = useState(initialEmail);
+  const [sent, setSent] = useState(false);
+  const [code, setCode] = useState('');
+  const [pwd, setPwd] = useState('');
+  const [pwd2, setPwd2] = useState('');
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState(false);
+  const address = email.trim().toLowerCase();
+
+  const send = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!isValidEmail(address)) { setErr('Enter a valid email address.'); return; }
+    setErr(''); setBusy(true);
+    const r = await requestPasswordReset(address);
+    setBusy(false);
+    if (!r.ok) { setErr(r.error ?? 'The code could not be sent. Try again.'); return; }
+    setSent(true);
+  };
+  const save = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!/^[0-9]{6,8}$/.test(code.trim())) { setErr('Enter the code from the email.'); return; }
+    const rule = checkPassword(pwd);
+    if (!rule.ok) { setErr(rule.reason ?? 'Choose a stronger password.'); return; }
+    if (pwd !== pwd2) { setErr('Passwords do not match.'); return; }
+    setErr(''); setBusy(true);
+    const r = await completePasswordReset(address, code, pwd);
+    setBusy(false);
+    if (!r.ok) { setErr(r.error ?? 'The password could not be changed.'); return; }
+    setDone(true);
+  };
+
+  return (
+    <div>
+      <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-[var(--accent)]">Account recovery</p>
+      <h2 className="font-display font-extrabold text-[28px] text-ink tracking-[-0.04em] mt-2">Reset your password.</h2>
+      {done ? (
+        <div className="mt-4 space-y-3">
+          <Alert kind="success">Your password has been changed. Sign in with the new one.</Alert>
+          <button type="button" className="btn-primary w-full" onClick={onBack}>Go to sign in</button>
+        </div>
+      ) : !sent ? (
+        <form className="space-y-3.5 mt-4" onSubmit={send} noValidate>
+          {err && <Alert>{err}</Alert>}
+          <Field label="Your account email" req>
+            <input className="input" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+          </Field>
+          <button type="submit" className="btn-primary w-full" disabled={busy}>{busy ? <><Spinner /> Sending…</> : 'Email me a code'}</button>
+          <button type="button" className="btn-ghost w-full" onClick={onBack}>Back to sign in</button>
+        </form>
+      ) : (
+        <form className="space-y-3.5 mt-4" onSubmit={save} noValidate>
+          <p className="text-[13px] text-ink-soft">If an account exists for {address}, a code is on its way. Check your inbox and spam folder.</p>
+          {err && <Alert>{err}</Alert>}
+          <Field label="Code from the email" req>
+            <input className="input" inputMode="numeric" autoComplete="one-time-code" maxLength={8} value={code} onChange={(e) => setCode(e.target.value)} />
+          </Field>
+          <Field label="New password" req>
+            <PasswordField value={pwd} onChange={setPwd} autoComplete="new-password" />
+            <PasswordMeter pwd={pwd} showHint />
+          </Field>
+          <Field label="Confirm new password" req><PasswordField value={pwd2} onChange={setPwd2} autoComplete="new-password" /></Field>
+          <button type="submit" className="btn-primary w-full" disabled={busy}>{busy ? <><Spinner /> Saving…</> : 'Set new password'}</button>
+          <button type="button" className="btn-ghost w-full" onClick={() => { setSent(false); setCode(''); setErr(''); }}>Send another code</button>
+        </form>
       )}
     </div>
   );

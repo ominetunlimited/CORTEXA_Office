@@ -126,6 +126,7 @@ const ok = (c, m) => { c ? pass++ : fail++; console.log(`${c ? 'PASS' : 'FAIL'} 
   await page.waitForSelector('text=Available offline until', { timeout: 8000 });
   const held = () => page.evaluate(() => new Promise((res) => { const r = indexedDB.open('cortexa-vault'); r.onsuccess = () => { const g = r.result.transaction('docs').objectStore('docs').count(); g.onsuccess = () => res(g.result); }; }));
   ok((await held()) === 1, 'a fresh copy is held after the administrator allows offline copies again');
+  await page.keyboard.press('Escape'); // one press must close the record before the sidebar can be used
   await page.getByRole('button', { name: 'Sign out', exact: true }).first().click();
   await page.waitForTimeout(1500);
   ok((await held()) === 0, 'signing out removes every offline copy from the device');

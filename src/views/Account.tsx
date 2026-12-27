@@ -199,8 +199,7 @@ function SecurityTab() {
     if (!cur || !next) { setErr('Enter your current password and a new password.'); return; }
     if (next !== conf) { setErr('New passwords do not match.'); return; }
     setBusy(true);
-    await new Promise((r) => setTimeout(r, 500));
-    const r = changePassword(cur, next);
+    const r = await changePassword(cur, next);
     setBusy(false);
     if (!r.ok) { setErr(r.error ?? 'Unable to change password.'); return; }
     setOk('Password changed. All other sessions were signed out.');
