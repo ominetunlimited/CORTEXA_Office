@@ -6,6 +6,7 @@
     "predev": "node scripts/copy-ocr-assets.mjs",
     "dev": "vite",
     "prebuild": "node scripts/copy-ocr-assets.mjs",
+    "prebuild:fast": "node scripts/copy-ocr-assets.mjs",
     "build": "tsc --noEmit && vite build",
     "build:fast": "vite build",
     "typecheck": "tsc --noEmit",
