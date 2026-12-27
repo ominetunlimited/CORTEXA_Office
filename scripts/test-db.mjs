@@ -684,6 +684,25 @@ ok((await fails(`select public.update_billing_profile($1,'a@b.org')`, [delta])) 
   await as(sec);
   ok((await q(`select * from public.search_documents($1,'a')`, [org])).length === 0, 'a one-letter query returns nothing');
 
+  // search across the registers, under the same access rules
+  const find = (term) => q(`select * from public.search_records($1,$2)`, [org, term]);
+  const made = (await q(`select * from public.create_task($1,'Reconcile the harbour ledger','quarterly figures')`, [org]))[0];
+  ok((await find('procure')).some((r) => r.kind === 'document'), 'part of a word finds a document');
+  ok((await find('harbour ledger')).some((r) => r.kind === 'task' && r.title === 'Reconcile the harbour ledger'), 'a task is found by words in its title');
+  const ref = (await q(`select ref from public.tasks where id=$1`, [made.task_id ?? made.id]))[0].ref;
+  ok((await find(ref.slice(-9))).some((r) => r.ref === ref), 'part of a reference number is enough');
+  ok((await find('a')).length === 0 && (await find('%%')).length === 0, 'one letter or wildcard characters find nothing');
+  ok((await fails(`select * from public.search_records($1,$2)`, [org, `x' | ) & !:* (`])) === null, 'odd punctuation does not break the search');
+  ok((await find('staffing')).some((r) => r.kind === 'document'), 'the creator finds their Confidential document');
+  await as(stf2);
+  ok(!(await find('staffing')).some((r) => r.kind === 'document'), 'search never reveals a document the caller cannot read');
+  ok(!(await find('harbour ledger')).length, 'nor a task that is none of their business');
+  await as(out);
+  ok((await find('harbour ledger')).length === 0 && (await find('procurement')).length === 0, 'another organisation finds nothing');
+  await as(null);
+  ok((await fails(`select * from public.search_records($1,'budget')`, [org])) !== null, 'search is closed to the signed-out');
+  await as(sec);
+
   // files, storage and confirmation
   await as(sec);
   const f = (await q(`select * from public.create_document($1,'Signed contract','Contract',$2,'Internal','contract.pdf','application/pdf',1000,true)`, [org, dA]))[0];

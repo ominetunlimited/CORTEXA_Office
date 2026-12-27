@@ -9,7 +9,7 @@ type Kind = 'all' | 'correspondence' | 'document' | 'matter' | 'meeting' | 'task
 interface Row { kind: Exclude<Kind, 'all'>; id: string; ref: string; title: string; meta: string; at: string }
 
 export function ArchiveView() {
-  const { db, me, nav, canUser, restoreRecord } = useStore();
+  const { db, me, nav, canUser, restoreRecord, backend } = useStore();
   const [kind, setKind] = useState<Kind>('all');
   const [confirmRow, setConfirmRow] = useState<Row | null>(null);
 
@@ -42,12 +42,17 @@ export function ArchiveView() {
         <div className="card p-4 md:col-span-2 flex gap-3">
           <span className="text-brass-600 mt-0.5"><IcShield size={18} /></span>
           <div>
+            {backend ? <>
+              <p className="text-[13px] font-semibold text-ink">No retention schedule yet</p>
+              <p className="text-[12px] text-ink-soft mt-1 leading-relaxed">Archived records are kept until someone with the right permission removes them. Nothing is deleted automatically, and records under legal hold cannot be deleted.</p>
+            </> : <>
             <p className="text-[13px] font-semibold text-ink">Retention policy (demo configuration)</p>
             <p className="text-[12px] text-ink-soft mt-1 leading-relaxed">
               Correspondence & matters — <span className="font-semibold">10 years</span> after closure · Financial records — <span className="font-semibold">7 years</span> ·
               Routine circulars — <span className="font-semibold">3 years</span>. Records reaching the end of retention enter a
               <span className="font-semibold"> destruction-review window</span> requiring Organisation Admin sign-off; nothing is deleted automatically.
             </p>
+            </>}
           </div>
         </div>
         <div className="card p-4 bg-pine-900 border-pine-800 sidebar-texture">

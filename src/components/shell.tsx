@@ -1,3 +1,4 @@
+import { useRecordSearch, type HitKind } from '../lib/useRecordSearch';
 import { usePrefs } from '../lib/usePrefs';
 import { LOCK_EVENT, idleSignOutMs } from '../lib/lock';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -475,8 +476,17 @@ export function Shell({ children }: { children: React.ReactNode }) {
 }
 
 /* ── global search ───────────────────────────────────────────────────── */
+export const HIT_GROUPS: { kind: HitKind; label: string; route: Route['name']; preview: number }[] = [
+  { kind: 'correspondence', label: 'Correspondence', route: 'correspondence', preview: 3 },
+  { kind: 'document', label: 'Documents', route: 'documents', preview: 3 },
+  { kind: 'matter', label: 'Matters', route: 'matter', preview: 3 },
+  { kind: 'meeting', label: 'Meetings', route: 'meeting', preview: 2 },
+  { kind: 'task', label: 'Tasks', route: 'tasks', preview: 2 },
+  { kind: 'contact', label: 'Contacts', route: 'contacts', preview: 2 },
+];
+
 export function GlobalSearch({ autoFocus, big }: { autoFocus?: boolean; big?: boolean }) {
-  const { searchAll, nav } = useStore();
+  const { nav } = useStore();
   const [q, setQ] = useState('');
   const [focus, setFocus] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -485,19 +495,11 @@ export function GlobalSearch({ autoFocus, big }: { autoFocus?: boolean; big?: bo
     window.addEventListener('cortexa:focus-search', h);
     return () => window.removeEventListener('cortexa:focus-search', h);
   }, []);
-  const res = useMemo(() => searchAll(q), [q, searchAll]);
-  const total = res.correspondence.length + res.documents.length + res.matters.length + res.meetings.length + res.tasks.length + res.contacts.length;
+  const { hits, searching, deviceOnly } = useRecordSearch(q);
+  const total = hits.length;
   const showDrop = focus && q.trim().length >= 2;
 
-  const rt = (name: Route['name'], id: string): Route => ({ name, id });
-  const groups: { label: string; items: { id: string; title: string; sub: string; route: Route }[] }[] = [
-    { label: 'Correspondence', items: res.correspondence.slice(0, 3).map((c) => ({ id: c.id, title: c.subject, sub: `${c.ref} · ${c.senderOrg ?? c.recipientOrg ?? ''}`, route: rt('correspondence', c.id) })) },
-    { label: 'Documents', items: res.documents.slice(0, 3).map((doc) => ({ id: doc.id, title: doc.title, sub: doc.fileNumber, route: rt('documents', doc.id) })) },
-    { label: 'Matters', items: res.matters.slice(0, 3).map((m) => ({ id: m.id, title: m.title, sub: m.fileNumber, route: rt('matter', m.id) })) },
-    { label: 'Meetings', items: res.meetings.slice(0, 2).map((m) => ({ id: m.id, title: m.title, sub: `${m.date} · ${m.venue}`, route: rt('meeting', m.id) })) },
-    { label: 'Tasks', items: res.tasks.slice(0, 2).map((t) => ({ id: t.id, title: t.title, sub: t.ref, route: rt('tasks', t.id) })) },
-    { label: 'Contacts', items: res.contacts.slice(0, 2).map((c) => ({ id: c.id, title: c.name, sub: c.organisation, route: rt('contacts', c.id) })) },
-  ].filter((g) => g.items.length);
+  const groups = HIT_GROUPS.map((g) => ({ label: g.label, route: g.route, items: hits.filter((h) => h.kind === g.kind).slice(0, g.preview) })).filter((g) => g.items.length);
 
   return (
     <div className={cx('relative', big ? 'w-full' : 'w-64 xl:w-80')}>
@@ -521,21 +523,22 @@ export function GlobalSearch({ autoFocus, big }: { autoFocus?: boolean; big?: bo
       {showDrop && (
         <div className="absolute left-0 right-0 mt-1.5 card shadow-xl z-50 max-h-[420px] overflow-y-auto anim-pop">
           {total === 0 ? (
-            <p className="px-4 py-4 text-[12.5px] text-ink-faint">No records visible to you match “{q}”. OCR text and reference numbers are searchable too.</p>
+            <p className="px-4 py-4 text-[12.5px] text-ink-faint" role="status">{searching ? 'Searching…' : `No records visible to you match “${q}”.`}</p>
           ) : (
             groups.map((g) => (
               <div key={g.label}>
                 <p className="px-3.5 pt-2.5 pb-1 text-[9.5px] font-bold uppercase tracking-[0.16em] text-ink-faint">{g.label}</p>
                 {g.items.map((it) => (
-                  <button key={it.id} className="w-full text-left px-3.5 py-2 hover:bg-pine-50 transition-colors cursor-pointer"
-                    onMouseDown={(e) => { e.preventDefault(); nav(it.route); setFocus(false); }}>
+                  <button key={it.id} disabled={!it.openable} className="w-full text-left px-3.5 py-2 hover:bg-pine-50 transition-colors cursor-pointer disabled:cursor-default"
+                    onMouseDown={(e) => { e.preventDefault(); if (!it.openable) return; nav({ name: g.route, id: it.id }); setFocus(false); }}>
                     <p className="text-[13px] font-medium text-ink truncate">{it.title}</p>
-                    <p className="text-[11px] text-ink-faint ref truncate">{it.sub}</p>
+                    <p className="text-[11px] text-ink-faint ref truncate">{[it.ref, it.detail, it.archived ? 'Archived' : '', it.openable ? '' : 'Older record, not loaded here'].filter(Boolean).join(' · ')}</p>
                   </button>
                 ))}
               </div>
             ))
           )}
+          {deviceOnly && <p className="px-3.5 py-2 text-[11px] text-clay-700">The server could not be reached. Showing only what this device has loaded.</p>}
           <button className="w-full px-3.5 py-2.5 border-t border-line-soft text-[12px] font-semibold text-pine-700 hover:bg-pine-50 cursor-pointer flex items-center gap-1.5"
             onMouseDown={(e) => { e.preventDefault(); nav({ name: 'search', q: q.trim() }); setFocus(false); }}>
             <IcSearch size={13} /> View all {total} result{total === 1 ? '' : 's'}
