@@ -61,12 +61,23 @@ function paragraphStyle(el: HTMLElement) {
   return [align && `text-align: ${align}`, indent >= 14 && `margin-left: ${Math.round(indent)}px`, painted(s.backgroundColor) && `background-color: ${s.backgroundColor}`].filter(Boolean).join('; ');
 }
 
+/** Spacing as Word laid it out, written on every block so the editor's own defaults cannot move things. */
+function spacing(el: HTMLElement) {
+  const s = getComputedStyle(el);
+  const size = parseFloat((el.querySelector('span') ? getComputedStyle(el.querySelector('span')!) : s).fontSize);
+  // Word's "single" is the font's natural line, about 1.17 times its size; the preview declares it as 1.
+  const lh = Math.round((s.lineHeight === 'normal' ? 1 : parseFloat(s.lineHeight) / parseFloat(s.fontSize)) * 117) / 100;
+  const indent = parseFloat(s.textIndent) || 0, right = parseFloat(s.marginRight) || 0;
+  return [`margin-top: ${parseFloat(s.marginTop) || 0}px`, `margin-bottom: ${parseFloat(s.marginBottom) || 0}px`, `line-height: ${lh}`, `font-size: ${pt(size)}`, `font-family: ${fontStack(getComputedStyle(el.querySelector('span') ?? el).fontFamily).replace(/"/g, '')}`,
+    indent && `text-indent: ${Math.round(indent)}px`, right && `margin-right: ${Math.round(right)}px`].filter(Boolean).join('; ');
+}
+
 function paragraph(el: HTMLElement): string {
   const pictures = Array.from(el.querySelectorAll('img'));
   const cls = el.className.toLowerCase();
   const level = /(?:^|[_ -])title\b/.test(cls) ? 1 : Number(/heading(\d)/.exec(cls)?.[1] ?? 0);
   const tag = level ? `h${Math.min(level, 4)}` : 'p';
-  const style = paragraphStyle(el);
+  const style = [paragraphStyle(el), spacing(el)].filter(Boolean).join('; ');
   const text = Array.from(el.childNodes).filter((n) => !(n instanceof HTMLElement && n.querySelector('img') && !n.textContent)).map(runs).join('');
   const block = text || !pictures.length ? `<${tag}${style ? ` style="${style}"` : ''}>${text}</${tag}>` : '';
   return pictures.map(image).join('') + block;
@@ -102,7 +113,7 @@ function blocks(parent: Element): string {
       if (open.length === depth && open[depth - 1] !== kind) closeTo(depth - 1); // a numbered list straight after bullets is a new list
       if (open.length === depth) out += '</li><li>';
       while (open.length < depth) { out += `<${kind}><li>`; open.push(kind); }
-      out += `<p>${runs(el)}</p>`;
+      out += `<p style="${spacing(el)}">${runs(el)}</p>`;
       continue;
     }
     closeTo(0);
@@ -130,14 +141,19 @@ export async function importDocx(data: ArrayBuffer, base: WordPageSetup): Promis
       const s = getComputedStyle(pages[0]);
       const w = parseFloat(s.width) * MM, h = parseFloat(s.minHeight) * MM;
       const side = (v: string) => Math.round(parseFloat(v) * MM);
+      const part = (name: 'header' | 'footer') => {
+        const el = pages[0].querySelector(`:scope > ${name}`);
+        return { [`${name}Text`]: el?.textContent?.trim() ?? '', [`${name}Html`]: el && (el.textContent?.trim() || el.querySelector('img')) ? sanitizeHtml(blocks(el)) : '' };
+      };
       pageSetup = {
         ...base,
         paperSize: Math.abs(Math.min(w, h) - 216) < 3 ? 'Letter' : 'A4',
         orientation: w > h ? 'landscape' : 'portrait',
         margins: 'custom' as WordPageSetup['margins'],
         customMarginsMm: { top: side(s.paddingTop), bottom: side(s.paddingBottom), left: side(s.paddingLeft), right: side(s.paddingRight) },
-        headerText: pages[0].querySelector(':scope > header')?.textContent?.trim() ?? '',
-        footerText: pages[0].querySelector(':scope > footer')?.textContent?.trim() ?? '',
+        ...part('header'),
+        ...part('footer'),
+        imported: true,
       };
     }
     return { html: sanitizeHtml(html), pageSetup };

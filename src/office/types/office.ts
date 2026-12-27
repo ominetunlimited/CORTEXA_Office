@@ -112,6 +112,9 @@ export interface WordPageSetup {
   customMarginsMm?: { top: number; bottom: number; left: number; right: number };
   headerText: string;
   footerText: string;
+  headerHtml?: string;
+  footerHtml?: string;
+  imported?: boolean; // came from a Word file: keep its spacing, add nothing of our own
   showPageNumbers: boolean;
   differentFirstPageHeader: boolean;
   watermark: string;

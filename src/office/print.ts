@@ -6,7 +6,7 @@ export function printDocument(html: string, opts: { header?: string; footer?: st
   const sheet = document.createElement('div');
   sheet.id = 'office-print';
   sheet.className = 'cortexa-prose';
-  const add = (cls: string, text?: string) => { if (!text) return; const el = document.createElement('div'); el.className = cls; el.textContent = text; sheet.appendChild(el); };
+  const add = (cls: string, text?: string) => { if (!text) return; const el = document.createElement('div'); el.className = cls; el.innerHTML = sanitizeHtml(text); sheet.appendChild(el); };
   add('office-print-head', opts.header);
   const body = document.createElement('div'); body.innerHTML = sanitizeHtml(html); sheet.appendChild(body);
   add('office-print-foot', opts.footer);

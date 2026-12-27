@@ -55,6 +55,9 @@ function para(el: HTMLElement, extra: Record<string, unknown> = {}) {
     heading: level ? HEADING[Number(level[1]) - 1] : undefined,
     indent: indent ? { left: Math.round(indent * 15) } : undefined,
     shading: fill(el.style.backgroundColor),
+    spacing: el.style.marginTop || el.style.marginBottom || el.style.lineHeight
+      ? { before: Math.round((parseFloat(el.style.marginTop) || 0) * 15), after: Math.round((parseFloat(el.style.marginBottom) || 0) * 15), line: el.style.lineHeight ? Math.round((parseFloat(el.style.lineHeight) / 1.18) * 240) : undefined }
+      : undefined,
     ...extra,
   });
 }
@@ -102,7 +105,9 @@ export async function buildDocx(title: string, html: string, setup: WordPageSetu
   await Promise.all(Array.from(body.querySelectorAll('img')).map((i) => i.decode().catch(() => {})));
   const letter = setup.paperSize === 'Letter', landscape = setup.orientation === 'landscape';
   const m = (setup.margins === 'custom' && setup.customMarginsMm) || { top: 25, bottom: 25, left: 25, right: 25 };
-  const line = (text: string) => [new Paragraph({ children: [new TextRun(text)] })];
+  const band = (rich: string | undefined, text: string) => rich
+    ? convert(new DOMParser().parseFromString(rich, 'text/html').body)
+    : [new Paragraph({ children: [new TextRun(text)] })];
   const doc = new Document({
     title,
     numbering: { config: [{ reference: 'ordered', levels: Array.from({ length: 9 }, (_, level) => ({ level, format: [LevelFormat.DECIMAL, LevelFormat.LOWER_LETTER, LevelFormat.LOWER_ROMAN][level % 3], text: `%${level + 1}.`, alignment: AlignmentType.START, style: { paragraph: { indent: { left: 720 * (level + 1), hanging: 360 } } } })) }] },
@@ -111,8 +116,8 @@ export async function buildDocx(title: string, html: string, setup: WordPageSetu
         size: { width: twips(letter ? 215.9 : 210), height: twips(letter ? 279.4 : 297), orientation: landscape ? PageOrientation.LANDSCAPE : PageOrientation.PORTRAIT },
         margin: { top: twips(m.top), bottom: twips(m.bottom), left: twips(m.left), right: twips(m.right) },
       } },
-      headers: setup.headerText ? { default: new Header({ children: line(setup.headerText) }) } : undefined,
-      footers: setup.footerText ? { default: new Footer({ children: line(setup.footerText) }) } : undefined,
+      headers: setup.headerText || setup.headerHtml ? { default: new Header({ children: band(setup.headerHtml, setup.headerText) }) } : undefined,
+      footers: setup.footerText || setup.footerHtml ? { default: new Footer({ children: band(setup.footerHtml, setup.footerText) }) } : undefined,
       children: convert(body),
     }],
   });

@@ -178,7 +178,31 @@ export function VerticalRuler({
   bottomMarginMm,
   unit,
   zoom,
-}: VerticalRulerProps) {
+  readOnly,
+  onChangeMargins,
+}: VerticalRulerProps & { readOnly?: boolean; onChangeMargins?: (m: { topMm?: number; bottomMm?: number }) => void }) {
+  // Drag, touch or arrow keys move the top and bottom margins.
+  const clamp = (mm: number) => Math.round(Math.max(0, Math.min(heightMm * 0.4, mm)));
+  const handle = (side: 'top' | 'bottom', at: number) => {
+    const set = (mm: number) => onChangeMargins?.(side === 'top' ? { topMm: clamp(mm) } : { bottomMm: clamp(mm) });
+    const value = side === 'top' ? topMarginMm : bottomMarginMm;
+    return (
+      <div role="slider" tabIndex={0} aria-label={`${side === 'top' ? 'Top' : 'Bottom'} margin`} aria-valuenow={value} aria-valuemin={0} aria-valuemax={Math.round(heightMm * 0.4)}
+        style={side === 'top' ? { top: `${at - 5}px` } : { bottom: `${at - 5}px` }}
+        className="absolute -inset-x-1 h-2.5 rounded-sm bg-[#0B8CD0] cursor-ns-resize touch-none z-10"
+        onPointerDown={(e) => { e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId); }}
+        onPointerMove={(e) => {
+          if (!e.currentTarget.hasPointerCapture(e.pointerId)) return;
+          const box = e.currentTarget.parentElement!.getBoundingClientRect();
+          const part = side === 'top' ? (e.clientY - box.top) / box.height : (box.bottom - e.clientY) / box.height;
+          set(part * heightMm);
+        }}
+        onKeyDown={(e) => {
+          const step = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0;
+          if (step) { e.preventDefault(); set(value + (side === 'top' ? step : -step)); }
+        }} />
+    );
+  };
   const scaleFactor = zoom / 100;
   const scaledHeight = paperHeightPx * scaleFactor;
   const topPx = Math.max(0, topMarginMm * MM_TO_PX * scaleFactor);
@@ -189,11 +213,12 @@ export function VerticalRuler({
   return (
     <div
       style={{ height: `${scaledHeight}px` }}
-      aria-hidden="true"
-      className="no-print hidden lg:block relative w-5 shrink-0 bg-white dark:bg-[#1A1344] border border-slate-300 dark:border-slate-700 select-none mr-2"
+      className="no-print hidden md:block relative w-5 shrink-0 bg-white dark:bg-[#1A1344] border border-slate-300 dark:border-slate-700 select-none mr-2"
     >
       <div style={{ height: `${topPx}px` }} className="absolute inset-x-0 top-0 bg-slate-200/80 dark:bg-slate-800/80" />
       <div style={{ height: `${bottomPx}px` }} className="absolute inset-x-0 bottom-0 bg-slate-200/80 dark:bg-slate-800/80" />
+      {!readOnly && onChangeMargins && handle('top', topPx)}
+      {!readOnly && onChangeMargins && handle('bottom', bottomPx)}
       {Array.from({ length: totalMajors + 1 }, (_, i) => {
         const pos = ((i * majorStepMm) / heightMm) * scaledHeight;
         return (

@@ -23,13 +23,28 @@ export const ParagraphFormat = Extension.create({
             default: 0,
             parseHTML: (element) => {
               const ml = parseFloat(element.style.marginLeft || '0');
-              return Number.isFinite(ml) && ml > 0 ? Math.round(ml / 28) : 0;
+              return ml > 0 && ml % 28 === 0 ? ml / 28 : 0; // other indents are kept exactly by 'layout'
             },
             renderHTML: (attributes) => {
               const lvl = Number(attributes.indentLevel || 0);
               if (lvl <= 0) return {};
               return { style: `margin-left: ${lvl * 28}px` };
             },
+          },
+        },
+      },
+      {
+        types: ['paragraph', 'heading'],
+        attributes: {
+          layout: {
+            default: null,
+            parseHTML: (element) => {
+              const keep = ['margin-top', 'margin-bottom', 'margin-right', 'line-height', 'font-size', 'font-family', 'text-indent'];
+              const ml = parseFloat(element.style.marginLeft || '0');
+              if (ml && !(ml > 0 && ml % 28 === 0)) keep.push('margin-left');
+              return keep.map((k) => (element.style.getPropertyValue(k) ? `${k}: ${element.style.getPropertyValue(k)}` : '')).filter(Boolean).join('; ') || null;
+            },
+            renderHTML: (attributes) => (attributes.layout ? { style: attributes.layout } : {}),
           },
         },
       },
