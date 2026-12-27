@@ -226,4 +226,5 @@
   #office-print .office-print-foot { margin-top: 8mm; font-size: 10px; }
   #office-print .cortexa-page-break { break-after: page; border: 0 !important; }
   #office-print .cortexa-page-break::after { display: none; }
+  #office-print .office-print-page { display: block; width: 100%; max-height: 100vh; object-fit: contain; break-after: page; }
 }

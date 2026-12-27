@@ -12,7 +12,7 @@ export async function saveDocumentContent(
     current,
     (patch.title ?? current.title).trim().slice(0, 200) || 'Untitled',
     patch.bodyContent ?? current.bodyContent,
-    patch.createVersionLabel ?? 'Edited in CORTEXA Word',
+    patch.createVersionLabel ?? 'Edited in CORTEXA Office',
   );
 }
 
