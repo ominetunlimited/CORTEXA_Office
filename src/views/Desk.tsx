@@ -1,3 +1,4 @@
+import { TemplateLauncher } from '../components/TemplateLauncher';
 import React, { useMemo, useState } from 'react';
 import { useStore, canSee } from '../lib/store';
 import { PageHead, Stat, Chip, EmptyState, Avatar, Reveal, CountUp } from '../components/ui';
@@ -36,6 +37,7 @@ export function SecretaryDesk() {
     <div>
       <PageHead kicker="Secretary workspace" title="The desk that never loses a letter"
         sub="Registration queue, pending responses, dispatch tray and the executive's attention list — the whole administrative flow from one screen.">
+        <TemplateLauncher module="Correspondence" category="Communication" />
         <button className="btn-brass" onClick={() => setQa('corr')}><IcEnvelope size={14} /> Register correspondence</button>
         <button className="btn-ghost" onClick={() => setQa('meeting')}><IcCalendar size={14} /> Create meeting</button>
       </PageHead>
@@ -155,7 +157,9 @@ export function ExecutiveDesk() {
   return (
     <div>
       <PageHead kicker="Executive workspace" title="Decisions, not administration"
-        sub="What needs your signature, your attendance and your attention — nothing else." />
+        sub="What needs your signature, your attendance and your attention — nothing else.">
+        <TemplateLauncher module="Executive Desk" category="Memo" />
+      </PageHead>
 
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 mb-5 stagger">
         <Stat label="Awaiting your decision" value={d.myApprovals.length} tone="brass" sub="documents in workflow" onClick={() => document.getElementById('exec-approvals')?.scrollIntoView({ behavior: 'smooth' })} />
