@@ -1,7 +1,7 @@
 import React, { Suspense, useEffect } from 'react';
 import { StoreProvider, useStore } from './lib/store';
-import { Shell } from './components/shell';
-import { GlobalSearch } from './components/shell';
+import { Shell, GlobalSearch, HIT_GROUPS } from './components/shell';
+import { useRecordSearch, type HitKind } from './lib/useRecordSearch';
 import { Login } from './views/Login';
 import { NewPassword } from './views/NewPassword';
 import { recoveryState } from './lib/recovery';
@@ -22,21 +22,13 @@ import { DEMO_MODE } from './lib/config';
 import { LockGate } from './components/LockGate';
 
 function SearchView() {
-  const { route, searchAll, nav } = useStore();
+  const { route, nav } = useStore();
   const q = route.q ?? '';
-  const res = searchAll(q);
-  const total = res.correspondence.length + res.documents.length + res.matters.length + res.meetings.length + res.tasks.length + res.contacts.length;
-
-  type Section = { label: string; icon: React.ReactNode; routeName: Route['name']; items: { id: string; title: string; sub: string; chip: React.ReactNode }[] };
-  const allSections: Section[] = [
-    { label: 'Correspondence', icon: <IcEnvelope size={14} />, routeName: 'correspondence', items: res.correspondence.map((c) => ({ id: c.id, title: c.subject, sub: `${c.ref} · ${c.direction} · ${c.senderOrg ?? c.recipientOrg ?? ''} · ${c.status}`, chip: <Chip meta={{ label: c.type, chip: 'bg-pine-100 text-pine-700', dot: 'bg-pine-500' }} /> })) },
-    { label: 'Documents', icon: <IcFile size={14} />, routeName: 'documents', items: res.documents.map((d) => ({ id: d.id, title: d.title, sub: `${d.fileNumber} · ${d.category} · ${d.security}${d.ocr ? ' · OCR indexed' : ''}`, chip: <Chip meta={{ label: d.status, chip: 'bg-steel-100 text-steel-700', dot: 'bg-steel-500' }} /> })) },
-    { label: 'Matters', icon: <IcSeal size={14} />, routeName: 'matter', items: res.matters.map((m) => ({ id: m.id, title: m.title, sub: `${m.fileNumber} · ${m.category} · ${m.status}`, chip: <Chip meta={{ label: m.status, chip: 'bg-moss-100 text-moss-700', dot: 'bg-moss-600' }} /> })) },
-    { label: 'Meetings', icon: <IcUsers size={14} />, routeName: 'meeting', items: res.meetings.map((m) => ({ id: m.id, title: m.title, sub: `${m.date} · ${m.venue} · ${m.status}`, chip: <Chip meta={{ label: m.status, chip: 'bg-steel-100 text-steel-700', dot: 'bg-steel-500' }} /> })) },
-    { label: 'Tasks', icon: <IcCheckSquare size={14} />, routeName: 'tasks', items: res.tasks.map((t) => ({ id: t.id, title: t.title, sub: `${t.ref} · ${t.status}`, chip: <Chip meta={{ label: t.status, chip: 'bg-brass-100 text-brass-700', dot: 'bg-brass-500' }} /> })) },
-    { label: 'Contacts', icon: <IcBook size={14} />, routeName: 'contacts', items: res.contacts.map((c) => ({ id: c.id, title: c.name, sub: `${c.position} · ${c.organisation}`, chip: null })) },
-  ];
-  const sections = allSections.filter((s) => s.items.length > 0);
+  const { hits, searching, deviceOnly } = useRecordSearch(q);
+  const total = hits.length;
+  const icons: Record<HitKind, React.ReactNode> = { correspondence: <IcEnvelope size={14} />, document: <IcFile size={14} />, matter: <IcSeal size={14} />,
+    meeting: <IcUsers size={14} />, task: <IcCheckSquare size={14} />, contact: <IcBook size={14} /> };
+  const sections = HIT_GROUPS.map((g) => ({ ...g, icon: icons[g.kind], items: hits.filter((h) => h.kind === g.kind) })).filter((s) => s.items.length > 0);
 
   return (
     <div className="max-w-4xl">
@@ -44,38 +36,38 @@ function SearchView() {
       <h1 className="font-display font-extrabold text-[24px] text-ink tracking-tight mb-4">Search the institutional register</h1>
       <GlobalSearch autoFocus big />
       <p className="text-[12px] text-ink-faint mt-3">
-        Searches reference numbers, subjects, senders, recipients, departments, staff, meeting venues, contact tags — and OCR-extracted scan text. Only records your role may see are returned.
+        Searches documents, correspondence, matters, meetings, tasks and contacts, including archived records and the text of documents. Only records you may see are returned.
       </p>
+      {deviceOnly && <p role="status" className="text-[12px] text-clay-700 mt-2">The server could not be reached. Showing only what this device has loaded.</p>}
+      {q && searching && total === 0 && <p role="status" className="text-[12.5px] text-ink-faint mt-4">Searching…</p>}
 
       {!q && (
         <div className="card mt-6">
-          <EmptyState icon={<IcSearch size={20} />} title="Type to search"
-            body="Try “Federal Ministry of Housing”, a reference like CFR/ADM, “invitation”, or scan text like “Transcorp Hilton”." />
+          <EmptyState icon={<IcSearch size={20} />} title="Type to search" body="Try a subject, a sender, part of a reference number or words from inside a document." />
         </div>
       )}
-      {q && total === 0 && (
+      {q && !searching && total === 0 && (
         <div className="card mt-6">
-          <EmptyState icon={<IcSearch size={20} />} title={`No records match “${q}”`}
-            body="Nothing visible to your role matches. Reference numbers, sender organisations and OCR text are all indexed — try a shorter keyword." />
+          <EmptyState icon={<IcSearch size={20} />} title={`No records match “${q}”`} body="Nothing visible to you matches. Try fewer words or part of a reference number." />
         </div>
       )}
 
       <div className="mt-6 space-y-6">
         {sections.map((s) => (
-          <section key={s.label}>
+          <section key={s.kind}>
             <h2 className="flex items-center gap-2 text-[12px] font-bold uppercase tracking-[0.14em] text-ink-faint mb-2">
               <span className="text-pine-600">{s.icon}</span>{s.label}
               <span className="ref">({s.items.length})</span>
             </h2>
             <div className="card divide-y divide-line-soft overflow-hidden">
               {s.items.map((it) => (
-                <button key={it.id} onClick={() => nav({ name: s.routeName, id: it.id })}
-                  className="w-full flex items-center gap-3 px-4 py-3 hover:bg-pine-50/70 transition-colors cursor-pointer text-left">
+                <button key={it.id} disabled={!it.openable} onClick={() => nav({ name: s.route, id: it.id })}
+                  className="w-full flex items-center gap-3 px-4 py-3 hover:bg-pine-50/70 transition-colors cursor-pointer text-left disabled:cursor-default">
                   <span className="flex-1 min-w-0">
                     <span className="block text-[13.5px] font-medium text-ink truncate">{it.title}</span>
-                    <span className="block text-[11.5px] text-ink-faint truncate mt-0.5 ref">{it.sub}</span>
+                    <span className="block text-[11.5px] text-ink-faint truncate">{[it.ref, it.detail, it.openable ? '' : 'Older record, not loaded on this device'].filter(Boolean).join(' · ')}</span>
                   </span>
-                  {it.chip}
+                  {it.archived && <span className="chip bg-line-soft text-ink-faint">Archived</span>}
                 </button>
               ))}
             </div>
