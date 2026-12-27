@@ -22,7 +22,7 @@ Production mode, live data, sign-up, sign-in, password and storage code, Supabas
 - Guide for moving file storage to R2 (not built).
 
 ## Database
-`20270104090000_one_email_one_organisation.sql`. **Not yet applied to the live project**: the database tool asked for confirmation and none was given in time.
+`20270105090000_one_email_one_organisation.sql`. **Not yet applied to the live project**: the database tool asked for confirmation and none was given in time.
 
 ## Tests
 - Database 1198 passed (5 new). Platform 47 passed. Connectors, type check and build passed.
