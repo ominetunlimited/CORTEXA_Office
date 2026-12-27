@@ -16,19 +16,28 @@ jobs:
         id: cfg
         env:
           DB: ${{ secrets.SUPABASE_DB_URL }}
+          PASS: ${{ secrets.BACKUP_PASSPHRASE }}
+          R2: ${{ secrets.R2_ENDPOINT }}
+          PRIVATE: ${{ github.event.repository.private }}
         run: |
-          if [ -z "$DB" ]; then
-            echo "::warning::Backups are NOT running: the repository secrets have not been added. See docs/backup-and-restore.md."
-            echo "ready=false" >> "$GITHUB_OUTPUT"
+          ready=false; dest=none
+          if [ -z "$DB" ] || [ -z "$PASS" ]; then
+            echo "::warning::Backups are NOT running: SUPABASE_DB_URL and BACKUP_PASSPHRASE have not been added. See docs/backup-and-restore.md."
+          elif [ -n "$R2" ]; then
+            ready=true; dest=r2
+          elif [ "$PRIVATE" = "true" ]; then
+            ready=true; dest=github
           else
-            echo "ready=true" >> "$GITHUB_OUTPUT"
+            echo "::warning::Backups are NOT running: copies are never stored in a public repository."
           fi
-      - name: Back up to Cloudflare R2
+          echo "ready=$ready" >> "$GITHUB_OUTPUT"; echo "dest=$dest" >> "$GITHUB_OUTPUT"
+      - name: Make the encrypted backup
         if: steps.cfg.outputs.ready == 'true'
         env:
           SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
           BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
           R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+          OUT_DIR: ${{ runner.temp }}/backup
           R2_BUCKET: ${{ secrets.R2_BACKUP_BUCKET }}
           AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
@@ -39,3 +48,12 @@ jobs:
           # the server is Postgres 17, so the dump must come from a version 17 client
           PG_DUMP: docker run --rm --network host postgres:17 pg_dump
         run: scripts/backup/backup.sh
+      - name: Keep the copy with this run (used until Cloudflare R2 is set up)
+        if: steps.cfg.outputs.dest == 'github'
+        uses: actions/upload-artifact@v4
+        with:
+          name: cortexa-backup-${{ github.run_id }}
+          path: ${{ runner.temp }}/backup/*.tgz.gpg
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
