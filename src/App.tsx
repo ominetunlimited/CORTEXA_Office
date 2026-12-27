@@ -3,6 +3,8 @@ import { StoreProvider, useStore } from './lib/store';
 import { Shell } from './components/shell';
 import { GlobalSearch } from './components/shell';
 import { Login } from './views/Login';
+import { NewPassword } from './views/NewPassword';
+import { recoveryState } from './lib/recovery';
 import { Welcome } from './views/Welcome';
 import { NoWorkspace } from './views/NoWorkspace';
 import { ToastHost } from './components/ui';
@@ -118,6 +120,7 @@ function Router() {
     const hit = db.users.find((u) => u.orgId === 'org_demo' && ['u_1', 'u_2', 'u_3', 'u_4'].includes(u.id) && u.email.split('@')[0] === want.toLowerCase());
     if (hit) demoLogin(hit.id);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  if (backend && recoveryState) return <NewPassword state={recoveryState} />;
   if (authState.status === 'booting') return <div className="min-h-screen grid place-items-center bg-paper" role="status" aria-live="polite"><span className="text-[13px] text-ink-faint">Opening your workspace…</span></div>;
   if (!me && authState.status === 'offline_unavailable') return (
     <div className="min-h-screen grid place-items-center bg-paper px-6" role="alert">

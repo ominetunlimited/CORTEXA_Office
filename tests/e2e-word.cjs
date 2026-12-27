@@ -31,6 +31,21 @@ const srv = http.createServer((q, r) => {
   ok((await area.innerText()).includes('Quarterly budget review'), 'the saved text is there when reopened');
   ok(await dlg.getByText('Unsaved changes').count() === 0, 'reopening does not mark it as changed');
   ok(await dlg.getByText(/Retention:/).count() === 0, 'no invented retention period is shown');
+  // ---- a spreadsheet: create, type, save, reopen
+  await p.goto(`http://localhost:${PORT}/?demo=admin`); await p.waitForTimeout(3000);
+  await p.getByRole('button', { name: /^Documents/ }).first().click(); await p.waitForTimeout(1200);
+  await p.getByRole('button', { name: 'New spreadsheet' }).click();
+  const sheet = p.getByRole('dialog', { name: /CORTEXA Sheet/ });
+  await sheet.waitFor({ timeout: 15000 }); await p.waitForTimeout(800);
+  await sheet.locator('td').nth(1).dblclick(); await p.keyboard.type('4200'); await p.keyboard.press('Enter');
+  await p.keyboard.press('Control+s'); await p.waitForTimeout(2000);
+  ok(await p.getByText(/Workbook saved/).count() > 0, 'a spreadsheet saves and says so');
+  await p.screenshot({ path: process.env.SHOT2 || '/tmp/sheet.png' });
+  await sheet.getByRole('button', { name: /Close/ }).first().click(); await p.waitForTimeout(1000);
+  await p.getByText('Untitled spreadsheet').first().click(); await p.waitForTimeout(800);
+  await p.getByRole('button', { name: /Open in Sheet/ }).click();
+  await sheet.waitFor({ timeout: 15000 }); await p.waitForTimeout(1000);
+  ok((await sheet.innerText()).includes('4200') || (await sheet.innerText()).includes('4,200'), 'the saved cell is there when reopened');
   ok(errs.length === 0, `no page errors ${errs.join(' | ')}`);
   await p.screenshot({ path: process.env.SHOT || '/tmp/word.png' });
   console.log(`\n${pass} passed, ${fail} failed`); await b.close(); srv.close(); process.exit(fail ? 1 : 0);

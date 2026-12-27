@@ -46,26 +46,50 @@ const ok = (c, m) => { c ? pass++ : fail++; console.log(`${c ? 'PASS' : 'FAIL'} 
   await openSignIn();
   await page.getByRole('button', { name: 'Forgot your password?' }).click();
   await page.locator('main input[type="email"]').fill('ada@example.org');
-  await page.getByRole('button', { name: 'Email me a code' }).click();
-  await page.waitForSelector('text=a code is on its way', { timeout: 6000 });
-  ok(calls.some((c) => c.p.endsWith('/auth/v1/recover') && c.b.email === 'ada@example.org'), 'a reset code is requested for the address');
+  await page.getByRole('button', { name: 'Email me a reset link' }).click();
+  await page.waitForSelector('text=a reset link is on its way', { timeout: 6000 });
+  ok(calls.some((c) => c.p.endsWith('/auth/v1/recover') && c.b.email === 'ada@example.org'), 'a reset link is requested for the address');
 
-  const code = page.locator('main input[autocomplete="one-time-code"]');
-  const pwds = page.locator('main input[autocomplete="new-password"]');
-  const save = page.getByRole('button', { name: 'Set new password' });
-  await code.fill('123456'); await pwds.nth(0).fill('Thirteen-chr1'); await pwds.nth(1).fill('Thirteen-chr1'); await save.click();
-  await page.waitForSelector('text=no more than 12 characters', { timeout: 4000 });
-  ok(!calls.some((c) => c.p.endsWith('/auth/v1/verify')), 'a 13-character password is refused before the code is used');
-  await code.fill('999999'); await pwds.nth(0).fill('Kola-nut7'); await pwds.nth(1).fill('Kola-nut7'); await save.click();
-  await page.locator('main [role="alert"]').waitFor({ timeout: 6000 });
-  ok(!calls.some((c) => c.p.endsWith('/auth/v1/user') && c.m === 'PUT'), 'a wrong code changes nothing');
-  await code.fill('123456'); await save.click();
-  await page.waitForSelector('text=Your password has been changed', { timeout: 6000 });
-  ok(calls.some((c) => c.p.endsWith('/auth/v1/user') && c.m === 'PUT' && c.b.password === 'Kola-nut7'), 'the new password is saved on the server');
+  // ---- following the emailed link ----
+  const jwt = ['e30', Buffer.from(JSON.stringify({ sub: user.id, exp: Math.floor(Date.now() / 1000) + 3600 })).toString('base64url'), 'sig'].join('.');
+  const link = await ctx.newPage();
+  link.on('pageerror', (e) => errors.push(e.message));
+  await link.route('https://mock.supabase.co/**', async (route) => {
+    const req = route.request(); const p = new URL(req.url()).pathname;
+    if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: { ...H, 'access-control-allow-methods': '*' } });
+    let b = {}; try { b = JSON.parse(req.postData() || '{}'); } catch { /* no body */ }
+    calls.push({ p, m: req.method(), b });
+    if (p.endsWith('/auth/v1/user')) return json(route, user);
+    if (p.includes('/auth/v1/logout')) return route.fulfill({ status: 204, headers: H });
+    if (p.includes('/rpc/')) return json(route, null);
+    return json(route, []);
+  });
+  await link.goto(`http://localhost:${PORT}/#access_token=${jwt}&refresh_token=r&expires_in=3600&token_type=bearer&type=recovery`);
+  await link.getByRole('heading', { name: 'Choose a new password.' }).waitFor({ timeout: 10000 });
+  ok(true, 'the link opens the new-password screen, not the workspace');
+  await link.reload();
+  await link.getByRole('heading', { name: 'Choose a new password.' }).waitFor({ timeout: 10000 });
+  ok(true, 'a reload stays on that screen');
+  const linkPwds = link.locator('main input[autocomplete="new-password"]');
+  const save = link.getByRole('button', { name: 'Set new password' });
+  const putsNow = () => calls.filter((c) => c.p.endsWith('/auth/v1/user') && c.m === 'PUT');
+  await linkPwds.nth(0).fill('Thirteen-chr1'); await linkPwds.nth(1).fill('Thirteen-chr1'); await save.click();
+  await link.waitForSelector('text=no more than 12 characters', { timeout: 4000 });
+  ok(putsNow().length === 0, 'a 13-character password is refused');
+  await linkPwds.nth(0).fill('Kola-nut7'); await linkPwds.nth(1).fill('Kola-nut7'); await save.click();
+  await link.waitForSelector('text=Your password has been changed', { timeout: 6000 });
+  ok(putsNow().length === 1 && putsNow()[0].b.password === 'Kola-nut7', 'the new password is saved on the server');
   ok(calls.some((c) => c.p.includes('/auth/v1/logout')), 'sessions are signed out afterwards');
-  await page.getByRole('button', { name: 'Go to sign in' }).click();
-  ok(await page.getByText('Sign in to continue').isVisible(), 'the person is returned to sign in, not signed in half way');
+  await link.getByRole('button', { name: 'Go to sign in' }).click();
+  await link.waitForTimeout(1500);
+  ok(await link.getByRole('heading', { name: 'Choose a new password.' }).count() === 0, 'the person is not left on the reset screen');
+  const old = await (await browser.newContext()).newPage();
+  await old.goto(`http://localhost:${PORT}/#error=access_denied&error_code=otp_expired&error_description=x`);
+  await old.getByRole('heading', { name: 'That link has expired.' }).waitFor({ timeout: 10000 });
+  ok(true, 'a used or old link says it has expired');
+  await link.close();
 
+  await page.getByRole('button', { name: 'Back to sign in' }).click();
   await page.getByRole('tab', { name: 'First-time setup' }).click();
   await page.getByRole('button', { name: /Continue/ }).click();
   await page.getByPlaceholder('e.g. Ominet Digital').fill('Same Name Ltd');
@@ -75,6 +99,7 @@ const ok = (c, m) => { c ? pass++ : fail++; console.log(`${c ? 'PASS' : 'FAIL'} 
   await page.getByRole('button', { name: /Continue/ }).click();
   await page.getByPlaceholder('Your full name').fill('Ada Obi');
   await page.getByPlaceholder('name@organisation.com').fill('ada@example.org');
+  const pwds = page.locator('main input[autocomplete="new-password"]');
   await pwds.nth(0).fill('Kola-nut7'); await pwds.nth(1).fill('Kola-nut7');
   await page.locator('main input[type="checkbox"]').check();
   await page.locator('main button[type="submit"]').click();

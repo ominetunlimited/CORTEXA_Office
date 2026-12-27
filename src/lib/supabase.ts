@@ -4,6 +4,7 @@
    that checks the caller. Never import a service-role key into the browser. */
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { DEMO_MODE } from './config';
+import './recovery'; // must read the address bar before any client is created
 
 const url = (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.trim();
 const key = (import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string | undefined)?.trim();

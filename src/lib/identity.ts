@@ -90,26 +90,23 @@ export async function changePassword(email: string, current: string, next: strin
 /* Password reset. The code is exchanged on a separate client that stores nothing, so the app does
    not treat the person as signed in half way through. The client is kept until the new password is
    accepted, because a code works only once. */
-let recovery: { email: string; client: ReturnType<typeof throwawayClient> } | null = null;
-
 export async function requestPasswordReset(email: string): Promise<Result> {
-  recovery = null;
   const { error } = await supabase().auth.resetPasswordForEmail(email, { redirectTo: window.location.origin });
   return error ? fail(error) : { ok: true };
 }
 
-export async function completePasswordReset(email: string, token: string, next: string): Promise<Result> {
-  if (!recovery || recovery.email !== email) {
-    const client = throwawayClient();
-    const v = await client.auth.verifyOtp({ email, token: token.trim(), type: 'recovery' });
-    if (v.error) return fail(v.error, 'That code is not correct or has expired. Ask for a new one.');
-    recovery = { email, client };
-  }
-  const { error } = await recovery.client.auth.updateUser({ password: next });
+/** Used after the person has followed the emailed link, which signs this browser in for the purpose. */
+export async function completePasswordReset(next: string): Promise<Result> {
+  const { data } = await supabase().auth.getSession();
+  if (!data.session) return { ok: false, error: 'That link has expired. Go back to sign in and ask for a new one.' };
+  const { error } = await supabase().auth.updateUser({ password: next });
   if (error) return fail(error);
-  await recovery.client.auth.signOut({ scope: 'global' });
-  recovery = null;
+  await supabase().auth.signOut({ scope: 'global' });
   return { ok: true };
+}
+
+export async function cancelPasswordReset(): Promise<void> {
+  await supabase().auth.signOut({ scope: 'local' });
 }
 
 export async function resendCode(email: string): Promise<Result> {

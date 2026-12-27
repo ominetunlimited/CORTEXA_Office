@@ -7,7 +7,7 @@ import { Field, RoleBadge, ToastHost, Tabs, Modal } from '../components/ui';
 import { OtpInput, CountrySelect, PasswordMeter, PasswordField, Spinner, Alert } from '../components/authbits';
 import { cx, pad } from '../lib/utils';
 import { maskEmail, OTP_RULES, isValidEmail, checkPassword, COUNTRIES, ORG_TYPE_LIST } from '../lib/security';
-import { requestPasswordReset, completePasswordReset } from '../lib/identity';
+import { requestPasswordReset } from '../lib/identity';
 import { Onboarding } from './Onboarding';
 import signinArt from '../assets/signin-office.webp';
 
@@ -316,12 +316,8 @@ function SignIn({ onRegister, onVerify, onForgot, demoAccounts, demoLogin }: {
 function Forgot({ initialEmail, onBack }: { initialEmail: string; onBack: () => void }) {
   const [email, setEmail] = useState(initialEmail);
   const [sent, setSent] = useState(false);
-  const [code, setCode] = useState('');
-  const [pwd, setPwd] = useState('');
-  const [pwd2, setPwd2] = useState('');
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
-  const [done, setDone] = useState(false);
   const address = email.trim().toLowerCase();
 
   const send = async (e: React.FormEvent) => {
@@ -330,55 +326,28 @@ function Forgot({ initialEmail, onBack }: { initialEmail: string; onBack: () => 
     setErr(''); setBusy(true);
     const r = await requestPasswordReset(address);
     setBusy(false);
-    if (!r.ok) { setErr(r.error ?? 'The code could not be sent. Try again.'); return; }
+    if (!r.ok) { setErr(r.error ?? 'The email could not be sent. Try again.'); return; }
     setSent(true);
   };
-  const save = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!/^[0-9]{6,8}$/.test(code.trim())) { setErr('Enter the code from the email.'); return; }
-    const rule = checkPassword(pwd);
-    if (!rule.ok) { setErr(rule.reason ?? 'Choose a stronger password.'); return; }
-    if (pwd !== pwd2) { setErr('Passwords do not match.'); return; }
-    setErr(''); setBusy(true);
-    const r = await completePasswordReset(address, code, pwd);
-    setBusy(false);
-    if (!r.ok) { setErr(r.error ?? 'The password could not be changed.'); return; }
-    setDone(true);
-  };
-
   return (
     <div>
       <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-[var(--accent)]">Account recovery</p>
       <h2 className="font-display font-extrabold text-[28px] text-ink tracking-[-0.04em] mt-2">Reset your password.</h2>
-      {done ? (
-        <div className="mt-4 space-y-3">
-          <Alert kind="success">Your password has been changed. Sign in with the new one.</Alert>
-          <button type="button" className="btn-primary w-full" onClick={onBack}>Go to sign in</button>
-        </div>
-      ) : !sent ? (
+      {!sent ? (
         <form className="space-y-3.5 mt-4" onSubmit={send} noValidate>
           {err && <Alert>{err}</Alert>}
           <Field label="Your account email" req>
             <input className="input" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />
           </Field>
-          <button type="submit" className="btn-primary w-full" disabled={busy}>{busy ? <><Spinner /> Sending…</> : 'Email me a code'}</button>
+          <button type="submit" className="btn-primary w-full" disabled={busy}>{busy ? <><Spinner /> Sending…</> : 'Email me a reset link'}</button>
           <button type="button" className="btn-ghost w-full" onClick={onBack}>Back to sign in</button>
         </form>
       ) : (
-        <form className="space-y-3.5 mt-4" onSubmit={save} noValidate>
-          <p className="text-[13px] text-ink-soft">If an account exists for {address}, a code is on its way. Check your inbox and spam folder.</p>
-          {err && <Alert>{err}</Alert>}
-          <Field label="Code from the email" req>
-            <input className="input" inputMode="numeric" autoComplete="one-time-code" maxLength={8} value={code} onChange={(e) => setCode(e.target.value)} />
-          </Field>
-          <Field label="New password" req>
-            <PasswordField value={pwd} onChange={setPwd} autoComplete="new-password" />
-            <PasswordMeter pwd={pwd} showHint />
-          </Field>
-          <Field label="Confirm new password" req><PasswordField value={pwd2} onChange={setPwd2} autoComplete="new-password" /></Field>
-          <button type="submit" className="btn-primary w-full" disabled={busy}>{busy ? <><Spinner /> Saving…</> : 'Set new password'}</button>
-          <button type="button" className="btn-ghost w-full" onClick={() => { setSent(false); setCode(''); setErr(''); }}>Send another code</button>
-        </form>
+        <div className="space-y-3.5 mt-4">
+          <p className="text-[13px] text-ink-soft">If an account exists for {address}, an email with a reset link is on its way. Open the link to choose a new password. Check your spam folder too.</p>
+          <button type="button" className="btn-primary w-full" onClick={onBack}>Back to sign in</button>
+          <button type="button" className="btn-ghost w-full" onClick={() => setSent(false)}>Send it again</button>
+        </div>
       )}
     </div>
   );
