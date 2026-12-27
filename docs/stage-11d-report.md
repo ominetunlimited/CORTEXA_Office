@@ -22,7 +22,7 @@ Production mode, live data, sign-up, sign-in, password and storage code, Supabas
 - Guide for moving file storage to R2 (not built).
 
 ## Database
-`20270102090000_one_email_one_organisation.sql`. **Not yet applied to the live project**: the database tool asked for confirmation and none was given in time.
+`20270103090000_one_email_one_organisation.sql`. **Not yet applied to the live project**: the database tool asked for confirmation and none was given in time.
 
 ## Tests
 - Database 1198 passed (5 new). Platform 47 passed. Connectors, type check and build passed.
@@ -36,3 +36,14 @@ Production mode, live data, sign-up, sign-in, password and storage code, Supabas
 - The five duplicate test organisations remain; organisations are not deleted. The first is backfilled with the owner's email when the migration runs.
 - R2 file storage (Stage 11E) not started.
 - Demo code is kept: it is off in production and the automated tests use it.
+
+## Follow-up, 27 December: CORTEXA Word (merged separately in #66)
+
+- **Fixed on live:** the Word migration had not been applied, so saving a Word document failed. It is now applied, and create, save and search were proven on the live database in a rolled-back transaction.
+- **Fixed:** a failed save said "queued locally" when nothing was queued; a document was marked changed just by opening it; an invented "Retention: 7 years" was shown.
+- **Added:** `tests/e2e-word.cjs` (demonstration build) and one database test for the Word save path.
+- **Renumbered:** the one-email migration, which shared a version number with the Word migration.
+- **Not reviewed:** import and export fidelity, printing, the writing checks and mail merge.
+- **Fixed:** the first press of Escape could be ignored by any dialog or side panel.
+- **Correction to this report:** the two offline browser suites were not broken on `main` in the way described above. Leftover preview servers from earlier runs were serving a deleted folder, and the two real causes were the Escape fault (one suite) and a test that never closed a record before signing out (the other). Both now pass (14 and 10 checks).
+- **Still unresolved:** `e2e-loans` and `e2e-subsector` fail intermittently (loans about half the time). The cause has not been established. CI does not run any browser suite.

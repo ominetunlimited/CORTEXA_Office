@@ -3224,6 +3224,17 @@ ok((await fails(`select public.update_billing_profile($1,'a@b.org')`, [delta])) 
   const b = (await q(`select public.create_organisation('Same Name Ltd','business') id`))[0].id;
   ok(!!b && b !== a, 'two organisations may share a name');
   ok((await fails(`select public.update_org_profile($1, p_name => 'Same Name Ltd', p_email => 'FIRST.OWNER@samename.test')`, [b])) !== null, 'an organisation cannot take another organisation\'s email, whatever the capitals');
+
+  // CORTEXA Word: the editor's own file type is accepted and each save refreshes the search text
+  await as(one);
+  const w = (await q(`select * from public.create_document($1,'Word draft','Memo',null,'Internal','draft.cxw.json','application/vnd.cortexa.word+json',10,true)`, [a]))[0];
+  await q(`insert into storage.objects (bucket_id,name,metadata) values ('org-documents',$1,'{"size":10}')`, [w.storage_path]);
+  await q(`select * from public.confirm_document_version($1,10,$2)`, [w.version_id, 'b'.repeat(64)]);
+  const rv = (await q(`select row_version v from public.documents where id=$1`, [w.document_id]))[0].v;
+  const w2 = (await q(`select * from public.add_document_version($1,$2,'save','working','draft.cxw.json','application/vnd.cortexa.word+json',12,true,'quarterly budget words')`, [w.document_id, rv]))[0];
+  await q(`insert into storage.objects (bucket_id,name,metadata) values ('org-documents',$1,'{"size":12}')`, [w2.storage_path]);
+  await q(`select * from public.confirm_document_version($1,12,$2)`, [w2.version_id, 'c'.repeat(64)]);
+  ok((await q(`select body_text b from public.documents where id=$1`, [w.document_id]))[0].b === 'quarterly budget words', 'a saved CORTEXA Word document is searchable by its current text');
   await db.exec('reset role');
 }
 
