@@ -116,6 +116,7 @@ import { WritingIntelligencePanel } from '../shared/WritingIntelligencePanel';
 import { ColorPalettePopover } from '../shared/ColorPalettePopover';
 import { HorizontalRuler, VerticalRuler } from '../shared/DocumentRuler';
 import { printDocument } from '../../print';
+import { PageBand, textToHtml } from '../shared/PageBand';
 import { PageBreakNode, ParagraphFormat } from '../../lib/wordExtensions';
 import {
   FONT_SIZE_PT_OPTIONS,
@@ -214,7 +215,7 @@ export function CortexaWord({ actor, org, doc, onDocUpdated, onDocCreated, onToa
   const [lastSnapshotHtml, setLastSnapshotHtml] = useState(initialPayload.html);
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [zoom, setZoom] = useState(100);
+  const [zoom, setZoom] = useState(() => (window.innerWidth < 860 ? Math.max(40, Math.floor(((window.innerWidth - 20) / 794) * 100)) : 100));
   const [viewMode, setViewMode] = useState<'print' | 'continuous'>('print');
   const [showOutline, setShowOutline] = useState(true);
   const [showLayout, setShowLayout] = useState(false);
@@ -298,7 +299,11 @@ export function CortexaWord({ actor, org, doc, onDocUpdated, onDocCreated, onToa
       Highlight.configure({ multicolor: true }),
       TextAlign.configure({ types: ['heading', 'paragraph'] }),
       Link.configure({ openOnClick: false }),
-      Image.configure({ inline: false, allowBase64: true }),
+      Image.extend({
+        addAttributes() {
+          return { ...this.parent?.(), width: { default: null, parseHTML: (el) => el.style.width || null, renderHTML: (a) => (a.width ? { style: `width: ${a.width}; max-width: 100%` } : {}) } };
+        },
+      }).configure({ inline: false, allowBase64: true }),
       Table.configure({ resizable: true }),
       TableRow,
       TableHeader,
@@ -666,6 +671,7 @@ export function CortexaWord({ actor, org, doc, onDocUpdated, onDocCreated, onToa
         suppressAutocorrectRef.current = false;
       }
       setWarnings(res.warnings);
+      if (res.pageSetup) setPageSetup(res.pageSetup);
       setDirty(true);
       await logAuditEvent(actor, doc.id, doc.orgId, 'word.imported', `Imported ${file.name}.`);
       onToast(`Imported ${file.name}${res.warnings.length ? ` (${res.warnings.length} compatibility notes)` : ''}.`);
@@ -887,7 +893,7 @@ export function CortexaWord({ actor, org, doc, onDocUpdated, onDocCreated, onToa
   return (
     <div className="flex flex-col h-full bg-[#F4F1E8] dark:bg-[#0B081F]">
       {/* Document Header Bar */}
-      <div className="no-print flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 bg-white dark:bg-[#120C34] border-b border-slate-200 dark:border-slate-800">
+      <div className="office-titlebar no-print flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 bg-white dark:bg-[#120C34] border-b border-slate-200 dark:border-slate-800">
         <div className="flex items-center gap-3 min-w-0 flex-1">
           <input
             value={title}
@@ -908,7 +914,7 @@ export function CortexaWord({ actor, org, doc, onDocUpdated, onDocCreated, onToa
           )}
         </div>
 
-        <div className="flex items-center gap-1.5 flex-wrap">
+        <div className="office-actions flex items-center gap-1.5 flex-wrap">
           <input ref={fileInputRef} type="file" accept=".docx,.docm,.odt,.rtf,.html,.htm,.md,.txt" className="hidden" onChange={handleImport} />
           <input ref={imageInputRef} type="file" accept="image/*" className="hidden" onChange={handleImageUpload} />
           <button
@@ -969,7 +975,7 @@ export function CortexaWord({ actor, org, doc, onDocUpdated, onDocCreated, onToa
           <button
             onClick={() => handleSave()}
             disabled={saving || readOnly}
-            className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded bg-[#0B8CD0] text-white hover:bg-[#0977b3] disabled:opacity-40 whitespace-nowrap"
+            className="office-save flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded bg-[#0B8CD0] text-white hover:bg-[#0977b3] disabled:opacity-40 whitespace-nowrap"
           >
             <Save className="w-3.5 h-3.5" /> {saving ? 'Saving...' : 'Save'}
           </button>
@@ -1041,7 +1047,7 @@ export function CortexaWord({ actor, org, doc, onDocUpdated, onDocCreated, onToa
           </div>
 
           {/* Active Tab Toolbar */}
-          <div className="flex items-center gap-1 flex-wrap px-3 py-1.5 min-h-[40px] text-xs">
+          <div className="office-ribbon flex items-center gap-1 flex-wrap px-3 py-1.5 min-h-[40px] text-xs">
             {/* ==================== HOME TAB ==================== */}
             {ribbonTab === 'home' && (
               <>
@@ -1684,7 +1690,7 @@ export function CortexaWord({ actor, org, doc, onDocUpdated, onDocCreated, onToa
                 <button type="button" onClick={() => handleExport('epub')} className="px-2 py-1 rounded hover:bg-slate-200 dark:hover:bg-slate-700">Export EPUB</button>
                 <button type="button" onClick={handleCreateLinkedPdf} className="flex items-center gap-1 px-2 py-1 rounded hover:bg-slate-200 dark:hover:bg-slate-700"><FileOutput className="w-3.5 h-3.5" /> To PDF Record</button>
                 <button type="button" onClick={() => setShowMailMerge(true)} className="flex items-center gap-1 px-2 py-1 rounded hover:bg-slate-200 dark:hover:bg-slate-700"><Mail className="w-3.5 h-3.5" /> Mail Merge</button>
-                <button type="button" onClick={() => printDocument(editor.getHTML(), { header: pageSetup.headerText, footer: pageSetup.footerText })} className="flex items-center gap-1 px-2 py-1 rounded hover:bg-slate-200 dark:hover:bg-slate-700"><Printer className="w-3.5 h-3.5" /> Print</button>
+                <button type="button" onClick={() => printDocument(editor.getHTML(), { header: pageSetup.headerHtml ?? textToHtml(pageSetup.headerText), footer: pageSetup.footerHtml ?? textToHtml(pageSetup.footerText) })} className="flex items-center gap-1 px-2 py-1 rounded hover:bg-slate-200 dark:hover:bg-slate-700"><Printer className="w-3.5 h-3.5" /> Print</button>
               </>
             )}
           </div>
@@ -1801,9 +1807,11 @@ export function CortexaWord({ actor, org, doc, onDocUpdated, onDocCreated, onToa
             />
           )}
 
-          <div className="flex-1 overflow-auto p-6 md:p-8 flex justify-center items-start">
+          <div className="flex-1 overflow-auto p-2 md:p-8 flex items-start" style={{ justifyContent: 'safe center' }}>
             {viewMode === 'print' && showRuler && (
               <VerticalRuler
+                readOnly={readOnly}
+                onChangeMargins={({ topMm, bottomMm }) => { updateCustomMargin({ top: topMm, bottom: bottomMm }); setDirty(true); }}
                 paperHeightPx={paperDim.pxH}
                 heightMm={paperDim.heightMm}
                 topMarginMm={activeMarginsMm.top}
@@ -1817,6 +1825,7 @@ export function CortexaWord({ actor, org, doc, onDocUpdated, onDocCreated, onToa
               dir={pageSetup.textDirection || 'ltr'}
               className={`print-sheet cortexa-word-shell relative shadow-sm border border-slate-300 dark:border-slate-700 h-fit transition-transform origin-top ${
                 pageSetup.lineNumbers ? 'cortexa-line-numbers' : ''
+              } ${pageSetup.imported ? 'cortexa-imported' : ''
               } ${pageSetup.theme ? `cortexa-theme-${pageSetup.theme}` : ''}`}
               style={{
                 width: viewMode === 'continuous' ? '100%' : `${paperDim.pxW}px`,
@@ -1828,7 +1837,8 @@ export function CortexaWord({ actor, org, doc, onDocUpdated, onDocCreated, onToa
                 paddingBottom: `${Math.round(activeMarginsMm.bottom * MM_TO_PX)}px`,
                 paddingLeft: `${Math.round(activeMarginsMm.left * MM_TO_PX)}px`,
                 paddingRight: `${Math.round(activeMarginsMm.right * MM_TO_PX)}px`,
-                transform: zoom !== 100 ? `scale(${zoom / 100})` : undefined,
+                zoom: zoom / 100,
+                flexShrink: 0,
                 columnCount: pageSetup.columns,
                 columnGap: pageSetup.columns > 1 ? '2rem' : undefined,
                 textIndent: pageSetup.firstLineIndentMm ? `${Math.round(pageSetup.firstLineIndentMm * MM_TO_PX)}px` : undefined,
@@ -1847,24 +1857,16 @@ export function CortexaWord({ actor, org, doc, onDocUpdated, onDocCreated, onToa
                 </div>
               )}
 
-              {viewMode === 'print' && pageSetup.headerText && (
-                <div className="pb-3 mb-5 border-b border-slate-200 flex items-center justify-between text-[11px] text-slate-500">
-                  <span>{pageSetup.headerText}</span>
-                  <span className="tabular-nums">{doc.referenceNumber}</span>
-                </div>
+              {viewMode === 'print' && (
+                <PageBand label="Header" readOnly={readOnly} html={pageSetup.headerHtml ?? textToHtml(pageSetup.headerText)} onChange={(headerHtml, headerText) => { setPageSetup((p) => ({ ...p, headerHtml, headerText })); setDirty(true); }} />
               )}
 
               <div className="relative z-10" style={{ fontFamily: activeFontSpec.cssStack }}>
                 <EditorContent editor={editor} />
               </div>
 
-              {viewMode === 'print' && (pageSetup.footerText || pageSetup.showPageNumbers) && (
-                <div className="pt-3 mt-10 border-t border-slate-200 flex items-center justify-between text-[11px] text-slate-500 tabular-nums">
-                  <span>{pageSetup.footerText}</span>
-                  {pageSetup.showPageNumbers && (
-                    <span>{pageSetup.paperSize} · {Math.round(paperDim.widthMm)}×{Math.round(paperDim.heightMm)} mm · Page 1 of {estPages}</span>
-                  )}
-                </div>
+              {viewMode === 'print' && (
+                <PageBand label="Footer" readOnly={readOnly} html={pageSetup.footerHtml ?? textToHtml(pageSetup.footerText)} onChange={(footerHtml, footerText) => { setPageSetup((p) => ({ ...p, footerHtml, footerText })); setDirty(true); }} />
               )}
             </div>
           </div>
@@ -1975,10 +1977,10 @@ export function CortexaWord({ actor, org, doc, onDocUpdated, onDocCreated, onToa
               </div>
             </div>
             <Field label="Header Text">
-              <input value={pageSetup.headerText} onChange={(e) => { setPageSetup((p) => ({ ...p, headerText: e.target.value })); setDirty(true); }} className="input-cls" />
+              <input value={pageSetup.headerText} onChange={(e) => { setPageSetup((p) => ({ ...p, headerText: e.target.value, headerHtml: undefined })); setDirty(true); }} className="input-cls" />
             </Field>
             <Field label="Footer Text">
-              <input value={pageSetup.footerText} onChange={(e) => { setPageSetup((p) => ({ ...p, footerText: e.target.value })); setDirty(true); }} className="input-cls" />
+              <input value={pageSetup.footerText} onChange={(e) => { setPageSetup((p) => ({ ...p, footerText: e.target.value, footerHtml: undefined })); setDirty(true); }} className="input-cls" />
             </Field>
             <Field label="Watermark">
               <input value={pageSetup.watermark} placeholder="e.g. DRAFT, CONFIDENTIAL" onChange={(e) => { setPageSetup((p) => ({ ...p, watermark: e.target.value })); setDirty(true); }} className="input-cls" />

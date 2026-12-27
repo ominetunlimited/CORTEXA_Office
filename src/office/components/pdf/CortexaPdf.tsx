@@ -463,7 +463,7 @@ export function CortexaPdf({ actor, org, doc, onDocUpdated, onDocCreated, onToas
   return (
     <div className="flex flex-col h-full bg-[#F4F1E8] dark:bg-[#0B081F]">
       {/* Header Toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2 bg-white dark:bg-[#120C34] border-b border-slate-200 dark:border-slate-800">
+      <div className="office-titlebar flex flex-wrap items-center justify-between gap-2 px-4 py-2 bg-white dark:bg-[#120C34] border-b border-slate-200 dark:border-slate-800">
         <div className="flex items-center gap-3 min-w-0 flex-1">
           <div className="min-w-0">
             <div className="text-sm font-semibold text-[#170F42] dark:text-[#F4F1E8] truncate">{doc.title}</div>
@@ -484,7 +484,7 @@ export function CortexaPdf({ actor, org, doc, onDocUpdated, onDocCreated, onToas
             {orientation === 'portrait' ? 'Portrait' : 'Landscape'}
           </button>
         </div>
-        <div className="flex items-center gap-1.5 flex-wrap">
+        <div className="office-actions flex items-center gap-1.5 flex-wrap">
           <input ref={uploadRef} type="file" accept=".pdf" className="hidden" onChange={handleOpenPdf} />
           <input ref={mergeRef} type="file" accept=".pdf" multiple className="hidden" onChange={handleMerge} />
           <input ref={compareRef} type="file" accept=".pdf" className="hidden" onChange={handleCompare} />
@@ -498,7 +498,7 @@ export function CortexaPdf({ actor, org, doc, onDocUpdated, onDocCreated, onToas
           <button onClick={() => setShowSaveAs(true)} className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded border border-slate-300 dark:border-slate-700 whitespace-nowrap">
             <Copy className="w-3.5 h-3.5" /> Save As...
           </button>
-          <button onClick={() => handleSaveRecord()} className="flex items-center gap-1 px-3 py-1.5 text-xs font-semibold rounded bg-[#0B8CD0] text-white whitespace-nowrap">
+          <button onClick={() => handleSaveRecord()} className="office-save flex items-center gap-1 px-3 py-1.5 text-xs font-semibold rounded bg-[#0B8CD0] text-white whitespace-nowrap">
             <Save className="w-3.5 h-3.5" /> Save
           </button>
           
@@ -537,7 +537,7 @@ export function CortexaPdf({ actor, org, doc, onDocUpdated, onDocCreated, onToas
       </div>
 
       {/* Active Ribbon Content */}
-      <div className="flex items-center gap-1.5 flex-wrap px-3 py-1.5 bg-[#FAF9F5] dark:bg-[#170F42] border-b border-slate-200 dark:border-slate-800 text-xs min-h-[40px]">
+      <div className="office-ribbon flex items-center gap-1.5 flex-wrap px-3 py-1.5 bg-[#FAF9F5] dark:bg-[#170F42] border-b border-slate-200 dark:border-slate-800 text-xs min-h-[40px]">
         {ribbonTab === 'home' && (
           <>
             <button onClick={() => uploadRef.current?.click()} className="flex items-center gap-1 px-2 py-1 rounded hover:bg-slate-200 dark:hover:bg-slate-700">

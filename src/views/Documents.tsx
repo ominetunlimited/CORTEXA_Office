@@ -73,7 +73,7 @@ function DocumentsList() {
 
   return (
     <div>
-      {editorId && <Suspense fallback={null}><OfficeEditor docId={editorId} onClose={() => setEditorId(null)} onOpen={setEditorId} /></Suspense>}
+      {editorId && <Suspense fallback={null}><OfficeEditor startEditing docId={editorId} onClose={() => setEditorId(null)} onOpen={setEditorId} /></Suspense>}
       {canUser('create') && <div className="flex justify-end gap-2 mb-2"><button className="btn-ghost btn-sm" disabled={starting} onClick={() => void newSpreadsheet()}><IcEdit size={13} /> New spreadsheet</button><button className="btn-primary btn-sm" disabled={starting} onClick={() => void newWordDocument()}><IcEdit size={13} /> New Word document</button></div>}
       <PageHead kicker="Records vault" title="Institutional documents"
         sub="Policies, minutes, contracts, scans and memos — versioned, security-classified and searchable, including OCR text.">

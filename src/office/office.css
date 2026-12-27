@@ -218,6 +218,38 @@
   min-height: 540px;
 }
 
+/* The page is paper: keep it white in dark mode, as Word does. */
+.office-original .docx-wrapper { background: transparent; padding: 16px; }
+.office-original section.docx { color: #000; background: #fff; }
+/* Phones and small tablets: panels float over the page instead of squeezing it; controls stay reachable. */
+.office-editor { padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); overscroll-behavior: contain; }
+@media (max-width: 767px) {
+  .office-editor aside:not(.hidden) { position: absolute; top: 0; bottom: 0; right: 0; z-index: 30; max-width: 85vw; box-shadow: -8px 0 24px rgb(0 0 0 / 0.18); }
+  .office-editor .cortexa-ruler, .office-editor [data-ruler] { display: none; }
+  /* One swipeable row each, as phone office apps do, so the page gets the screen. */
+  .office-editor .office-titlebar { padding: 6px 10px; gap: 6px; }
+  .office-editor .office-actions, .office-editor .office-ribbon { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; max-width: 100%; }
+  .office-editor .office-actions > *, .office-editor .office-ribbon > * { flex-shrink: 0; }
+  .office-editor .office-save { order: -1; } /* Save is always the first thing in reach */
+  /* Menus opened from a scrolling row must not be clipped by it. */
+  .office-editor .office-actions > .relative > .absolute, .office-editor .office-ribbon > .relative > .absolute, .office-editor .office-ribbon .relative > .absolute { position: fixed; top: auto; bottom: 8px; left: 8px; right: 8px; width: auto; max-height: 60vh; overflow: auto; z-index: 40; }
+  .office-editor input, .office-editor select, .office-editor textarea { font-size: 16px; } /* stops iOS zooming in on focus */
+}
+/* An imported document keeps its own spacing: none of the editor's defaults. */
+.cortexa-imported .cortexa-prose { line-height: 1.18; min-height: 0; }
+.cortexa-imported .cortexa-prose :is(p, h1, h2, h3, h4, ul, ol, table, blockquote) { margin: 0; letter-spacing: normal; }
+.cortexa-imported .cortexa-prose :is(td, th) { padding: 0 7px; vertical-align: top; }
+.cortexa-imported .cortexa-prose ul, .cortexa-imported .cortexa-prose ol { padding-left: 48px; }
+.cortexa-band { min-height: 1.4em; font-size: 11px; line-height: 1.3; }
+.cortexa-band p { margin: 0; }
+.cortexa-band[contenteditable='true'] { outline: 1px dashed transparent; outline-offset: 3px; }
+.cortexa-band[contenteditable='true']:is(:hover, :focus) { outline-color: #0B8CD0; }
+.cortexa-band:empty::before { content: attr(data-placeholder); color: #9a97ad; }
+.cortexa-band[contenteditable='true']:empty:not(:hover, :focus)::before { opacity: 0.6; }
+/* Read mode: nothing that changes the document is on screen. */
+.office-reading .office-ribbon, .office-reading .office-titlebar, .office-reading .cortexa-ruler, .office-reading [role='slider'] { display: none !important; }
+/* Screen tone: an ash-white page that is easier on the eyes. Display only; files and print are untouched. */
+.office-ash :is(.cortexa-word-shell, section.docx, .office-pdf-page, canvas, table) { filter: brightness(0.9) sepia(0.08); }
 #office-print { display: none; }
 @media print {
   body.printing-office > :not(#office-print) { display: none !important; }

@@ -8,18 +8,22 @@ export async function importWorkbookFile(file: File): Promise<{ workbook: Workbo
   const warnings: string[] = [];
   const name = file.name.toLowerCase();
   const data = await file.arrayBuffer();
+  if (name.endsWith('.xlsx') || name.endsWith('.xlsm')) return (await import('./xlsxStyled')).importXlsx(data);
   const wb = XLSX.read(data, { type: 'array', cellFormula: true });
 
   if (!wb.SheetNames.length) {
     throw new Error('No worksheets found in the uploaded file.');
   }
 
-  const sheets: SheetData[] = wb.SheetNames.slice(0, 12).map((sheetName, idx) => {
+  if (wb.SheetNames.length > 12 || wb.SheetNames.some((n) => { const r = XLSX.utils.decode_range(wb.Sheets[n]['!ref'] || 'A1'); return r.e.r >= 2000 || r.e.c >= 60; }))
+    throw new Error('This file is too large to edit here. Download it and use a desktop program.');
+
+  const sheets: SheetData[] = wb.SheetNames.map((sheetName, idx) => {
     const ws = wb.Sheets[sheetName];
     const cells: Record<string, string> = {};
     const range = XLSX.utils.decode_range(ws['!ref'] || 'A1:A1');
-    const maxR = Math.min(range.e.r, 100);
-    const maxC = Math.min(range.e.c, 25);
+    const maxR = range.e.r;
+    const maxC = range.e.c;
 
     for (let r = 0; r <= maxR; r++) {
       for (let c = 0; c <= maxC; c++) {
@@ -32,10 +36,6 @@ export async function importWorkbookFile(file: File): Promise<{ workbook: Workbo
           cells[ref] = String(cell.v);
         }
       }
-    }
-
-    if (range.e.r > 100 || range.e.c > 25) {
-      warnings.push(`Sheet "${sheetName}" was bounded to 101 rows × 26 columns for browser responsiveness.`);
     }
 
     return {

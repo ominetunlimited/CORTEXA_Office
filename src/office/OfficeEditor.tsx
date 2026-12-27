@@ -5,7 +5,9 @@ import * as docsvc from '../lib/docs-service';
 import type { DocumentRecord } from '../lib/types';
 import { CortexaWord } from './components/word/CortexaWord';
 import { DEFAULT_WORD_PAGE_SETUP } from './data/templates';
-import { importWordFile } from './lib/wordInterop';
+import { importWordFile, triggerDownload } from './lib/wordInterop';
+import DocxView from './DocxView';
+import PdfView from './PdfView';
 import { CortexaSheet } from './components/sheet/CortexaSheet';
 import { CortexaPdf } from './components/pdf/CortexaPdf';
 import { importWorkbookFile } from './lib/sheetInterop';
@@ -20,10 +22,10 @@ const toBase64 = (bytes: Uint8Array) => {
   return btoa(out);
 };
 const fromBase64 = (b64: string) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
-const wordBody = (html: string) => JSON.stringify({ html, pageSetup: DEFAULT_WORD_PAGE_SETUP, trackedChanges: [] });
+const wordBody = (html: string, pageSetup = DEFAULT_WORD_PAGE_SETUP) => JSON.stringify({ html, pageSetup, trackedChanges: [] });
 
 /** Turns whatever the record holds into the editor's body: our own format, or an imported office file. */
-async function loadBody(d: DocumentRecord, kind: EditorKind): Promise<{ body: string; warnings: string[] }> {
+async function loadBody(d: DocumentRecord, kind: EditorKind): Promise<{ body: string; warnings: string[]; original?: ArrayBuffer }> {
   if (d.editorContent) return { body: d.editorContent, warnings: [] };
   const versionId = (d as Partial<docsvc.ServerDoc>).currentVersionId;
   if (versionId && d.storageKey) {
@@ -37,9 +39,11 @@ async function loadBody(d: DocumentRecord, kind: EditorKind): Promise<{ body: st
       return { body: JSON.stringify({ sourceName: d.fileName, pageCount: 1, annotations: [], inlinePdfBase64: toBase64(bytes) }), warnings: [] };
     }
     const file = new File([await res.blob()], d.fileName);
+    // Word files are shown as they arrived first; conversion happens only if the person chooses to edit.
+    if (/\.docx$/i.test(d.fileName)) return { body: '', warnings: [], original: await file.arrayBuffer() };
     if (kind === 'sheet') { const r = await importWorkbookFile(file); return { body: JSON.stringify(r.workbook), warnings: r.warnings }; }
     const r = await importWordFile(file);
-    return { body: wordBody(r.html), warnings: r.warnings };
+    return { body: wordBody(r.html, r.pageSetup), warnings: r.warnings };
   }
   if (kind !== 'word') throw new Error('This record has no stored file to open.');
   const p = document.createElement('div');
@@ -62,12 +66,22 @@ const fileFor = (kind: EditorKind, title: string, body: string) => {
   return kind === 'sheet' ? new File([body], `${name}${SHEET_EXT}`, { type: SHEET_MIME }) : new File([body], `${name}${WORD_EXT}`, { type: WORD_MIME });
 };
 
-export default function OfficeEditor({ docId, onClose, onOpen }: { docId: string; onClose: () => void; onOpen: (id: string) => void }) {
+export default function OfficeEditor({ docId, onClose, onOpen, startEditing }: { docId: string; onClose: () => void; onOpen: (id: string) => void; startEditing?: boolean }) {
   const { db, me, backend, canUser, toast, addDocument, saveEditorVersion } = useStore();
   const record = db.documents.find((d) => d.id === docId);
   const org = db.orgs.find((o) => o.id === me?.orgId);
   const [doc, setDoc] = useState<OfficeDocument | null>(null);
   const [error, setError] = useState('');
+  const [original, setOriginal] = useState<ArrayBuffer | null>(null);
+  // Existing records open for reading; only a brand-new one starts in edit.
+  const [editing, setEditing] = useState(!!startEditing);
+  const [reload, setReload] = useState(0);
+  const [ash, setAsh] = useState(() => { try { return localStorage.getItem('cortexa.screen') === 'ash'; } catch { return false; } });
+  const toggleAsh = () => setAsh((v) => { try { localStorage.setItem('cortexa.screen', v ? 'white' : 'ash'); } catch { /* private mode */ } return !v; });
+  const first = useRef(docId);
+  useEffect(() => { if (first.current !== docId) { first.current = docId; setEditing(false); } }, [docId]);
+  const mayEdit = canUser('create') && !!record && !record.archived && !db.approvals.some((a) => a.recordId === docId && a.overall === 'Pending') && !(record.lock && record.lock.userId !== me?.id);
+  const isEditing = editing && mayEdit;
   const rowVersion = useRef(0);
   const records = useRef(db.documents); records.current = db.documents;
   const [kind, setKind] = useState<EditorKind>('word');
@@ -90,15 +104,35 @@ export default function OfficeEditor({ docId, onClose, onOpen }: { docId: string
     if (!d) { setError('That document is not available to you.'); return; }
     rowVersion.current = (d as Partial<docsvc.ServerDoc>).rowVersion ?? 0;
     const as = editorFor(d.mime, d.fileName) ?? 'word';
-    setKind(as); setDoc(null); setError('');
-    loadBody(d, as).then(({ body, warnings }) => {
+    setKind(as); setDoc(null); setError(''); setOriginal(null);
+    loadBody(d, as).then(({ body, warnings, original: file }) => {
       if (!live) return;
+      if (file) { setOriginal(file); return; }
       setDoc(toOffice(d, body, as));
       if (warnings.length) toast(`Imported with ${warnings.length} compatibility notes. The original file stays in the version history.`, 'info');
     }).catch((e) => live && setError((e as Error).message));
     return () => { live = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [docId]);
+  }, [docId, reload]);
+
+  const editCopy = async () => {
+    const d = records.current.find((x) => x.id === docId);
+    if (!d || !original) return;
+    try {
+      const r = await importWordFile(new File([original], d.fileName));
+      setDoc(toOffice(d, wordBody(r.html, r.pageSetup), 'word'));
+      setOriginal(null);
+      setEditing(true);
+      toast('Editing a converted copy. The original stays in the version history.', 'info');
+    } catch (e) { setError((e as Error).message); }
+  };
+
+  async function setMode(edit: boolean) {
+    if (edit === isEditing) return;
+    if (edit) { if (original) await editCopy(); else setEditing(true); return; }
+    if (!window.confirm('Switch to Read? Unsaved changes will be lost.')) return;
+    setEditing(false); setReload((n) => n + 1); // show what is actually stored
+  }
 
   setEditorHost({
     save: async (current, title, body, note) => {
@@ -133,17 +167,32 @@ export default function OfficeEditor({ docId, onClose, onOpen }: { docId: string
   const officeOrg = useMemo(() => ({ id: org?.id ?? '', name: org?.name ?? '', code: '', letterheadLine1: org?.name ?? '', retentionYears: 7, aiAssistEnabled: false }) as unknown as Organisation, [org?.id, org?.name]);
 
   return createPortal(
-    <div ref={dialog} tabIndex={-1} className="fixed inset-0 z-[60] bg-paper flex flex-col" role="dialog" aria-modal="true" aria-label={`CORTEXA ${EDITOR_NAME[kind]}`}>
-      <div className="flex items-center justify-between border-b border-line px-3 py-2">
-        <span className="font-bold text-sm">CORTEXA {EDITOR_NAME[kind]}</span>
-        <button className="btn-ghost btn-sm" onClick={() => { if (window.confirm('Close the editor? Unsaved changes will be lost.')) onClose(); }}>Close</button>
+    <div ref={dialog} tabIndex={-1} className={`office-editor ${isEditing ? '' : 'office-reading'} ${ash ? 'office-ash' : ''} fixed inset-0 z-[60] bg-paper flex flex-col`} role="dialog" aria-modal="true" aria-label={`CORTEXA ${EDITOR_NAME[kind]}`}>
+      <div className="flex items-center gap-2 border-b border-line px-3 py-2">
+        <span className="mr-auto truncate font-bold text-sm">CORTEXA {EDITOR_NAME[kind]}<span className="hidden sm:inline font-normal text-ink-soft"> · {record?.title}</span></span>
+        <div role="group" aria-label="Mode" className="flex rounded-lg border border-line p-0.5">
+          <button aria-pressed={!isEditing} className={`btn-sm ${!isEditing ? 'btn-primary' : 'btn-ghost'}`} onClick={() => void setMode(false)}>Read</button>
+          <button aria-pressed={isEditing} disabled={!mayEdit} title={mayEdit ? '' : 'You cannot edit this record at the moment'} className={`btn-sm ${isEditing ? 'btn-primary' : 'btn-ghost'}`} onClick={() => void setMode(true)}>Edit</button>
+        </div>
+        <button className="btn-ghost btn-sm" aria-pressed={ash} aria-label="Ash-white screen" title={ash ? 'Bright white screen' : 'Ash-white screen'} onClick={toggleAsh}>🔆</button>
+        <button className="btn-ghost btn-sm" onClick={() => { if (!isEditing || window.confirm('Close the editor? Unsaved changes will be lost.')) onClose(); }}>Close</button>
       </div>
       <div className="flex-1 min-h-0 overflow-auto">
         {error ? <p role="alert" className="p-6 text-sm text-red-700">{error}</p>
+          : original ? (
+            <div className="flex h-full flex-col">
+              <div className="flex items-center gap-2 border-b border-line px-3 py-1.5 text-xs">
+                <span className="mr-auto">Original file, read only</span>
+                <button className="btn-ghost btn-sm" onClick={() => triggerDownload(new Blob([original]), record?.fileName ?? 'document.docx')}>Download original</button>
+              </div>
+              <div className="min-h-0 flex-1"><DocxView data={original} /></div>
+            </div>
+          )
+          : doc && kind === 'pdf' && !isEditing ? <PdfView bytes={fromBase64(JSON.parse(doc.bodyContent).inlinePdfBase64)} />
           : !doc ? <p className="p-6 text-sm text-ink-soft">Opening document…</p>
           : (() => {
             const Editor = kind === 'sheet' ? CortexaSheet : kind === 'pdf' ? CortexaPdf : CortexaWord;
-            return <Editor key={doc.id} actor={actor} org={officeOrg} doc={doc} onToast={(m: string) => toast(m, 'info')} onDocUpdated={setDoc}
+            return <Editor key={`${doc.id}-${isEditing}`} actor={actor} org={officeOrg} doc={isEditing ? { ...doc, isLocked: false } : { ...doc, isLocked: true }} onToast={(m: string) => toast(m, 'info')} onDocUpdated={setDoc}
               onDocCreated={(next: OfficeDocument) => { if (next.id !== docId) onOpen(next.id); }} />;
           })()}
       </div>
