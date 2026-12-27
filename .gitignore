@@ -14,3 +14,4 @@ supabase/.temp/
 shells/capacitor/android/app/google-services.json
 # CORTEXA Scan Bridge program output
 bridge/out/
+public/ocr/

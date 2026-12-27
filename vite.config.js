@@ -5,6 +5,8 @@ import tailwindcss from "@tailwindcss/vite";
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   build: {
+    // fonts must stay as files: the security policy refuses fonts inlined as data: addresses
+    assetsInlineLimit: (file) => (/\.(woff2?|ttf)$/i.test(file) ? false : undefined),
     rollupOptions: {
       output: {
         /* stable vendor chunks: they change rarely, so returning visitors keep them cached across releases */

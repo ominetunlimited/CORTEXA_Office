@@ -1,7 +1,7 @@
 import { EDITOR_NAME, editorFor, isNative, SHEET_EXT, SHEET_MIME, WORD_EXT, WORD_MIME } from '../office/format';
 import { ExternalEdit } from '../components/ExternalEdit';
 import { DocumentCloud } from '../components/CloudStorage';
-import React, { useMemo, useState, lazy, Suspense } from 'react';
+import React, { useMemo, useState, lazy, Suspense, useRef } from 'react';
 import { useStore, canSee } from '../lib/store';
 import { IssueDocuments } from '../components/IssueDocuments';
 import { Tabs, PageHead, Chip, EmptyState, Drawer, KV, Avatar, Field, Modal, Confirm, Hi, Seg } from '../components/ui';
@@ -30,6 +30,21 @@ function DocumentsList() {
   const { db, me, users, departments, route, nav, canUser, backend, addDocument } = useStore();
   const [editorId, setEditorId] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);
+  const [templates, setTemplates] = useState(false);
+  const [readFirst, setReadFirst] = useState(false); // an uploaded PDF opens for reading; new work opens for editing
+  const pdfInput = useRef<HTMLInputElement>(null);
+  const openPdf = async (file?: File) => {
+    if (!file) return;
+    const made = await addDocument({ title: file.name.replace(/\.pdf$/i, ''), category: 'Other', security: 'Internal', fileName: file.name, file, mime: 'application/pdf', sizeKb: Math.ceil(file.size / 1024) });
+    if (made) { if (backend) { setReadFirst(true); setEditorId(made.id); } else window.alert('The demonstration keeps no file contents. Sign in to your workspace to open PDFs.'); }
+  };
+  const fromTemplate = async (t: { kind: 'word' | 'sheet'; title: string; body: string }) => {
+    setTemplates(false);
+    const mime = t.kind === 'sheet' ? SHEET_MIME : WORD_MIME;
+    const file = new File([t.body], `${t.title}${t.kind === 'sheet' ? SHEET_EXT : WORD_EXT}`, { type: mime });
+    const made = await addDocument({ title: t.title, category: t.kind === 'sheet' ? 'Financial' : 'Memo', security: 'Internal', fileName: file.name, file, mime, sizeKb: Math.ceil(file.size / 1024), editorContent: backend ? undefined : t.body });
+    if (made) { setReadFirst(false); setEditorId(made.id); }
+  };
   const newSpreadsheet = async () => {
     setStarting(true);
     try {
@@ -73,8 +88,9 @@ function DocumentsList() {
 
   return (
     <div>
-      {editorId && <Suspense fallback={null}><OfficeEditor startEditing docId={editorId} onClose={() => setEditorId(null)} onOpen={setEditorId} /></Suspense>}
-      {canUser('create') && <div className="flex justify-end gap-2 mb-2"><button className="btn-ghost btn-sm" disabled={starting} onClick={() => void newSpreadsheet()}><IcEdit size={13} /> New spreadsheet</button><button className="btn-primary btn-sm" disabled={starting} onClick={() => void newWordDocument()}><IcEdit size={13} /> New Word document</button></div>}
+      {templates && <Suspense fallback={null}><TemplatePicker orgName={db.orgs.find((o) => o.id === me?.orgId)?.name ?? ''} userName={me?.name ?? ''} onClose={() => setTemplates(false)} onPick={(x) => void fromTemplate(x)} /></Suspense>}
+      {editorId && <Suspense fallback={null}><OfficeEditor startEditing={!readFirst} docId={editorId} onClose={() => setEditorId(null)} onOpen={setEditorId} /></Suspense>}
+      {canUser('create') && <div className="flex flex-wrap justify-end gap-2 mb-2"><input ref={pdfInput} type="file" accept="application/pdf,.pdf" className="hidden" aria-label="PDF file" onChange={(e) => { void openPdf(e.target.files?.[0]); e.target.value = ''; }} /><button className="btn-ghost btn-sm" onClick={() => pdfInput.current?.click()}><IcEdit size={13} /> Open a PDF</button><button className="btn-ghost btn-sm" onClick={() => setTemplates(true)}><IcEdit size={13} /> From template</button><button className="btn-ghost btn-sm" disabled={starting} onClick={() => void newSpreadsheet()}><IcEdit size={13} /> New spreadsheet</button><button className="btn-primary btn-sm" disabled={starting} onClick={() => void newWordDocument()}><IcEdit size={13} /> New Word document</button></div>}
       <PageHead kicker="Records vault" title="Institutional documents"
         sub="Policies, minutes, contracts, scans and memos — versioned, security-classified and searchable, including OCR text.">
         <button className="btn-ghost" onClick={() => nav({ name: 'scan' })}><IcScan size={15} /> Scan</button>
@@ -140,6 +156,7 @@ function DocumentsList() {
 }
 
 const OfficeEditor = lazy(() => import('../office/OfficeEditor'));
+const TemplatePicker = lazy(() => import('../office/TemplatePicker'));
 
 /* ── detail ──────────────────────────────────────────────────────────── */
 function DocDetail({ d, onClose }: { d: DocumentRecord; onClose: () => void }) {
