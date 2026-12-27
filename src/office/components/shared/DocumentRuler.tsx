@@ -89,21 +89,21 @@ export function HorizontalRuler({
   };
 
   return (
-    <div className="cortexa-ruler no-print sticky top-0 z-20 flex justify-center bg-[#EBE8DE] dark:bg-[#100B2C] border-b border-slate-300 dark:border-slate-700 py-1 px-6 select-none overflow-hidden">
+    <div className="cortexa-ruler no-print sticky top-0 z-20 flex justify-center bg-slate-100 dark:bg-paper border-b border-slate-300 dark:border-line py-1 px-6 select-none overflow-hidden">
       <div
         ref={rulerRef}
         style={{ width: `${scaledWidth}px` }}
-        className="relative h-6 bg-white dark:bg-[#1A1344] border border-slate-300 dark:border-slate-700 shadow-xs shrink-0"
+        className="relative h-6 bg-white dark:bg-line-soft border border-slate-300 dark:border-line shadow-xs shrink-0"
       >
         {/* Left margin band */}
         <div
           style={{ width: `${leftPx}px` }}
-          className="absolute inset-y-0 left-0 bg-slate-200/80 dark:bg-slate-800/80"
+          className="absolute inset-y-0 left-0 bg-slate-200/80 dark:bg-line-soft/80"
         />
         {/* Right margin band */}
         <div
           style={{ width: `${rightPx}px` }}
-          className="absolute inset-y-0 right-0 bg-slate-200/80 dark:bg-slate-800/80"
+          className="absolute inset-y-0 right-0 bg-slate-200/80 dark:bg-line-soft/80"
         />
 
         {/* Tick marks */}
@@ -114,7 +114,7 @@ export function HorizontalRuler({
             className="absolute bottom-0 flex flex-col items-center pointer-events-none"
           >
             {t.label && (
-              <span className="text-[9px] leading-none text-slate-500 dark:text-slate-400 font-mono mb-0.5 -translate-x-1/2">
+              <span className="text-[9px] leading-none text-slate-500 dark:text-ink-soft font-mono mb-0.5 -translate-x-1/2">
                 {t.label}
               </span>
             )}
@@ -124,7 +124,7 @@ export function HorizontalRuler({
                   ? 'h-2.5 bg-slate-500 dark:bg-slate-400'
                   : t.kind === 'half'
                     ? 'h-1.5 bg-slate-400 dark:bg-slate-500'
-                    : 'h-1 bg-slate-300 dark:bg-slate-600'
+                    : 'h-1 bg-slate-300 dark:bg-line'
               }`}
             />
           </div>
@@ -213,10 +213,10 @@ export function VerticalRuler({
   return (
     <div
       style={{ height: `${scaledHeight}px` }}
-      className="no-print hidden md:block relative w-5 shrink-0 bg-white dark:bg-[#1A1344] border border-slate-300 dark:border-slate-700 select-none mr-2"
+      className="no-print hidden md:block relative w-5 shrink-0 bg-white dark:bg-line-soft border border-slate-300 dark:border-line select-none mr-2"
     >
-      <div style={{ height: `${topPx}px` }} className="absolute inset-x-0 top-0 bg-slate-200/80 dark:bg-slate-800/80" />
-      <div style={{ height: `${bottomPx}px` }} className="absolute inset-x-0 bottom-0 bg-slate-200/80 dark:bg-slate-800/80" />
+      <div style={{ height: `${topPx}px` }} className="absolute inset-x-0 top-0 bg-slate-200/80 dark:bg-line-soft/80" />
+      <div style={{ height: `${bottomPx}px` }} className="absolute inset-x-0 bottom-0 bg-slate-200/80 dark:bg-line-soft/80" />
       {!readOnly && onChangeMargins && handle('top', topPx)}
       {!readOnly && onChangeMargins && handle('bottom', bottomPx)}
       {Array.from({ length: totalMajors + 1 }, (_, i) => {
@@ -224,7 +224,7 @@ export function VerticalRuler({
         return (
           <div key={i} style={{ top: `${pos}px` }} className="absolute right-0 flex items-center -translate-y-1/2">
             {i > 0 && i % 2 === 0 && (
-              <span className="text-[8px] font-mono text-slate-500 dark:text-slate-400 pr-0.5 leading-none">{i}</span>
+              <span className="text-[8px] font-mono text-slate-500 dark:text-ink-soft pr-0.5 leading-none">{i}</span>
             )}
             <span className="w-1.5 h-px bg-slate-400 dark:bg-slate-500" />
           </div>

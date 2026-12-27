@@ -64,25 +64,25 @@ export function SaveAsModal({ open, actor, org, doc, liveBodyContent, onClose, o
 
   return (
     <div className="fixed inset-0 z-50 bg-black/45 flex items-center justify-center p-4">
-      <div className="max-w-lg w-full bg-white dark:bg-[#120C34] rounded-lg border border-slate-200 dark:border-slate-700 p-5 space-y-4">
+      <div className="max-w-lg w-full bg-white dark:bg-card rounded-lg border border-slate-200 dark:border-line p-5 space-y-4">
         <div className="flex items-center justify-between">
           <div>
-            <h3 className="text-sm font-semibold text-[#170F42] dark:text-[#F4F1E8]">Save As / Export Copy</h3>
+            <h3 className="text-sm font-semibold text-[#170F42] dark:text-ink">Save As / Export Copy</h3>
             <p className="text-xs text-slate-500">Original record {doc.referenceNumber} remains untouched.</p>
           </div>
           <button onClick={onClose} aria-label="Close"><X className="w-4 h-4 text-slate-400" /></button>
         </div>
 
-        <div className="grid grid-cols-2 gap-1 p-1 rounded-md bg-slate-100 dark:bg-[#170F42] text-xs font-medium">
+        <div className="grid grid-cols-2 gap-1 p-1 rounded-md bg-slate-100 dark:bg-card text-xs font-medium">
           <button
             onClick={() => setMode('export')}
-            className={`flex items-center justify-center gap-1.5 py-2 rounded ${mode === 'export' ? 'bg-white dark:bg-[#0B081F] text-[#0B8CD0]' : 'text-slate-600 dark:text-slate-300'}`}
+            className={`flex items-center justify-center gap-1.5 py-2 rounded ${mode === 'export' ? 'bg-white dark:bg-paper text-[#0B8CD0]' : 'text-slate-600 dark:text-ink-soft'}`}
           >
             <Download className="w-3.5 h-3.5" /> Export &amp; Download Copy
           </button>
           <button
             onClick={() => setMode('record')}
-            className={`flex items-center justify-center gap-1.5 py-2 rounded ${mode === 'record' ? 'bg-white dark:bg-[#0B081F] text-[#0B8CD0]' : 'text-slate-600 dark:text-slate-300'}`}
+            className={`flex items-center justify-center gap-1.5 py-2 rounded ${mode === 'record' ? 'bg-white dark:bg-paper text-[#0B8CD0]' : 'text-slate-600 dark:text-ink-soft'}`}
           >
             <Copy className="w-3.5 h-3.5" /> Save As New Record
           </button>
@@ -90,43 +90,43 @@ export function SaveAsModal({ open, actor, org, doc, liveBodyContent, onClose, o
 
         <div className="space-y-3 text-xs">
           <label className="block space-y-1">
-            <span className="font-medium text-slate-600 dark:text-slate-300">Filename / Title</span>
+            <span className="font-medium text-slate-600 dark:text-ink-soft">Filename / Title</span>
             <input
               value={filename}
               onChange={(e) => setFilename(e.target.value)}
-              className="w-full px-3 py-2 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#170F42]"
+              className="w-full px-3 py-2 rounded border border-slate-300 dark:border-line bg-white dark:bg-card"
             />
           </label>
 
           {mode === 'export' ? (
             <>
               <label className="block space-y-1">
-                <span className="font-medium text-slate-600 dark:text-slate-300">Output Format</span>
+                <span className="font-medium text-slate-600 dark:text-ink-soft">Output Format</span>
                 <select
                   value={format}
                   onChange={(e) => setFormat(e.target.value as EngineExportFormat)}
-                  className="w-full px-3 py-2 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#170F42]"
+                  className="w-full px-3 py-2 rounded border border-slate-300 dark:border-line bg-white dark:bg-card"
                 >
                   {options.map((opt) => (
                     <option key={opt.id} value={opt.id}>{opt.label}</option>
                   ))}
                 </select>
               </label>
-              <div className="p-2.5 rounded border border-slate-200 dark:border-slate-700 bg-[#FAF9F5] dark:bg-[#170F42]/60 text-[11px] text-slate-600 dark:text-slate-300">
+              <div className="p-2.5 rounded border border-slate-200 dark:border-line bg-white dark:bg-card/60 text-[11px] text-slate-600 dark:text-ink-soft">
                 {selectedMeta.compatibilityNote}
               </div>
             </>
           ) : (
             <div className="grid grid-cols-2 gap-3">
               <label className="block space-y-1">
-                <span className="font-medium text-slate-600 dark:text-slate-300">Department</span>
-                <select value={department} onChange={(e) => setDepartment(e.target.value)} className="w-full px-2.5 py-2 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#170F42]">
+                <span className="font-medium text-slate-600 dark:text-ink-soft">Department</span>
+                <select value={department} onChange={(e) => setDepartment(e.target.value)} className="w-full px-2.5 py-2 rounded border border-slate-300 dark:border-line bg-white dark:bg-card">
                   {DEPARTMENTS.map((d) => <option key={d} value={d}>{d}</option>)}
                 </select>
               </label>
               <label className="block space-y-1">
-                <span className="font-medium text-slate-600 dark:text-slate-300">Linked Module</span>
-                <select value={moduleLink} onChange={(e) => setModuleLink(e.target.value as ModuleLink)} className="w-full px-2.5 py-2 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#170F42]">
+                <span className="font-medium text-slate-600 dark:text-ink-soft">Linked Module</span>
+                <select value={moduleLink} onChange={(e) => setModuleLink(e.target.value as ModuleLink)} className="w-full px-2.5 py-2 rounded border border-slate-300 dark:border-line bg-white dark:bg-card">
                   {MODULE_LINKS.map((m) => <option key={m} value={m}>{m}</option>)}
                 </select>
               </label>
@@ -134,8 +134,8 @@ export function SaveAsModal({ open, actor, org, doc, liveBodyContent, onClose, o
           )}
         </div>
 
-        <div className="flex justify-end gap-2 pt-2 border-t border-slate-200 dark:border-slate-800">
-          <button onClick={onClose} className="px-3.5 py-2 text-xs rounded border border-slate-300 dark:border-slate-700">Cancel</button>
+        <div className="flex justify-end gap-2 pt-2 border-t border-slate-200 dark:border-line">
+          <button onClick={onClose} className="px-3.5 py-2 text-xs rounded border border-slate-300 dark:border-line">Cancel</button>
           <button
             onClick={handleConfirm}
             disabled={busy}

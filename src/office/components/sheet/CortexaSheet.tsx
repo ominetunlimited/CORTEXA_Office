@@ -805,9 +805,9 @@ export function CortexaSheet({ actor, org, doc, onDocUpdated, onDocCreated, onTo
   };
 
   return (
-    <div className="flex flex-col h-full bg-[#F4F1E8] dark:bg-[#0B081F]">
+    <div className="flex flex-col h-full bg-white dark:bg-paper">
       {/* Header Bar */}
-      <div className="office-titlebar flex flex-wrap items-center justify-between gap-3 px-4 py-2 bg-white dark:bg-[#120C34] border-b border-slate-200 dark:border-slate-800">
+      <div className="office-titlebar flex flex-wrap items-center justify-between gap-3 px-4 py-2 bg-white dark:bg-card border-b border-slate-200 dark:border-line">
         <div className="flex items-center gap-3 min-w-0 flex-1">
           <input
             value={title}
@@ -816,19 +816,19 @@ export function CortexaSheet({ actor, org, doc, onDocUpdated, onDocCreated, onTo
               setTitle(e.target.value);
               setDirty(true);
             }}
-            className="text-sm font-semibold bg-transparent text-[#170F42] dark:text-[#F4F1E8] border-b border-transparent focus:border-[#0B8CD0] focus:outline-none truncate min-w-[160px] max-w-[300px]"
+            className="text-sm font-semibold bg-transparent text-[#170F42] dark:text-ink border-b border-transparent focus:border-[#0B8CD0] focus:outline-none truncate min-w-[160px] max-w-[300px]"
           />
-          <span className="hidden lg:inline text-xs text-slate-500 dark:text-slate-400 whitespace-nowrap tabular-nums">
+          <span className="hidden lg:inline text-xs text-slate-500 dark:text-ink-soft whitespace-nowrap tabular-nums">
             {doc.referenceNumber} · v{doc.versionNumber} · {dirty ? 'Unsaved' : 'Saved'}
           </span>
-          <span className="hidden xl:inline text-[11px] font-mono text-slate-500 dark:text-slate-400 whitespace-nowrap tabular-nums">
+          <span className="hidden xl:inline text-[11px] font-mono text-slate-500 dark:text-ink-soft whitespace-nowrap tabular-nums">
             {printSetup.paperSize} · {pageDims.widthMm}×{pageDims.heightMm} mm
           </span>
           <button
             type="button"
             onClick={() => updatePrintSetup({ orientation: printSetup.orientation === 'portrait' ? 'landscape' : 'portrait' })}
             title="Switch Portrait / Landscape"
-            className="hidden sm:inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium rounded border border-slate-300 dark:border-slate-700 text-[#170F42] dark:text-[#F4F1E8] hover:border-[#0B8CD0] hover:text-[#0B8CD0] whitespace-nowrap"
+            className="hidden sm:inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium rounded border border-slate-300 dark:border-line text-[#170F42] dark:text-ink hover:border-[#0B8CD0] hover:text-[#0B8CD0] whitespace-nowrap"
           >
             {printSetup.orientation === 'portrait' ? <RectangleVertical className="w-3.5 h-3.5" /> : <RectangleHorizontal className="w-3.5 h-3.5" />}
             {printSetup.orientation === 'portrait' ? 'Portrait' : 'Landscape'}
@@ -841,12 +841,12 @@ export function CortexaSheet({ actor, org, doc, onDocUpdated, onDocCreated, onTo
         </div>
 
         <div className="office-actions flex items-center gap-1.5 flex-wrap">
-          <button type="button" disabled={readOnly} onClick={() => setShowOcrModal(true)} className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded border border-slate-300 dark:border-slate-700 text-[#170F42] dark:text-[#F4F1E8] whitespace-nowrap disabled:opacity-40">Picture to text (OCR)</button>
+          <button type="button" disabled={readOnly} onClick={() => setShowOcrModal(true)} className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded border border-slate-300 dark:border-line text-[#170F42] dark:text-ink whitespace-nowrap disabled:opacity-40">Picture to text (OCR)</button>
           <input ref={fileInputRef} type="file" accept=".xlsx,.xls,.ods,.csv,.tsv" className="hidden" onChange={handleImport} />
           <button
             onClick={() => fileInputRef.current?.click()}
             disabled={readOnly}
-            className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded border border-slate-300 dark:border-slate-700 text-[#170F42] dark:text-[#F4F1E8] hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-40 whitespace-nowrap"
+            className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded border border-slate-300 dark:border-line text-[#170F42] dark:text-ink hover:bg-slate-50 dark:hover:bg-line-soft disabled:opacity-40 whitespace-nowrap"
           >
             <FileUp className="w-3.5 h-3.5" /> Import
           </button>
@@ -854,32 +854,32 @@ export function CortexaSheet({ actor, org, doc, onDocUpdated, onDocCreated, onTo
           <div className="relative">
             <button
               onClick={() => setShowExportMenu((v) => !v)}
-              className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded border border-slate-300 dark:border-slate-700 text-[#170F42] dark:text-[#F4F1E8] hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap"
+              className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded border border-slate-300 dark:border-line text-[#170F42] dark:text-ink hover:bg-slate-50 dark:hover:bg-line-soft whitespace-nowrap"
             >
               <Download className="w-3.5 h-3.5" /> Export
             </button>
             {showExportMenu && (
-              <div className="absolute right-0 mt-1 w-48 rounded-md bg-white dark:bg-[#170F42] border border-slate-200 dark:border-slate-700 shadow-lg z-30 py-1 text-xs">
-                <button onClick={() => handleExport('xlsx')} className="w-full text-left px-3 py-1.5 hover:bg-slate-100 dark:hover:bg-slate-800">Excel (.xlsx)</button>
-                <button onClick={() => handleExport('ods')} className="w-full text-left px-3 py-1.5 hover:bg-slate-100 dark:hover:bg-slate-800">OpenDocument (.ods)</button>
-                <button onClick={() => handleExport('csv')} className="w-full text-left px-3 py-1.5 hover:bg-slate-100 dark:hover:bg-slate-800">CSV (.csv)</button>
-                <button onClick={() => handleExport('tsv')} className="w-full text-left px-3 py-1.5 hover:bg-slate-100 dark:hover:bg-slate-800">TSV (.tsv)</button>
-                <button onClick={() => handleExportPdf(false)} className="w-full text-left px-3 py-1.5 hover:bg-slate-100 dark:hover:bg-slate-800">PDF Report (.pdf)</button>
+              <div className="absolute right-0 mt-1 w-48 rounded-md bg-white dark:bg-card border border-slate-200 dark:border-line shadow-lg z-30 py-1 text-xs">
+                <button onClick={() => handleExport('xlsx')} className="w-full text-left px-3 py-1.5 hover:bg-slate-100 dark:hover:bg-line-soft">Excel (.xlsx)</button>
+                <button onClick={() => handleExport('ods')} className="w-full text-left px-3 py-1.5 hover:bg-slate-100 dark:hover:bg-line-soft">OpenDocument (.ods)</button>
+                <button onClick={() => handleExport('csv')} className="w-full text-left px-3 py-1.5 hover:bg-slate-100 dark:hover:bg-line-soft">CSV (.csv)</button>
+                <button onClick={() => handleExport('tsv')} className="w-full text-left px-3 py-1.5 hover:bg-slate-100 dark:hover:bg-line-soft">TSV (.tsv)</button>
+                <button onClick={() => handleExportPdf(false)} className="w-full text-left px-3 py-1.5 hover:bg-slate-100 dark:hover:bg-line-soft">PDF Report (.pdf)</button>
               </div>
             )}
           </div>
 
-          <button type="button" onClick={() => void handlePrint()} className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded border border-slate-300 dark:border-slate-700 text-[#170F42] dark:text-[#F4F1E8]">Print</button>
+          <button type="button" onClick={() => void handlePrint()} className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded border border-slate-300 dark:border-line text-[#170F42] dark:text-ink">Print</button>
           <button
             onClick={() => setShowSaveAs(true)}
-            className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded border border-slate-300 dark:border-slate-700 text-[#170F42] dark:text-[#F4F1E8] hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap"
+            className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded border border-slate-300 dark:border-line text-[#170F42] dark:text-ink hover:bg-slate-50 dark:hover:bg-line-soft whitespace-nowrap"
           >
             <Copy className="w-3.5 h-3.5" /> Save As...
           </button>
 
           <button
             onClick={() => handleExportPdf(true)}
-            className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded border border-slate-300 dark:border-slate-700 text-[#170F42] dark:text-[#F4F1E8] hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap"
+            className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded border border-slate-300 dark:border-line text-[#170F42] dark:text-ink hover:bg-slate-50 dark:hover:bg-line-soft whitespace-nowrap"
           >
             <FileOutput className="w-3.5 h-3.5" /> To PDF Record
           </button>
@@ -897,7 +897,7 @@ export function CortexaSheet({ actor, org, doc, onDocUpdated, onDocCreated, onTo
       </div>
 
       {/* WPS-style Ribbon Tab Strip */}
-      <div className="flex items-center gap-1 px-3 bg-white dark:bg-[#120C34] border-b border-slate-200 dark:border-slate-800 overflow-x-auto text-xs">
+      <div className="flex items-center gap-1 px-3 bg-white dark:bg-card border-b border-slate-200 dark:border-line overflow-x-auto text-xs">
         {([
           ['home', 'Home'],
           ['insert', 'Insert'],
@@ -914,43 +914,43 @@ export function CortexaSheet({ actor, org, doc, onDocUpdated, onDocCreated, onTo
             className={`px-3 py-2 font-medium border-b-2 transition-colors whitespace-nowrap ${
               ribbonTab === id
                 ? 'border-[#0B8CD0] text-[#0B8CD0] dark:text-[#05E1F7]'
-                : 'border-transparent text-slate-600 dark:text-slate-300 hover:text-[#170F42] dark:hover:text-white'
+                : 'border-transparent text-slate-600 dark:text-ink-soft hover:text-[#170F42] dark:hover:text-ink'
             }`}
           >
             {label}
           </button>
         ))}
-        <div className="ml-auto hidden sm:flex items-center gap-2 text-[11px] text-slate-500 dark:text-slate-400 pr-1">
+        <div className="ml-auto hidden sm:flex items-center gap-2 text-[11px] text-slate-500 dark:text-ink-soft pr-1">
           {copiedStyle && <span className="text-[#0B8CD0] font-medium">Format Painter active — click target cell</span>}
-          <button onClick={() => setShowFunctions(true)} className="flex items-center gap-1 px-2 py-0.5 rounded hover:bg-slate-100 dark:hover:bg-slate-800 text-[#170F42] dark:text-[#F4F1E8]">
+          <button onClick={() => setShowFunctions(true)} className="flex items-center gap-1 px-2 py-0.5 rounded hover:bg-slate-100 dark:hover:bg-line-soft text-[#170F42] dark:text-ink">
             <Calculator className="w-3 h-3 text-[#0B8CD0]" /> fx (55+)
           </button>
         </div>
       </div>
 
       {/* Active Ribbon Content */}
-      <div className="office-ribbon flex items-center gap-1 flex-wrap px-3 py-1.5 bg-[#FAF9F5] dark:bg-[#170F42] border-b border-slate-200 dark:border-slate-800 text-xs min-h-[40px]">
+      <div className="office-ribbon flex items-center gap-1 flex-wrap px-3 py-1.5 bg-white dark:bg-card border-b border-slate-200 dark:border-line text-xs min-h-[40px]">
         {ribbonTab === 'home' && (
           <>
-            <button onClick={handleUndo} title="Undo" className="p-1.5 rounded hover:bg-slate-200 dark:hover:bg-slate-700"><Undo2 className="w-3.5 h-3.5" /></button>
-            <button onClick={handleRedo} title="Redo" className="p-1.5 rounded hover:bg-slate-200 dark:hover:bg-slate-700"><Redo2 className="w-3.5 h-3.5" /></button>
+            <button onClick={handleUndo} title="Undo" className="p-1.5 rounded hover:bg-slate-200 dark:hover:bg-line-soft"><Undo2 className="w-3.5 h-3.5" /></button>
+            <button onClick={handleRedo} title="Redo" className="p-1.5 rounded hover:bg-slate-200 dark:hover:bg-line-soft"><Redo2 className="w-3.5 h-3.5" /></button>
             <button
               onClick={handleFormatPainterToggle}
               title="Format Painter (copy style from active cell)"
               className={`flex items-center gap-1 px-2 py-1 rounded whitespace-nowrap ${
-                copiedStyle ? 'bg-[#0B8CD0] text-white font-semibold' : 'hover:bg-slate-200 dark:hover:bg-slate-700'
+                copiedStyle ? 'bg-[#0B8CD0] text-white font-semibold' : 'hover:bg-slate-200 dark:hover:bg-line-soft'
               }`}
             >
               <Paintbrush className="w-3.5 h-3.5" /> Painter
             </button>
-            <span className="h-4 w-px bg-slate-300 dark:bg-slate-700 mx-0.5" />
+            <span className="h-4 w-px bg-slate-300 dark:bg-line-soft mx-0.5" />
 
             {/* Font Family */}
             <select
               aria-label="Cell font family"
               value={selectedStyle.fontFamily || 'Inter'}
               onChange={(e) => updateStyle({ fontFamily: e.target.value })}
-              className="px-1.5 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#120C34] max-w-[144px]"
+              className="px-1.5 py-1 rounded border border-slate-300 dark:border-line bg-white dark:bg-card max-w-[144px]"
             >
               {(['Classic Serif', 'Modern Sans-Serif', 'Monospace'] as const).map((cat) => (
                 <optgroup key={cat} label={cat}>
@@ -968,21 +968,21 @@ export function CortexaSheet({ actor, org, doc, onDocUpdated, onDocCreated, onTo
               aria-label="Cell font size"
               value={selectedStyle.fontSize || 12}
               onChange={(e) => updateStyle({ fontSize: Number(e.target.value) })}
-              className="px-1.5 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#120C34] w-14 tabular-nums"
+              className="px-1.5 py-1 rounded border border-slate-300 dark:border-line bg-white dark:bg-card w-14 tabular-nums"
             >
               {[8, 9, 10, 11, 12, 13, 14, 16, 18, 20, 24].map((sz) => (
                 <option key={sz} value={sz}>{sz}</option>
               ))}
             </select>
 
-            <span className="h-4 w-px bg-slate-300 dark:bg-slate-700 mx-0.5" />
+            <span className="h-4 w-px bg-slate-300 dark:bg-line-soft mx-0.5" />
 
             {/* Number & Currency Format (21+ currencies) */}
             <select
               aria-label="Number format"
               value={selectedStyle.format || 'general'}
               onChange={(e) => updateStyle({ format: e.target.value as CellFormatType })}
-              className="px-1.5 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#120C34] max-w-[152px]"
+              className="px-1.5 py-1 rounded border border-slate-300 dark:border-line bg-white dark:bg-card max-w-[152px]"
             >
               <option value="general">General</option>
               <option value="number">Number (1,234.56)</option>
@@ -999,15 +999,15 @@ export function CortexaSheet({ actor, org, doc, onDocUpdated, onDocCreated, onTo
                 ))}
               </optgroup>
             </select>
-            <button onClick={() => adjustDecimals(-1)} title="Decrease decimals" className="px-1.5 py-1 rounded font-mono text-[10px] border border-slate-200 dark:border-slate-700 hover:bg-slate-200 dark:hover:bg-slate-700">.0</button>
-            <button onClick={() => adjustDecimals(1)} title="Increase decimals" className="px-1.5 py-1 rounded font-mono text-[10px] border border-slate-200 dark:border-slate-700 hover:bg-slate-200 dark:hover:bg-slate-700">.00</button>
+            <button onClick={() => adjustDecimals(-1)} title="Decrease decimals" className="px-1.5 py-1 rounded font-mono text-[10px] border border-slate-200 dark:border-line hover:bg-slate-200 dark:hover:bg-line-soft">.0</button>
+            <button onClick={() => adjustDecimals(1)} title="Increase decimals" className="px-1.5 py-1 rounded font-mono text-[10px] border border-slate-200 dark:border-line hover:bg-slate-200 dark:hover:bg-line-soft">.00</button>
 
-            <span className="h-4 w-px bg-slate-300 dark:bg-slate-700 mx-0.5" />
+            <span className="h-4 w-px bg-slate-300 dark:bg-line-soft mx-0.5" />
 
-            <button onClick={() => updateStyle({ bold: !selectedStyle.bold })} className={`p-1.5 rounded ${selectedStyle.bold ? 'bg-[#0B8CD0]/20 text-[#0B8CD0]' : 'hover:bg-slate-200 dark:hover:bg-slate-700'}`} title="Bold"><Bold className="w-3.5 h-3.5" /></button>
-            <button onClick={() => updateStyle({ italic: !selectedStyle.italic })} className={`p-1.5 rounded ${selectedStyle.italic ? 'bg-[#0B8CD0]/20 text-[#0B8CD0]' : 'hover:bg-slate-200 dark:hover:bg-slate-700'}`} title="Italic"><Italic className="w-3.5 h-3.5" /></button>
-            <button onClick={() => updateStyle({ underline: !selectedStyle.underline })} className={`p-1.5 rounded ${selectedStyle.underline ? 'bg-[#0B8CD0]/20 text-[#0B8CD0]' : 'hover:bg-slate-200 dark:hover:bg-slate-700'}`} title="Underline"><Underline className="w-3.5 h-3.5" /></button>
-            <button onClick={() => updateStyle({ strike: !selectedStyle.strike })} className={`p-1.5 rounded ${selectedStyle.strike ? 'bg-[#0B8CD0]/20 text-[#0B8CD0]' : 'hover:bg-slate-200 dark:hover:bg-slate-700'}`} title="Strikethrough"><Strikethrough className="w-3.5 h-3.5" /></button>
+            <button onClick={() => updateStyle({ bold: !selectedStyle.bold })} className={`p-1.5 rounded ${selectedStyle.bold ? 'bg-[#0B8CD0]/20 text-[#0B8CD0]' : 'hover:bg-slate-200 dark:hover:bg-line-soft'}`} title="Bold"><Bold className="w-3.5 h-3.5" /></button>
+            <button onClick={() => updateStyle({ italic: !selectedStyle.italic })} className={`p-1.5 rounded ${selectedStyle.italic ? 'bg-[#0B8CD0]/20 text-[#0B8CD0]' : 'hover:bg-slate-200 dark:hover:bg-line-soft'}`} title="Italic"><Italic className="w-3.5 h-3.5" /></button>
+            <button onClick={() => updateStyle({ underline: !selectedStyle.underline })} className={`p-1.5 rounded ${selectedStyle.underline ? 'bg-[#0B8CD0]/20 text-[#0B8CD0]' : 'hover:bg-slate-200 dark:hover:bg-line-soft'}`} title="Underline"><Underline className="w-3.5 h-3.5" /></button>
+            <button onClick={() => updateStyle({ strike: !selectedStyle.strike })} className={`p-1.5 rounded ${selectedStyle.strike ? 'bg-[#0B8CD0]/20 text-[#0B8CD0]' : 'hover:bg-slate-200 dark:hover:bg-line-soft'}`} title="Strikethrough"><Strikethrough className="w-3.5 h-3.5" /></button>
 
             <ColorPalettePopover
               title="Text Color"
@@ -1038,32 +1038,32 @@ export function CortexaSheet({ actor, org, doc, onDocUpdated, onDocCreated, onTo
                 type="button"
                 onClick={() => setShowBorderMenu((v) => !v)}
                 title="Cell Borders"
-                className="p-1.5 rounded hover:bg-slate-200 dark:hover:bg-slate-700"
+                className="p-1.5 rounded hover:bg-slate-200 dark:hover:bg-line-soft"
               >
                 <Grid className="w-3.5 h-3.5" />
               </button>
               {showBorderMenu && (
-                <div className="absolute left-0 mt-1 z-40 w-44 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#170F42] shadow-lg py-1 text-xs">
-                  <button onClick={() => applyBorderPreset('all')} className="w-full text-left px-3 py-1.5 hover:bg-slate-100 dark:hover:bg-slate-800">All / Outer Borders</button>
-                  <button onClick={() => applyBorderPreset('top')} className="w-full text-left px-3 py-1.5 hover:bg-slate-100 dark:hover:bg-slate-800">Top Border</button>
-                  <button onClick={() => applyBorderPreset('bottom')} className="w-full text-left px-3 py-1.5 hover:bg-slate-100 dark:hover:bg-slate-800">Bottom Border</button>
-                  <button onClick={() => applyBorderPreset('left')} className="w-full text-left px-3 py-1.5 hover:bg-slate-100 dark:hover:bg-slate-800">Left Border</button>
-                  <button onClick={() => applyBorderPreset('right')} className="w-full text-left px-3 py-1.5 hover:bg-slate-100 dark:hover:bg-slate-800">Right Border</button>
-                  <button onClick={() => applyBorderPreset('double_bottom')} className="w-full text-left px-3 py-1.5 hover:bg-slate-100 dark:hover:bg-slate-800">Top &amp; Double Bottom</button>
-                  <button onClick={() => applyBorderPreset('none')} className="w-full text-left px-3 py-1.5 text-rose-600 hover:bg-slate-100 dark:hover:bg-slate-800">Clear Borders</button>
+                <div className="absolute left-0 mt-1 z-40 w-44 rounded-md border border-slate-200 dark:border-line bg-white dark:bg-card shadow-lg py-1 text-xs">
+                  <button onClick={() => applyBorderPreset('all')} className="w-full text-left px-3 py-1.5 hover:bg-slate-100 dark:hover:bg-line-soft">All / Outer Borders</button>
+                  <button onClick={() => applyBorderPreset('top')} className="w-full text-left px-3 py-1.5 hover:bg-slate-100 dark:hover:bg-line-soft">Top Border</button>
+                  <button onClick={() => applyBorderPreset('bottom')} className="w-full text-left px-3 py-1.5 hover:bg-slate-100 dark:hover:bg-line-soft">Bottom Border</button>
+                  <button onClick={() => applyBorderPreset('left')} className="w-full text-left px-3 py-1.5 hover:bg-slate-100 dark:hover:bg-line-soft">Left Border</button>
+                  <button onClick={() => applyBorderPreset('right')} className="w-full text-left px-3 py-1.5 hover:bg-slate-100 dark:hover:bg-line-soft">Right Border</button>
+                  <button onClick={() => applyBorderPreset('double_bottom')} className="w-full text-left px-3 py-1.5 hover:bg-slate-100 dark:hover:bg-line-soft">Top &amp; Double Bottom</button>
+                  <button onClick={() => applyBorderPreset('none')} className="w-full text-left px-3 py-1.5 text-rose-600 hover:bg-slate-100 dark:hover:bg-line-soft">Clear Borders</button>
                 </div>
               )}
             </div>
 
-            <span className="h-4 w-px bg-slate-300 dark:bg-slate-700 mx-0.5" />
-            <button onClick={() => updateStyle({ align: 'left' })} className={`p-1.5 rounded ${selectedStyle.align === 'left' ? 'bg-[#0B8CD0]/20 text-[#0B8CD0]' : 'hover:bg-slate-200 dark:hover:bg-slate-700'}`} title="Align Left"><AlignLeft className="w-3.5 h-3.5" /></button>
-            <button onClick={() => updateStyle({ align: 'center' })} className={`p-1.5 rounded ${selectedStyle.align === 'center' ? 'bg-[#0B8CD0]/20 text-[#0B8CD0]' : 'hover:bg-slate-200 dark:hover:bg-slate-700'}`} title="Align Center"><AlignCenter className="w-3.5 h-3.5" /></button>
-            <button onClick={() => updateStyle({ align: 'right' })} className={`p-1.5 rounded ${selectedStyle.align === 'right' ? 'bg-[#0B8CD0]/20 text-[#0B8CD0]' : 'hover:bg-slate-200 dark:hover:bg-slate-700'}`} title="Align Right"><AlignRight className="w-3.5 h-3.5" /></button>
-            <button onClick={() => updateStyle({ valign: 'top' })} className={`p-1.5 rounded ${selectedStyle.valign === 'top' ? 'bg-[#0B8CD0]/20 text-[#0B8CD0]' : 'hover:bg-slate-200 dark:hover:bg-slate-700'}`} title="Align Top"><AlignVerticalJustifyStart className="w-3.5 h-3.5" /></button>
-            <button onClick={() => updateStyle({ valign: 'middle' })} className={`p-1.5 rounded ${selectedStyle.valign === 'middle' ? 'bg-[#0B8CD0]/20 text-[#0B8CD0]' : 'hover:bg-slate-200 dark:hover:bg-slate-700'}`} title="Align Middle"><AlignVerticalJustifyCenter className="w-3.5 h-3.5" /></button>
-            <button onClick={() => updateStyle({ valign: 'bottom' })} className={`p-1.5 rounded ${selectedStyle.valign === 'bottom' ? 'bg-[#0B8CD0]/20 text-[#0B8CD0]' : 'hover:bg-slate-200 dark:hover:bg-slate-700'}`} title="Align Bottom"><AlignVerticalJustifyEnd className="w-3.5 h-3.5" /></button>
-            <button onClick={() => updateStyle({ wrap: !selectedStyle.wrap })} className={`p-1.5 rounded ${selectedStyle.wrap ? 'bg-[#0B8CD0]/20 text-[#0B8CD0]' : 'hover:bg-slate-200 dark:hover:bg-slate-700'}`} title="Wrap Text"><WrapText className="w-3.5 h-3.5" /></button>
-            <button onClick={() => updateStyle({ locked: !selectedStyle.locked })} className={`p-1.5 rounded ${selectedStyle.locked ? 'bg-amber-100 text-amber-800' : 'hover:bg-slate-200 dark:hover:bg-slate-700'}`} title="Protect Cell"><Lock className="w-3.5 h-3.5" /></button>
+            <span className="h-4 w-px bg-slate-300 dark:bg-line-soft mx-0.5" />
+            <button onClick={() => updateStyle({ align: 'left' })} className={`p-1.5 rounded ${selectedStyle.align === 'left' ? 'bg-[#0B8CD0]/20 text-[#0B8CD0]' : 'hover:bg-slate-200 dark:hover:bg-line-soft'}`} title="Align Left"><AlignLeft className="w-3.5 h-3.5" /></button>
+            <button onClick={() => updateStyle({ align: 'center' })} className={`p-1.5 rounded ${selectedStyle.align === 'center' ? 'bg-[#0B8CD0]/20 text-[#0B8CD0]' : 'hover:bg-slate-200 dark:hover:bg-line-soft'}`} title="Align Center"><AlignCenter className="w-3.5 h-3.5" /></button>
+            <button onClick={() => updateStyle({ align: 'right' })} className={`p-1.5 rounded ${selectedStyle.align === 'right' ? 'bg-[#0B8CD0]/20 text-[#0B8CD0]' : 'hover:bg-slate-200 dark:hover:bg-line-soft'}`} title="Align Right"><AlignRight className="w-3.5 h-3.5" /></button>
+            <button onClick={() => updateStyle({ valign: 'top' })} className={`p-1.5 rounded ${selectedStyle.valign === 'top' ? 'bg-[#0B8CD0]/20 text-[#0B8CD0]' : 'hover:bg-slate-200 dark:hover:bg-line-soft'}`} title="Align Top"><AlignVerticalJustifyStart className="w-3.5 h-3.5" /></button>
+            <button onClick={() => updateStyle({ valign: 'middle' })} className={`p-1.5 rounded ${selectedStyle.valign === 'middle' ? 'bg-[#0B8CD0]/20 text-[#0B8CD0]' : 'hover:bg-slate-200 dark:hover:bg-line-soft'}`} title="Align Middle"><AlignVerticalJustifyCenter className="w-3.5 h-3.5" /></button>
+            <button onClick={() => updateStyle({ valign: 'bottom' })} className={`p-1.5 rounded ${selectedStyle.valign === 'bottom' ? 'bg-[#0B8CD0]/20 text-[#0B8CD0]' : 'hover:bg-slate-200 dark:hover:bg-line-soft'}`} title="Align Bottom"><AlignVerticalJustifyEnd className="w-3.5 h-3.5" /></button>
+            <button onClick={() => updateStyle({ wrap: !selectedStyle.wrap })} className={`p-1.5 rounded ${selectedStyle.wrap ? 'bg-[#0B8CD0]/20 text-[#0B8CD0]' : 'hover:bg-slate-200 dark:hover:bg-line-soft'}`} title="Wrap Text"><WrapText className="w-3.5 h-3.5" /></button>
+            <button onClick={() => updateStyle({ locked: !selectedStyle.locked })} className={`p-1.5 rounded ${selectedStyle.locked ? 'bg-amber-100 text-amber-800' : 'hover:bg-slate-200 dark:hover:bg-line-soft'}`} title="Protect Cell"><Lock className="w-3.5 h-3.5" /></button>
           </>
         )}
 
@@ -1078,30 +1078,30 @@ export function CortexaSheet({ actor, org, doc, onDocUpdated, onDocCreated, onTo
                   setShowCharts(true);
                 }}
                 className={`flex items-center gap-1 px-2 py-1 rounded capitalize ${
-                  showCharts && activeChart?.type === ct ? 'bg-[#0B8CD0] text-white font-semibold' : 'hover:bg-slate-200 dark:hover:bg-slate-700'
+                  showCharts && activeChart?.type === ct ? 'bg-[#0B8CD0] text-white font-semibold' : 'hover:bg-slate-200 dark:hover:bg-line-soft'
                 }`}
               >
                 <BarChart3 className="w-3.5 h-3.5" /> {ct}
               </button>
             ))}
-            <span className="h-4 w-px bg-slate-300 dark:bg-slate-700 mx-1" />
-            <button onClick={() => setShowPivot((v) => !v)} className={`flex items-center gap-1 px-2 py-1 rounded ${showPivot ? 'bg-[#0B8CD0]/15 text-[#0B8CD0] font-semibold' : 'hover:bg-slate-200 dark:hover:bg-slate-700'}`}>
+            <span className="h-4 w-px bg-slate-300 dark:bg-line-soft mx-1" />
+            <button onClick={() => setShowPivot((v) => !v)} className={`flex items-center gap-1 px-2 py-1 rounded ${showPivot ? 'bg-[#0B8CD0]/15 text-[#0B8CD0] font-semibold' : 'hover:bg-slate-200 dark:hover:bg-line-soft'}`}>
               <TableProperties className="w-3.5 h-3.5" /> Pivot Table
             </button>
-            <button onClick={addSheet} disabled={readOnly} className="flex items-center gap-1 px-2 py-1 rounded hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-40">
+            <button onClick={addSheet} disabled={readOnly} className="flex items-center gap-1 px-2 py-1 rounded hover:bg-slate-200 dark:hover:bg-line-soft disabled:opacity-40">
               <Plus className="w-3.5 h-3.5" /> Worksheet
             </button>
-            <button onClick={handlePromptCellComment} disabled={readOnly} className="flex items-center gap-1 px-2 py-1 rounded hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-40">
+            <button onClick={handlePromptCellComment} disabled={readOnly} className="flex items-center gap-1 px-2 py-1 rounded hover:bg-slate-200 dark:hover:bg-line-soft disabled:opacity-40">
               <MessageSquarePlus className="w-3.5 h-3.5" /> Comment
             </button>
             
-            <span className="h-4 w-px bg-slate-300 dark:bg-slate-700 mx-1" />
+            <span className="h-4 w-px bg-slate-300 dark:bg-line-soft mx-1" />
             <span className="text-[11px] font-medium text-slate-500">Currency Symbol:</span>
             <select
               aria-label="Quick currency symbol"
               value={quickCurrencyIdx}
               onChange={(e) => setQuickCurrencyIdx(Number(e.target.value))}
-              className="px-1.5 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#120C34]"
+              className="px-1.5 py-1 rounded border border-slate-300 dark:border-line bg-white dark:bg-card"
             >
               {CURRENCY_OPTIONS.map((c, idx) => (
                 <option key={c.code} value={idx}>{c.symbol} {c.code}</option>
@@ -1110,7 +1110,7 @@ export function CortexaSheet({ actor, org, doc, onDocUpdated, onDocCreated, onTo
             <button
               onClick={() => handleInsertCurrencySymbol(CURRENCY_OPTIONS[quickCurrencyIdx]?.symbol || '$')}
               disabled={readOnly}
-              className="px-2 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#120C34] hover:border-[#0B8CD0] font-semibold disabled:opacity-40"
+              className="px-2 py-1 rounded border border-slate-300 dark:border-line bg-white dark:bg-card hover:border-[#0B8CD0] font-semibold disabled:opacity-40"
             >
               Insert {CURRENCY_OPTIONS[quickCurrencyIdx]?.symbol || '$'}
             </button>
@@ -1123,7 +1123,7 @@ export function CortexaSheet({ actor, org, doc, onDocUpdated, onDocCreated, onTo
               aria-label="Margin preset"
               value={printSetup.margins}
               onChange={(e) => applyMarginPreset(e.target.value as MarginPresetId)}
-              className="px-1.5 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#120C34]"
+              className="px-1.5 py-1 rounded border border-slate-300 dark:border-line bg-white dark:bg-card"
             >
               {Object.entries(MARGIN_PRESETS_MM).map(([id, m]) => (
                 <option key={id} value={id}>{m.label}</option>
@@ -1140,23 +1140,23 @@ export function CortexaSheet({ actor, org, doc, onDocUpdated, onDocCreated, onTo
                     max={50}
                     value={currentMarginsMm[side]}
                     onChange={(e) => updateCustomMarginMm(side, Number(e.target.value))}
-                    className="w-11 px-1 py-0.5 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#120C34] tabular-nums"
+                    className="w-11 px-1 py-0.5 rounded border border-slate-300 dark:border-line bg-white dark:bg-card tabular-nums"
                   />
                 </label>
               ))}
               <span className="text-slate-400">mm</span>
             </div>
-            <span className="h-4 w-px bg-slate-300 dark:bg-slate-700 mx-1" />
-            <div className="inline-flex rounded border border-slate-300 dark:border-slate-700 overflow-hidden">
+            <span className="h-4 w-px bg-slate-300 dark:bg-line-soft mx-1" />
+            <div className="inline-flex rounded border border-slate-300 dark:border-line overflow-hidden">
               <button
                 onClick={() => updatePrintSetup({ orientation: 'portrait' })}
-                className={`flex items-center gap-1 px-2 py-1 ${printSetup.orientation === 'portrait' ? 'bg-[#0B8CD0] text-white font-semibold' : 'bg-white dark:bg-[#120C34]'}`}
+                className={`flex items-center gap-1 px-2 py-1 ${printSetup.orientation === 'portrait' ? 'bg-[#0B8CD0] text-white font-semibold' : 'bg-white dark:bg-card'}`}
               >
                 <RectangleVertical className="w-3.5 h-3.5" /> Portrait
               </button>
               <button
                 onClick={() => updatePrintSetup({ orientation: 'landscape' })}
-                className={`flex items-center gap-1 px-2 py-1 ${printSetup.orientation === 'landscape' ? 'bg-[#0B8CD0] text-white font-semibold' : 'bg-white dark:bg-[#120C34]'}`}
+                className={`flex items-center gap-1 px-2 py-1 ${printSetup.orientation === 'landscape' ? 'bg-[#0B8CD0] text-white font-semibold' : 'bg-white dark:bg-card'}`}
               >
                 <RectangleHorizontal className="w-3.5 h-3.5" /> Landscape
               </button>
@@ -1165,7 +1165,7 @@ export function CortexaSheet({ actor, org, doc, onDocUpdated, onDocCreated, onTo
               aria-label="Paper size"
               value={printSetup.paperSize}
               onChange={(e) => updatePrintSetup({ paperSize: e.target.value as PaperSizeId })}
-              className="px-1.5 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#120C34]"
+              className="px-1.5 py-1 rounded border border-slate-300 dark:border-line bg-white dark:bg-card"
             >
               {PAPER_SIZE_LIST.map((p) => (
                 <option key={p.id} value={p.id}>{p.label}</option>
@@ -1173,13 +1173,13 @@ export function CortexaSheet({ actor, org, doc, onDocUpdated, onDocCreated, onTo
             </select>
             <button
               onClick={() => updatePrintSetup({ showGridlines: !printSetup.showGridlines })}
-              className={`px-2 py-1 rounded ${printSetup.showGridlines ? 'bg-[#0B8CD0]/15 text-[#0B8CD0] font-semibold' : 'hover:bg-slate-200 dark:hover:bg-slate-700'}`}
+              className={`px-2 py-1 rounded ${printSetup.showGridlines ? 'bg-[#0B8CD0]/15 text-[#0B8CD0] font-semibold' : 'hover:bg-slate-200 dark:hover:bg-line-soft'}`}
             >
               Gridlines
             </button>
             <button
               onClick={() => updatePrintSetup({ fitToWidth: !printSetup.fitToWidth })}
-              className={`px-2 py-1 rounded ${printSetup.fitToWidth ? 'bg-[#0B8CD0]/15 text-[#0B8CD0] font-semibold' : 'hover:bg-slate-200 dark:hover:bg-slate-700'}`}
+              className={`px-2 py-1 rounded ${printSetup.fitToWidth ? 'bg-[#0B8CD0]/15 text-[#0B8CD0] font-semibold' : 'hover:bg-slate-200 dark:hover:bg-line-soft'}`}
             >
               Fit Width
             </button>
@@ -1187,15 +1187,15 @@ export function CortexaSheet({ actor, org, doc, onDocUpdated, onDocCreated, onTo
               value={printSetup.headerText || ''}
               onChange={(e) => updatePrintSetup({ headerText: e.target.value })}
               placeholder="PDF Header"
-              className="w-28 px-1.5 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#120C34]"
+              className="w-28 px-1.5 py-1 rounded border border-slate-300 dark:border-line bg-white dark:bg-card"
             />
             <input
               value={printSetup.footerText || ''}
               onChange={(e) => updatePrintSetup({ footerText: e.target.value })}
               placeholder="PDF Footer"
-              className="w-32 px-1.5 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#120C34]"
+              className="w-32 px-1.5 py-1 rounded border border-slate-300 dark:border-line bg-white dark:bg-card"
             />
-            <button onClick={() => setShowPrintSetup(true)} className="flex items-center gap-1 px-2 py-1 rounded border border-slate-300 dark:border-slate-700 hover:bg-slate-200 dark:hover:bg-slate-700">
+            <button onClick={() => setShowPrintSetup(true)} className="flex items-center gap-1 px-2 py-1 rounded border border-slate-300 dark:border-line hover:bg-slate-200 dark:hover:bg-line-soft">
               <Printer className="w-3.5 h-3.5" /> Setup
             </button>
             <button onClick={() => handleExportPdf(false)} className="px-2.5 py-1 rounded bg-[#170F42] text-[#F4F1E8] font-medium">
@@ -1209,17 +1209,17 @@ export function CortexaSheet({ actor, org, doc, onDocUpdated, onDocCreated, onTo
             <button onClick={() => setShowFunctions(true)} className="flex items-center gap-1 px-2.5 py-1 rounded bg-[#0B8CD0] text-white font-semibold">
               <Calculator className="w-3.5 h-3.5" /> Functions Matrix (55+)
             </button>
-            <button onClick={() => setShowNamedRanges(true)} className="px-2.5 py-1 rounded border border-slate-300 dark:border-slate-700 hover:bg-slate-200 dark:hover:bg-slate-700">
+            <button onClick={() => setShowNamedRanges(true)} className="px-2.5 py-1 rounded border border-slate-300 dark:border-line hover:bg-slate-200 dark:hover:bg-line-soft">
               Named Ranges ({Object.keys(workbook.namedRanges).length})
             </button>
-            <span className="h-4 w-px bg-slate-300 dark:bg-slate-700 mx-1" />
+            <span className="h-4 w-px bg-slate-300 dark:bg-line-soft mx-1" />
             <span className="text-[11px] font-medium text-slate-500">Quick AutoSum:</span>
             {(['SUM', 'AVERAGE', 'COUNT', 'MIN', 'MAX'] as const).map((fn) => (
               <button
                 key={fn}
                 disabled={readOnly}
                 onClick={() => handleQuickAggregate(fn)}
-                className="px-2 py-1 rounded font-mono text-[11px] font-semibold border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#120C34] hover:border-[#0B8CD0] hover:text-[#0B8CD0] disabled:opacity-40"
+                className="px-2 py-1 rounded font-mono text-[11px] font-semibold border border-slate-300 dark:border-line bg-white dark:bg-card hover:border-[#0B8CD0] hover:text-[#0B8CD0] disabled:opacity-40"
               >
                 {fn}
               </button>
@@ -1229,20 +1229,20 @@ export function CortexaSheet({ actor, org, doc, onDocUpdated, onDocCreated, onTo
 
         {ribbonTab === 'data' && (
           <>
-            <button onClick={() => handleSort('asc')} className="flex items-center gap-1 px-2.5 py-1 rounded hover:bg-slate-200 dark:hover:bg-slate-700">
+            <button onClick={() => handleSort('asc')} className="flex items-center gap-1 px-2.5 py-1 rounded hover:bg-slate-200 dark:hover:bg-line-soft">
               <ArrowDownAZ className="w-3.5 h-3.5" /> Sort A–Z
             </button>
-            <button onClick={() => handleSort('desc')} className="flex items-center gap-1 px-2.5 py-1 rounded hover:bg-slate-200 dark:hover:bg-slate-700">
+            <button onClick={() => handleSort('desc')} className="flex items-center gap-1 px-2.5 py-1 rounded hover:bg-slate-200 dark:hover:bg-line-soft">
               <ArrowUpZA className="w-3.5 h-3.5" /> Sort Z–A
             </button>
-            <button onClick={() => setShowFilter((v) => !v)} className={`flex items-center gap-1 px-2.5 py-1 rounded ${showFilter ? 'bg-[#0B8CD0]/15 text-[#0B8CD0] font-semibold' : 'hover:bg-slate-200 dark:hover:bg-slate-700'}`}>
+            <button onClick={() => setShowFilter((v) => !v)} className={`flex items-center gap-1 px-2.5 py-1 rounded ${showFilter ? 'bg-[#0B8CD0]/15 text-[#0B8CD0] font-semibold' : 'hover:bg-slate-200 dark:hover:bg-line-soft'}`}>
               <Filter className="w-3.5 h-3.5" /> Filter Rows
             </button>
-            <span className="h-4 w-px bg-slate-300 dark:bg-slate-700 mx-1" />
-            <button onClick={() => setShowConditional(true)} className="px-2.5 py-1 rounded border border-slate-300 dark:border-slate-700 hover:bg-slate-200 dark:hover:bg-slate-700">
+            <span className="h-4 w-px bg-slate-300 dark:bg-line-soft mx-1" />
+            <button onClick={() => setShowConditional(true)} className="px-2.5 py-1 rounded border border-slate-300 dark:border-line hover:bg-slate-200 dark:hover:bg-line-soft">
               Conditional Rules ({activeSheet.conditionalRules.length})
             </button>
-            <button onClick={() => setShowValidationModal(true)} className="flex items-center gap-1 px-2.5 py-1 rounded border border-slate-300 dark:border-slate-700 hover:bg-slate-200 dark:hover:bg-slate-700">
+            <button onClick={() => setShowValidationModal(true)} className="flex items-center gap-1 px-2.5 py-1 rounded border border-slate-300 dark:border-line hover:bg-slate-200 dark:hover:bg-line-soft">
               <ShieldCheck className="w-3.5 h-3.5 text-[#0B8CD0]" /> Data Validation ({activeSheet.validations.length})
             </button>
             
@@ -1251,33 +1251,33 @@ export function CortexaSheet({ actor, org, doc, onDocUpdated, onDocCreated, onTo
 
         {ribbonTab === 'review' && (
           <>
-            <button onClick={handlePromptCellComment} disabled={readOnly} className="flex items-center gap-1 px-2.5 py-1 rounded hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-40">
+            <button onClick={handlePromptCellComment} disabled={readOnly} className="flex items-center gap-1 px-2.5 py-1 rounded hover:bg-slate-200 dark:hover:bg-line-soft disabled:opacity-40">
               <MessageSquarePlus className="w-3.5 h-3.5" /> Cell Comment
             </button>
             <button
               onClick={() => updateStyle({ locked: !selectedStyle.locked })}
-              className={`flex items-center gap-1 px-2.5 py-1 rounded ${selectedStyle.locked ? 'bg-amber-100 text-amber-800 font-semibold' : 'hover:bg-slate-200 dark:hover:bg-slate-700'}`}
+              className={`flex items-center gap-1 px-2.5 py-1 rounded ${selectedStyle.locked ? 'bg-amber-100 text-amber-800 font-semibold' : 'hover:bg-slate-200 dark:hover:bg-line-soft'}`}
             >
               <Lock className="w-3.5 h-3.5" /> {selectedStyle.locked ? 'Unprotect Cell' : 'Protect Cell'}
             </button>
             <button
               onClick={handleToggleReadAloud}
-              className={`flex items-center gap-1 px-2.5 py-1 rounded ${isSpeaking ? 'bg-rose-600 text-white font-semibold' : 'hover:bg-slate-200 dark:hover:bg-slate-700'}`}
+              className={`flex items-center gap-1 px-2.5 py-1 rounded ${isSpeaking ? 'bg-rose-600 text-white font-semibold' : 'hover:bg-slate-200 dark:hover:bg-line-soft'}`}
             >
               {isSpeaking ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
               {isSpeaking ? 'Stop Reading' : 'Read Aloud'}
             </button>
-            <span className="h-4 w-px bg-slate-300 dark:bg-slate-700 mx-1" />
+            <span className="h-4 w-px bg-slate-300 dark:bg-line-soft mx-1" />
             
           </>
         )}
 
         {ribbonTab === 'view' && (
           <>
-            <button onClick={() => setShowCharts((v) => !v)} className={`flex items-center gap-1 px-2.5 py-1 rounded ${showCharts ? 'bg-[#0B8CD0]/15 text-[#0B8CD0] font-semibold' : 'hover:bg-slate-200 dark:hover:bg-slate-700'}`}>
+            <button onClick={() => setShowCharts((v) => !v)} className={`flex items-center gap-1 px-2.5 py-1 rounded ${showCharts ? 'bg-[#0B8CD0]/15 text-[#0B8CD0] font-semibold' : 'hover:bg-slate-200 dark:hover:bg-line-soft'}`}>
               <BarChart3 className="w-3.5 h-3.5" /> Charts Panel
             </button>
-            <button onClick={() => setShowPivot((v) => !v)} className={`flex items-center gap-1 px-2.5 py-1 rounded ${showPivot ? 'bg-[#0B8CD0]/15 text-[#0B8CD0] font-semibold' : 'hover:bg-slate-200 dark:hover:bg-slate-700'}`}>
+            <button onClick={() => setShowPivot((v) => !v)} className={`flex items-center gap-1 px-2.5 py-1 rounded ${showPivot ? 'bg-[#0B8CD0]/15 text-[#0B8CD0] font-semibold' : 'hover:bg-slate-200 dark:hover:bg-line-soft'}`}>
               <TableProperties className="w-3.5 h-3.5" /> Pivot Panel
             </button>
             <button
@@ -1289,23 +1289,23 @@ export function CortexaSheet({ actor, org, doc, onDocUpdated, onDocCreated, onTo
                   ),
                 }))
               }
-              className={`flex items-center gap-1 px-2.5 py-1 rounded ${activeSheet.freezeRow > 0 ? 'bg-[#0B8CD0]/15 text-[#0B8CD0] font-semibold' : 'hover:bg-slate-200 dark:hover:bg-slate-700'}`}
+              className={`flex items-center gap-1 px-2.5 py-1 rounded ${activeSheet.freezeRow > 0 ? 'bg-[#0B8CD0]/15 text-[#0B8CD0] font-semibold' : 'hover:bg-slate-200 dark:hover:bg-line-soft'}`}
             >
               <Snowflake className="w-3.5 h-3.5" /> {activeSheet.freezeRow > 0 ? 'Unfreeze Row 1' : 'Freeze Header Row'}
             </button>
             <button
               onClick={() => updatePrintSetup({ showGridlines: !printSetup.showGridlines })}
-              className={`px-2.5 py-1 rounded ${printSetup.showGridlines ? 'bg-[#0B8CD0]/15 text-[#0B8CD0] font-semibold' : 'hover:bg-slate-200 dark:hover:bg-slate-700'}`}
+              className={`px-2.5 py-1 rounded ${printSetup.showGridlines ? 'bg-[#0B8CD0]/15 text-[#0B8CD0] font-semibold' : 'hover:bg-slate-200 dark:hover:bg-line-soft'}`}
             >
               Print Gridlines
             </button>
-            <span className="h-4 w-px bg-slate-300 dark:bg-slate-700 mx-1" />
+            <span className="h-4 w-px bg-slate-300 dark:bg-line-soft mx-1" />
             <span className="text-[11px] font-medium text-slate-500">Zoom:</span>
             {[80, 100, 115, 130].map((z) => (
               <button
                 key={z}
                 onClick={() => setGridZoom(z)}
-                className={`px-2 py-1 rounded tabular-nums ${gridZoom === z ? 'bg-[#0B8CD0] text-white font-semibold' : 'hover:bg-slate-200 dark:hover:bg-slate-700'}`}
+                className={`px-2 py-1 rounded tabular-nums ${gridZoom === z ? 'bg-[#0B8CD0] text-white font-semibold' : 'hover:bg-slate-200 dark:hover:bg-line-soft'}`}
               >
                 {z}%
               </button>
@@ -1315,8 +1315,8 @@ export function CortexaSheet({ actor, org, doc, onDocUpdated, onDocCreated, onTo
       </div>
 
       {/* Formula Bar & Name Box */}
-      <div className="relative flex items-center gap-2 px-3 py-1.5 bg-white dark:bg-[#120C34] border-b border-slate-200 dark:border-slate-800">
-        <div className="w-16 text-center font-mono text-xs font-semibold px-2 py-1 rounded bg-[#F4F1E8] dark:bg-[#170F42] text-[#170F42] dark:text-[#F4F1E8] tabular-nums">
+      <div className="relative flex items-center gap-2 px-3 py-1.5 bg-white dark:bg-card border-b border-slate-200 dark:border-line">
+        <div className="w-16 text-center font-mono text-xs font-semibold px-2 py-1 rounded bg-white dark:bg-card text-[#170F42] dark:text-ink tabular-nums">
           {selectedRef}
         </div>
         <span className="font-mono text-xs text-slate-400 select-none">fx</span>
@@ -1338,13 +1338,13 @@ export function CortexaSheet({ actor, org, doc, onDocUpdated, onDocCreated, onTo
             if (editing) commitCell(selectedRef, formulaInput);
           }}
           placeholder="Enter value or formula (e.g. =SUM(C2:C7), =IF(E2<0,&quot;Over&quot;,&quot;OK&quot;))"
-          className="flex-1 font-mono text-xs px-2.5 py-1 rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0B081F] text-[#170F42] dark:text-[#F4F1E8] focus:outline-none focus:border-[#0B8CD0]"
+          className="flex-1 font-mono text-xs px-2.5 py-1 rounded border border-slate-200 dark:border-line bg-white dark:bg-paper text-[#170F42] dark:text-ink focus:outline-none focus:border-[#0B8CD0]"
         />
         {selectedDropdown && (
           <select
             value={selectedRaw}
             onChange={(e) => commitCell(selectedRef, e.target.value)}
-            className="text-xs px-2 py-1 rounded border border-[#0B8CD0] bg-white dark:bg-[#170F42]"
+            className="text-xs px-2 py-1 rounded border border-[#0B8CD0] bg-white dark:bg-card"
           >
             <option value="">Select value...</option>
             {selectedDropdown.map((o) => <option key={o} value={o}>{o}</option>)}
@@ -1355,12 +1355,12 @@ export function CortexaSheet({ actor, org, doc, onDocUpdated, onDocCreated, onTo
             value={filterText}
             onChange={(e) => setFilterText(e.target.value)}
             placeholder="Filter rows..."
-            className="w-40 text-xs px-2 py-1 rounded border border-[#0B8CD0] bg-white dark:bg-[#170F42]"
+            className="w-40 text-xs px-2 py-1 rounded border border-[#0B8CD0] bg-white dark:bg-card"
           />
         )}
 
         {autocompleteMatches.length > 0 && editing && (
-          <div className="absolute left-24 top-10 z-30 w-80 bg-white dark:bg-[#170F42] border border-slate-200 dark:border-slate-700 rounded shadow-lg py-1 text-xs">
+          <div className="absolute left-24 top-10 z-30 w-80 bg-white dark:bg-card border border-slate-200 dark:border-line rounded shadow-lg py-1 text-xs">
             {autocompleteMatches.map((fn) => (
               <button
                 key={fn.name}
@@ -1369,7 +1369,7 @@ export function CortexaSheet({ actor, org, doc, onDocUpdated, onDocCreated, onTo
                   const token = fn.name.split('/')[0].trim();
                   setFormulaInput((prev) => prev.replace(/[A-Za-z]+$/, `${token}(`));
                 }}
-                className="w-full text-left px-3 py-1.5 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-between gap-2"
+                className="w-full text-left px-3 py-1.5 hover:bg-slate-100 dark:hover:bg-line-soft flex items-center justify-between gap-2"
               >
                 <span className="font-mono font-semibold text-[#0B8CD0] dark:text-[#05E1F7]">{tokenLabel(fn.name)}</span>
                 <span className="text-[11px] text-slate-500 truncate">{fn.signature}</span>
@@ -1389,17 +1389,17 @@ export function CortexaSheet({ actor, org, doc, onDocUpdated, onDocCreated, onTo
       {/* Main Split: Grid + Optional Charts/Pivot + Lifecycle Panel */}
       <div className="flex-1 flex overflow-hidden">
         <div className="flex-1 flex flex-col overflow-hidden">
-          <div className="flex-1 overflow-auto bg-white dark:bg-[#0B081F]">
+          <div className="flex-1 overflow-auto bg-white dark:bg-paper">
             <table className="border-collapse table-fixed w-max" style={{ zoom: gridZoom / 100 }}>
               <thead className="sticky top-0 z-10">
                 <tr>
-                  <th className="w-11 h-7 bg-[#F4F1E8] dark:bg-[#170F42] border border-slate-200 dark:border-slate-800 text-[11px] text-slate-500" />
+                  <th className="w-11 h-7 bg-white dark:bg-card border border-slate-200 dark:border-line text-[11px] text-slate-500" />
                   {Array.from({ length: DEFAULT_COLS }, (_, c) => (
                     <th
                       key={c}
                       style={{ width: activeSheet.colWidths[c] || 130 }}
-                      className={`h-7 bg-[#F4F1E8] dark:bg-[#170F42] border border-slate-200 dark:border-slate-800 text-[11px] font-semibold ${
-                        selected.col === c ? 'text-[#0B8CD0] dark:text-[#05E1F7]' : 'text-slate-600 dark:text-slate-300'
+                      className={`h-7 bg-white dark:bg-card border border-slate-200 dark:border-line text-[11px] font-semibold ${
+                        selected.col === c ? 'text-[#0B8CD0] dark:text-[#05E1F7]' : 'text-slate-600 dark:text-ink-soft'
                       }`}
                     >
                       {COL_LETTERS(c)}
@@ -1415,7 +1415,7 @@ export function CortexaSheet({ actor, org, doc, onDocUpdated, onDocCreated, onTo
                   }
                   return (
                     <tr key={r} className={r === 0 && activeSheet.freezeRow > 0 ? 'sticky top-7 z-10' : ''}>
-                      <td className="w-11 h-8 bg-[#F4F1E8] dark:bg-[#170F42] border border-slate-200 dark:border-slate-800 text-center text-[11px] font-mono tabular-nums text-slate-500 select-none">
+                      <td className="w-11 h-8 bg-white dark:bg-card border border-slate-200 dark:border-line text-center text-[11px] font-mono tabular-nums text-slate-500 select-none">
                         {r + 1}
                       </td>
                       {Array.from({ length: DEFAULT_COLS }, (_, c) => {
@@ -1481,13 +1481,13 @@ export function CortexaSheet({ actor, org, doc, onDocUpdated, onDocCreated, onTo
                                   ? `1px solid ${style.borderColor || '#170F42'}`
                                   : undefined,
                             }}
-                            className={`relative h-8 px-2 text-xs border border-slate-200 dark:border-slate-800 ${
+                            className={`relative h-8 px-2 text-xs border border-slate-200 dark:border-line ${
                               style.wrap ? 'whitespace-normal break-words leading-snug' : 'truncate'
                             } tabular-nums cursor-cell select-none ${
                               style.bold ? 'font-semibold' : ''
                             } ${style.italic ? 'italic' : ''} ${
                               isSel ? 'outline outline-2 outline-[#0B8CD0] z-[5]' : ''
-                            } ${!style.bgColor && !condCss.backgroundColor ? 'bg-white dark:bg-[#0B081F] text-[#170F42] dark:text-[#F4F1E8]' : ''}`}
+                            } ${!style.bgColor && !condCss.backgroundColor ? 'bg-white dark:bg-paper text-[#170F42] dark:text-ink' : ''}`}
                           >
                             {isSel && editing ? (
                               <input
@@ -1508,7 +1508,7 @@ export function CortexaSheet({ actor, org, doc, onDocUpdated, onDocCreated, onTo
                                   }
                                 }}
                                 onBlur={() => commitCell(ref, formulaInput)}
-                                className="w-full h-full bg-white dark:bg-[#170F42] text-[#170F42] dark:text-[#F4F1E8] font-mono text-xs focus:outline-none"
+                                className="w-full h-full bg-white dark:bg-card text-[#170F42] dark:text-ink font-mono text-xs focus:outline-none"
                               />
                             ) : (
                               <>
@@ -1533,11 +1533,11 @@ export function CortexaSheet({ actor, org, doc, onDocUpdated, onDocCreated, onTo
 
           {/* Live Charts & Pivot Panel */}
           {(showCharts || showPivot) && (
-            <div className="h-64 shrink-0 border-t border-slate-200 dark:border-slate-800 bg-[#FAF9F5] dark:bg-[#120C34] grid grid-cols-1 lg:grid-cols-2 divide-y lg:divide-y-0 lg:divide-x divide-slate-200 dark:divide-slate-800 overflow-hidden">
+            <div className="h-64 shrink-0 border-t border-slate-200 dark:border-line bg-white dark:bg-card grid grid-cols-1 lg:grid-cols-2 divide-y lg:divide-y-0 lg:divide-x divide-slate-200 dark:divide-slate-800 overflow-hidden">
               {showCharts && (
                 <div className="p-3 flex flex-col overflow-hidden">
                   <div className="flex items-center justify-between gap-2 mb-2">
-                    <span className="text-xs font-semibold text-[#170F42] dark:text-[#F4F1E8]">
+                    <span className="text-xs font-semibold text-[#170F42] dark:text-ink">
                       {activeChart ? activeChart.title : 'Live Range Chart'}
                     </span>
                     <div className="flex items-center gap-1 text-[11px]">
@@ -1546,7 +1546,7 @@ export function CortexaSheet({ actor, org, doc, onDocUpdated, onDocCreated, onTo
                           key={ct}
                           onClick={() => setChartType(ct)}
                           className={`px-2 py-0.5 rounded capitalize ${
-                            activeChart?.type === ct ? 'bg-[#0B8CD0] text-white' : 'bg-white dark:bg-[#170F42] border border-slate-200 dark:border-slate-700'
+                            activeChart?.type === ct ? 'bg-[#0B8CD0] text-white' : 'bg-white dark:bg-card border border-slate-200 dark:border-line'
                           }`}
                         >
                           {ct}
@@ -1616,15 +1616,15 @@ export function CortexaSheet({ actor, org, doc, onDocUpdated, onDocCreated, onTo
               {showPivot && (
                 <div className="p-3 flex flex-col overflow-hidden">
                   <div className="flex flex-wrap items-center justify-between gap-2 mb-2 text-xs">
-                    <span className="font-semibold text-[#170F42] dark:text-[#F4F1E8]">Pivot Summary</span>
+                    <span className="font-semibold text-[#170F42] dark:text-ink">Pivot Summary</span>
                     <div className="flex items-center gap-1.5">
-                      <select value={pivotGroupCol} onChange={(e) => setPivotGroupCol(Number(e.target.value))} className="px-1.5 py-0.5 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#170F42]">
+                      <select value={pivotGroupCol} onChange={(e) => setPivotGroupCol(Number(e.target.value))} className="px-1.5 py-0.5 rounded border border-slate-300 dark:border-line bg-white dark:bg-card">
                         {Array.from({ length: 6 }, (_, i) => <option key={i} value={i}>Group: {COL_LETTERS(i)}</option>)}
                       </select>
-                      <select value={pivotValCol} onChange={(e) => setPivotValCol(Number(e.target.value))} className="px-1.5 py-0.5 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#170F42]">
+                      <select value={pivotValCol} onChange={(e) => setPivotValCol(Number(e.target.value))} className="px-1.5 py-0.5 rounded border border-slate-300 dark:border-line bg-white dark:bg-card">
                         {Array.from({ length: 6 }, (_, i) => <option key={i} value={i}>Value: {COL_LETTERS(i)}</option>)}
                       </select>
-                      <select value={pivotAgg} onChange={(e) => setPivotAgg(e.target.value as typeof pivotAgg)} className="px-1.5 py-0.5 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#170F42]">
+                      <select value={pivotAgg} onChange={(e) => setPivotAgg(e.target.value as typeof pivotAgg)} className="px-1.5 py-0.5 rounded border border-slate-300 dark:border-line bg-white dark:bg-card">
                         <option value="SUM">SUM</option>
                         <option value="AVERAGE">AVERAGE</option>
                         <option value="COUNT">COUNT</option>
@@ -1633,9 +1633,9 @@ export function CortexaSheet({ actor, org, doc, onDocUpdated, onDocCreated, onTo
                       </select>
                     </div>
                   </div>
-                  <div className="flex-1 overflow-auto border border-slate-200 dark:border-slate-700 rounded bg-white dark:bg-[#0B081F]">
+                  <div className="flex-1 overflow-auto border border-slate-200 dark:border-line rounded bg-white dark:bg-paper">
                     <table className="w-full text-xs">
-                      <thead className="bg-[#F4F1E8] dark:bg-[#170F42]">
+                      <thead className="bg-white dark:bg-card">
                         <tr>
                           <th className="text-left px-2.5 py-1.5 font-semibold">Group</th>
                           <th className="text-right px-2.5 py-1.5 font-semibold">Rows</th>
@@ -1659,7 +1659,7 @@ export function CortexaSheet({ actor, org, doc, onDocUpdated, onDocCreated, onTo
           )}
 
           {/* Worksheet Tabs Bar */}
-          <div className="flex items-center gap-1 px-3 py-1.5 bg-[#F4F1E8] dark:bg-[#170F42] border-t border-slate-200 dark:border-slate-800 overflow-x-auto">
+          <div className="flex items-center gap-1 px-3 py-1.5 bg-white dark:bg-card border-t border-slate-200 dark:border-line overflow-x-auto">
             {workbook.sheets.map((s) => (
               <button
                 key={s.id}
@@ -1675,8 +1675,8 @@ export function CortexaSheet({ actor, org, doc, onDocUpdated, onDocCreated, onTo
                 }}
                 className={`px-3 py-1 text-xs rounded-md font-medium whitespace-nowrap ${
                   s.id === activeSheet.id
-                    ? 'bg-white dark:bg-[#0B081F] text-[#0B8CD0] dark:text-[#05E1F7] border border-slate-200 dark:border-slate-700'
-                    : 'text-slate-600 dark:text-slate-300 hover:bg-white/60 dark:hover:bg-slate-800'
+                    ? 'bg-white dark:bg-paper text-[#0B8CD0] dark:text-[#05E1F7] border border-slate-200 dark:border-line'
+                    : 'text-slate-600 dark:text-ink-soft hover:bg-white/60 dark:hover:bg-line-soft'
                 }`}
               >
                 {s.name}
@@ -1684,16 +1684,16 @@ export function CortexaSheet({ actor, org, doc, onDocUpdated, onDocCreated, onTo
             ))}
             {!readOnly && (
               <>
-                <button onClick={addSheet} className="p-1.5 rounded hover:bg-white/60 dark:hover:bg-slate-800" title="Add Worksheet"><Plus className="w-3.5 h-3.5" /></button>
+                <button onClick={addSheet} className="p-1.5 rounded hover:bg-white/60 dark:hover:bg-line-soft" title="Add Worksheet"><Plus className="w-3.5 h-3.5" /></button>
                 <button onClick={deleteActiveSheet} className="p-1.5 rounded hover:bg-rose-100 text-slate-500 hover:text-rose-700" title="Delete Active Worksheet"><Trash2 className="w-3.5 h-3.5" /></button>
               </>
             )}
-            <div className="ml-auto flex items-center gap-2 text-[11px] font-mono text-slate-500 dark:text-slate-400 whitespace-nowrap pl-3">
+            <div className="ml-auto flex items-center gap-2 text-[11px] font-mono text-slate-500 dark:text-ink-soft whitespace-nowrap pl-3">
               <span>{selectedRef}</span>
               <span className="hidden md:inline">· {printSetup.paperSize} {pageDims.widthMm}×{pageDims.heightMm} mm ({printSetup.orientation})</span>
-              <button onClick={() => setGridZoom((z) => Math.max(70, z - 10))} title="Zoom Out" className="p-0.5 rounded hover:bg-slate-200 dark:hover:bg-slate-700"><ZoomOut className="w-3.5 h-3.5" /></button>
+              <button onClick={() => setGridZoom((z) => Math.max(70, z - 10))} title="Zoom Out" className="p-0.5 rounded hover:bg-slate-200 dark:hover:bg-line-soft"><ZoomOut className="w-3.5 h-3.5" /></button>
               <span className="tabular-nums w-9 text-center">{gridZoom}%</span>
-              <button onClick={() => setGridZoom((z) => Math.min(150, z + 10))} title="Zoom In" className="p-0.5 rounded hover:bg-slate-200 dark:hover:bg-slate-700"><ZoomIn className="w-3.5 h-3.5" /></button>
+              <button onClick={() => setGridZoom((z) => Math.min(150, z + 10))} title="Zoom In" className="p-0.5 rounded hover:bg-slate-200 dark:hover:bg-line-soft"><ZoomIn className="w-3.5 h-3.5" /></button>
             </div>
           </div>
         </div>
@@ -1708,11 +1708,11 @@ export function CortexaSheet({ actor, org, doc, onDocUpdated, onDocCreated, onTo
             value={funcSearch}
             onChange={(e) => setFuncSearch(e.target.value)}
             placeholder="Filter functions (e.g. VLOOKUP, SUMIF, PMT)..."
-            className="w-full mb-3 px-3 py-1.5 text-xs rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#170F42]"
+            className="w-full mb-3 px-3 py-1.5 text-xs rounded border border-slate-300 dark:border-line bg-white dark:bg-card"
           />
-          <div className="max-h-80 overflow-y-auto border border-slate-200 dark:border-slate-700 rounded">
+          <div className="max-h-80 overflow-y-auto border border-slate-200 dark:border-line rounded">
             <table className="w-full text-xs">
-              <thead className="bg-[#F4F1E8] dark:bg-[#170F42] sticky top-0">
+              <thead className="bg-white dark:bg-card sticky top-0">
                 <tr>
                   <th className="text-left px-3 py-2">Function</th>
                   <th className="text-left px-3 py-2">Category</th>
@@ -1725,10 +1725,10 @@ export function CortexaSheet({ actor, org, doc, onDocUpdated, onDocCreated, onTo
                   (f) => f.name.toLowerCase().includes(funcSearch.toLowerCase()) || f.category.toLowerCase().includes(funcSearch.toLowerCase()),
                 ).map((f) => (
                   <tr key={f.name}>
-                    <td className="px-3 py-2 font-mono font-semibold text-[#170F42] dark:text-[#F4F1E8]">{f.name}</td>
+                    <td className="px-3 py-2 font-mono font-semibold text-[#170F42] dark:text-ink">{f.name}</td>
                     <td className="px-3 py-2 text-slate-500">{f.category}</td>
                     <td className={`px-3 py-2 font-medium ${f.status === 'Implemented' ? 'text-emerald-700 dark:text-emerald-400' : f.status === 'Partial' ? 'text-amber-700' : 'text-rose-700'}`}>{f.status}</td>
-                    <td className="px-3 py-2 text-slate-600 dark:text-slate-300">{f.note}</td>
+                    <td className="px-3 py-2 text-slate-600 dark:text-ink-soft">{f.note}</td>
                   </tr>
                 ))}
               </tbody>
@@ -1741,8 +1741,8 @@ export function CortexaSheet({ actor, org, doc, onDocUpdated, onDocCreated, onTo
       {showNamedRanges && (
         <Modal title="Named Ranges" onClose={() => setShowNamedRanges(false)}>
           <div className="flex gap-2 mb-3">
-            <input value={newRangeName} onChange={(e) => setNewRangeName(e.target.value)} placeholder="Name (e.g. Q1Total)" className="flex-1 px-2 py-1.5 text-xs rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#170F42]" />
-            <input value={newRangeRef} onChange={(e) => setNewRangeRef(e.target.value)} placeholder="Sheet1!C2:C7" className="w-40 px-2 py-1.5 text-xs font-mono rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#170F42]" />
+            <input value={newRangeName} onChange={(e) => setNewRangeName(e.target.value)} placeholder="Name (e.g. Q1Total)" className="flex-1 px-2 py-1.5 text-xs rounded border border-slate-300 dark:border-line bg-white dark:bg-card" />
+            <input value={newRangeRef} onChange={(e) => setNewRangeRef(e.target.value)} placeholder="Sheet1!C2:C7" className="w-40 px-2 py-1.5 text-xs font-mono rounded border border-slate-300 dark:border-line bg-white dark:bg-card" />
             <button
               onClick={() => {
                 if (!newRangeName.trim()) return;
@@ -1756,7 +1756,7 @@ export function CortexaSheet({ actor, org, doc, onDocUpdated, onDocCreated, onTo
           </div>
           <div className="space-y-1.5 text-xs">
             {Object.entries(workbook.namedRanges).map(([name, ref]) => (
-              <div key={name} className="flex items-center justify-between px-3 py-2 rounded border border-slate-200 dark:border-slate-700">
+              <div key={name} className="flex items-center justify-between px-3 py-2 rounded border border-slate-200 dark:border-line">
                 <span className="font-mono font-semibold">{name}</span>
                 <span className="font-mono text-slate-500">{ref}</span>
               </div>
@@ -1769,14 +1769,14 @@ export function CortexaSheet({ actor, org, doc, onDocUpdated, onDocCreated, onTo
       {showConditional && (
         <Modal title="Conditional Formatting Rules" onClose={() => setShowConditional(false)}>
           <div className="grid grid-cols-3 gap-2 mb-3 text-xs">
-            <input value={condRange} onChange={(e) => setCondRange(e.target.value)} placeholder="Range E2:E10" className="px-2 py-1.5 font-mono rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#170F42]" />
-            <select value={condOp} onChange={(e) => setCondOp(e.target.value as typeof condOp)} className="px-2 py-1.5 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#170F42]">
+            <input value={condRange} onChange={(e) => setCondRange(e.target.value)} placeholder="Range E2:E10" className="px-2 py-1.5 font-mono rounded border border-slate-300 dark:border-line bg-white dark:bg-card" />
+            <select value={condOp} onChange={(e) => setCondOp(e.target.value as typeof condOp)} className="px-2 py-1.5 rounded border border-slate-300 dark:border-line bg-white dark:bg-card">
               <option value="lt">Less than</option>
               <option value="gt">Greater than</option>
               <option value="eq">Equal to</option>
               <option value="contains">Contains</option>
             </select>
-            <input value={condVal} onChange={(e) => setCondVal(e.target.value)} placeholder="Value" className="px-2 py-1.5 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#170F42]" />
+            <input value={condVal} onChange={(e) => setCondVal(e.target.value)} placeholder="Value" className="px-2 py-1.5 rounded border border-slate-300 dark:border-line bg-white dark:bg-card" />
           </div>
           <button
             onClick={() => {
@@ -1802,7 +1802,7 @@ export function CortexaSheet({ actor, org, doc, onDocUpdated, onDocCreated, onTo
           </button>
           <div className="space-y-1.5 text-xs">
             {activeSheet.conditionalRules.map((cr) => (
-              <div key={cr.id} className="flex items-center justify-between px-3 py-2 rounded border border-slate-200 dark:border-slate-700">
+              <div key={cr.id} className="flex items-center justify-between px-3 py-2 rounded border border-slate-200 dark:border-line">
                 <span className="font-mono">{cr.range} {cr.operator} {cr.value}</span>
                 <button
                   onClick={() =>
@@ -1831,11 +1831,11 @@ export function CortexaSheet({ actor, org, doc, onDocUpdated, onDocCreated, onTo
             <div className="space-y-4 text-xs">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <label className="space-y-1">
-                  <span className="font-medium text-slate-600 dark:text-slate-300">Paper Size</span>
+                  <span className="font-medium text-slate-600 dark:text-ink-soft">Paper Size</span>
                   <select
                     value={printSetup.paperSize}
                     onChange={(e) => updatePrintSetup({ paperSize: e.target.value as PaperSizeId })}
-                    className="w-full px-2.5 py-1.5 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#170F42]"
+                    className="w-full px-2.5 py-1.5 rounded border border-slate-300 dark:border-line bg-white dark:bg-card"
                   >
                     {PAPER_SIZE_LIST.map((p) => (
                       <option key={p.id} value={p.id}>{p.label}</option>
@@ -1844,11 +1844,11 @@ export function CortexaSheet({ actor, org, doc, onDocUpdated, onDocCreated, onTo
                 </label>
 
                 <label className="space-y-1">
-                  <span className="font-medium text-slate-600 dark:text-slate-300">Orientation</span>
+                  <span className="font-medium text-slate-600 dark:text-ink-soft">Orientation</span>
                   <select
                     value={printSetup.orientation}
                     onChange={(e) => updatePrintSetup({ orientation: e.target.value as 'portrait' | 'landscape' })}
-                    className="w-full px-2.5 py-1.5 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#170F42]"
+                    className="w-full px-2.5 py-1.5 rounded border border-slate-300 dark:border-line bg-white dark:bg-card"
                   >
                     <option value="landscape">Landscape (Recommended for Tables)</option>
                     <option value="portrait">Portrait</option>
@@ -1856,11 +1856,11 @@ export function CortexaSheet({ actor, org, doc, onDocUpdated, onDocCreated, onTo
                 </label>
 
                 <label className="space-y-1">
-                  <span className="font-medium text-slate-600 dark:text-slate-300">Margins</span>
+                  <span className="font-medium text-slate-600 dark:text-ink-soft">Margins</span>
                   <select
                     value={printSetup.margins}
                     onChange={(e) => updatePrintSetup({ margins: e.target.value as MarginPresetId })}
-                    className="w-full px-2.5 py-1.5 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#170F42]"
+                    className="w-full px-2.5 py-1.5 rounded border border-slate-300 dark:border-line bg-white dark:bg-card"
                   >
                     {Object.entries(MARGIN_PRESETS_MM).map(([id, m]) => (
                       <option key={id} value={id}>{m.label}</option>
@@ -1868,26 +1868,26 @@ export function CortexaSheet({ actor, org, doc, onDocUpdated, onDocCreated, onTo
                   </select>
                 </label>
 
-                <div className="flex flex-col justify-end pb-1 text-[11px] font-mono text-slate-500 dark:text-slate-400">
+                <div className="flex flex-col justify-end pb-1 text-[11px] font-mono text-slate-500 dark:text-ink-soft">
                   Dimensions: {dims.widthMm} × {dims.heightMm} mm · {dims.widthIn} × {dims.heightIn} in
                 </div>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <label className="space-y-1">
-                  <span className="font-medium text-slate-600 dark:text-slate-300">Header Text</span>
+                  <span className="font-medium text-slate-600 dark:text-ink-soft">Header Text</span>
                   <input
                     value={printSetup.headerText || ''}
                     onChange={(e) => updatePrintSetup({ headerText: e.target.value })}
-                    className="w-full px-2.5 py-1.5 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#170F42]"
+                    className="w-full px-2.5 py-1.5 rounded border border-slate-300 dark:border-line bg-white dark:bg-card"
                   />
                 </label>
                 <label className="space-y-1">
-                  <span className="font-medium text-slate-600 dark:text-slate-300">Footer Text</span>
+                  <span className="font-medium text-slate-600 dark:text-ink-soft">Footer Text</span>
                   <input
                     value={printSetup.footerText || ''}
                     onChange={(e) => updatePrintSetup({ footerText: e.target.value })}
-                    className="w-full px-2.5 py-1.5 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#170F42]"
+                    className="w-full px-2.5 py-1.5 rounded border border-slate-300 dark:border-line bg-white dark:bg-card"
                   />
                 </label>
               </div>
@@ -1911,7 +1911,7 @@ export function CortexaSheet({ actor, org, doc, onDocUpdated, onDocCreated, onTo
                 </label>
               </div>
 
-              <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-200 dark:border-slate-700">
+              <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-200 dark:border-line">
                 <button
                   type="button"
                   onClick={() => {
@@ -1925,7 +1925,7 @@ export function CortexaSheet({ actor, org, doc, onDocUpdated, onDocCreated, onTo
                 <button
                   type="button"
                   onClick={() => setShowPrintSetup(false)}
-                  className="px-3 py-1.5 rounded border border-slate-300 dark:border-slate-700 font-medium"
+                  className="px-3 py-1.5 rounded border border-slate-300 dark:border-line font-medium"
                 >
                   Done
                 </button>
@@ -1941,20 +1941,20 @@ export function CortexaSheet({ actor, org, doc, onDocUpdated, onDocCreated, onTo
           <div className="space-y-3 text-xs">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               <label className="space-y-1">
-                <span className="font-medium text-slate-600 dark:text-slate-300">Cell Range</span>
+                <span className="font-medium text-slate-600 dark:text-ink-soft">Cell Range</span>
                 <input
                   value={valRange}
                   onChange={(e) => setValRange(e.target.value)}
                   placeholder="e.g. A2:A10"
-                  className="w-full px-2.5 py-1.5 font-mono rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#170F42]"
+                  className="w-full px-2.5 py-1.5 font-mono rounded border border-slate-300 dark:border-line bg-white dark:bg-card"
                 />
               </label>
               <label className="space-y-1">
-                <span className="font-medium text-slate-600 dark:text-slate-300">Validation Type</span>
+                <span className="font-medium text-slate-600 dark:text-ink-soft">Validation Type</span>
                 <select
                   value={valType}
                   onChange={(e) => setValType(e.target.value as 'dropdown' | 'number_range')}
-                  className="w-full px-2.5 py-1.5 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#170F42]"
+                  className="w-full px-2.5 py-1.5 rounded border border-slate-300 dark:border-line bg-white dark:bg-card"
                 >
                   <option value="dropdown">Dropdown List</option>
                   <option value="number_range">Numeric Min / Max</option>
@@ -1963,32 +1963,32 @@ export function CortexaSheet({ actor, org, doc, onDocUpdated, onDocCreated, onTo
             </div>
             {valType === 'dropdown' ? (
               <label className="block space-y-1">
-                <span className="font-medium text-slate-600 dark:text-slate-300">Allowed Options (comma-separated)</span>
+                <span className="font-medium text-slate-600 dark:text-ink-soft">Allowed Options (comma-separated)</span>
                 <input
                   value={valOptions}
                   onChange={(e) => setValOptions(e.target.value)}
                   placeholder="Approved, Pending, Returned"
-                  className="w-full px-2.5 py-1.5 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#170F42]"
+                  className="w-full px-2.5 py-1.5 rounded border border-slate-300 dark:border-line bg-white dark:bg-card"
                 />
               </label>
             ) : (
               <div className="grid grid-cols-2 gap-2">
                 <label className="space-y-1">
-                  <span className="font-medium text-slate-600 dark:text-slate-300">Minimum Value</span>
+                  <span className="font-medium text-slate-600 dark:text-ink-soft">Minimum Value</span>
                   <input
                     type="number"
                     value={valMin}
                     onChange={(e) => setValMin(e.target.value)}
-                    className="w-full px-2.5 py-1.5 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#170F42]"
+                    className="w-full px-2.5 py-1.5 rounded border border-slate-300 dark:border-line bg-white dark:bg-card"
                   />
                 </label>
                 <label className="space-y-1">
-                  <span className="font-medium text-slate-600 dark:text-slate-300">Maximum Value</span>
+                  <span className="font-medium text-slate-600 dark:text-ink-soft">Maximum Value</span>
                   <input
                     type="number"
                     value={valMax}
                     onChange={(e) => setValMax(e.target.value)}
-                    className="w-full px-2.5 py-1.5 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#170F42]"
+                    className="w-full px-2.5 py-1.5 rounded border border-slate-300 dark:border-line bg-white dark:bg-card"
                   />
                 </label>
               </div>
@@ -1996,10 +1996,10 @@ export function CortexaSheet({ actor, org, doc, onDocUpdated, onDocCreated, onTo
             <button onClick={handleAddValidationRule} className="px-3 py-1.5 rounded bg-[#0B8CD0] text-white font-semibold">
               Add Validation Rule
             </button>
-            <div className="space-y-1.5 pt-2 border-t border-slate-200 dark:border-slate-700">
+            <div className="space-y-1.5 pt-2 border-t border-slate-200 dark:border-line">
               {activeSheet.validations.length === 0 && <p className="text-slate-500">No active validation rules on this worksheet.</p>}
               {activeSheet.validations.map((v) => (
-                <div key={v.id} className="flex items-center justify-between px-3 py-2 rounded border border-slate-200 dark:border-slate-700">
+                <div key={v.id} className="flex items-center justify-between px-3 py-2 rounded border border-slate-200 dark:border-line">
                   <span className="font-mono">
                     {v.cellRef} · {v.type === 'dropdown' ? `List: ${(v.options || []).join(', ')}` : `Range: ${v.min ?? '-∞'} to ${v.max ?? '∞'}`}
                   </span>
@@ -2065,9 +2065,9 @@ function tokenLabel(name: string): string {
 function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
   return (
     <div className="fixed inset-0 z-50 bg-black/45 flex items-center justify-center p-4">
-      <div className="max-w-2xl w-full bg-white dark:bg-[#120C34] rounded-lg border border-slate-200 dark:border-slate-700 p-5">
+      <div className="max-w-2xl w-full bg-white dark:bg-card rounded-lg border border-slate-200 dark:border-line p-5">
         <div className="flex items-center justify-between mb-3">
-          <h3 className="text-sm font-semibold text-[#170F42] dark:text-[#F4F1E8]">{title}</h3>
+          <h3 className="text-sm font-semibold text-[#170F42] dark:text-ink">{title}</h3>
           <button onClick={onClose}><X className="w-4 h-4 text-slate-400" /></button>
         </div>
         {children}

@@ -203,13 +203,13 @@ export function OcrCaptureModal({
 
   return (
     <div className="fixed inset-0 z-50 bg-black/55 flex items-center justify-center p-4">
-      <div className="max-w-5xl w-full max-h-[90vh] bg-white dark:bg-[#120C34] rounded-xl border border-slate-200 dark:border-slate-700 flex flex-col overflow-hidden text-xs">
-        <div className="flex items-center justify-between px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 bg-[#FAF9F5] dark:bg-[#170F42]">
+      <div className="max-w-5xl w-full max-h-[90vh] bg-white dark:bg-card rounded-xl border border-slate-200 dark:border-line flex flex-col overflow-hidden text-xs">
+        <div className="flex items-center justify-between px-5 py-3.5 border-b border-slate-200 dark:border-line bg-white dark:bg-card">
           <div className="flex items-center gap-2">
             <ScanText className="w-4 h-4 text-[#0B8CD0]" />
-            <h3 className="text-sm font-semibold text-[#170F42] dark:text-[#F4F1E8]">{modalHeading}</h3>
+            <h3 className="text-sm font-semibold text-[#170F42] dark:text-ink">{modalHeading}</h3>
           </div>
-          <button type="button" onClick={onClose} className="p-1 rounded hover:bg-slate-200 dark:hover:bg-slate-700">
+          <button type="button" onClick={onClose} className="p-1 rounded hover:bg-slate-200 dark:hover:bg-line-soft">
             <X className="w-4 h-4" />
           </button>
         </div>
@@ -251,7 +251,7 @@ export function OcrCaptureModal({
               <button
                 type="button"
                 onClick={() => (cameraActive ? stopCamera() : void handleStartCamera())}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-slate-300 dark:border-slate-700 font-medium hover:border-[#0B8CD0]"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-slate-300 dark:border-line font-medium hover:border-[#0B8CD0]"
               >
                 <Camera className="w-3.5 h-3.5" /> {cameraActive ? 'Stop Camera' : 'Use Scanner Camera'}
               </button>
@@ -261,7 +261,7 @@ export function OcrCaptureModal({
               <p className="text-[11px] text-amber-700 dark:text-amber-300">{cameraError}</p>
             )}
 
-            <div className="relative rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-[#0B081F] min-h-[280px] max-h-[380px] flex items-center justify-center overflow-hidden">
+            <div className="relative rounded-lg border border-slate-300 dark:border-line bg-slate-100 dark:bg-paper min-h-[280px] max-h-[380px] flex items-center justify-center overflow-hidden">
               {cameraActive ? (
                 <div className="relative w-full h-full flex flex-col items-center justify-center">
                   <video ref={videoRef} playsInline muted className="max-h-[340px] w-full object-contain" />
@@ -290,7 +290,7 @@ export function OcrCaptureModal({
                 <select
                   value={preset}
                   onChange={(e) => setPreset(e.target.value as OcrPreset)}
-                  className="w-full px-2 py-1.5 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#170F42]"
+                  className="w-full px-2 py-1.5 rounded border border-slate-300 dark:border-line bg-white dark:bg-card"
                 >
                   {OCR_PRESETS.map((p) => (
                     <option key={p.id} value={p.id}>{p.label}</option>
@@ -302,7 +302,7 @@ export function OcrCaptureModal({
                 <select
                   value={language}
                   onChange={(e) => setLanguage(e.target.value as OcrLanguage)}
-                  className="w-full px-2 py-1.5 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#170F42]"
+                  className="w-full px-2 py-1.5 rounded border border-slate-300 dark:border-line bg-white dark:bg-card"
                 >
                   {OCR_LANGUAGES.map((l) => (
                     <option key={l.id} value={l.id}>{l.label}</option>
@@ -314,7 +314,7 @@ export function OcrCaptureModal({
                 <select
                   value={psm}
                   onChange={(e) => setPsm(e.target.value as OcrPsmMode)}
-                  className="w-full px-2 py-1.5 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#170F42]"
+                  className="w-full px-2 py-1.5 rounded border border-slate-300 dark:border-line bg-white dark:bg-card"
                 >
                   <option value="auto">Auto Page</option>
                   <option value="receipt">Receipt / Table</option>
@@ -328,7 +328,7 @@ export function OcrCaptureModal({
                   type="button"
                   onClick={() => setRotation((r) => (r + 90) % 360)}
                   title="Rotate 90°"
-                  className="flex-1 inline-flex items-center justify-center gap-1 py-1.5 rounded border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800"
+                  className="flex-1 inline-flex items-center justify-center gap-1 py-1.5 rounded border border-slate-300 dark:border-line hover:bg-slate-100 dark:hover:bg-line-soft"
                 >
                   <RotateCw className="w-3.5 h-3.5" /> {rotation}°
                 </button>
@@ -336,7 +336,7 @@ export function OcrCaptureModal({
                   type="button"
                   onClick={() => setAutoCrop((v) => !v)}
                   title="Auto-crop whitespace margins"
-                  className={`p-1.5 rounded border ${autoCrop ? 'border-[#0B8CD0] bg-[#0B8CD0]/15 text-[#0B8CD0]' : 'border-slate-300 dark:border-slate-700'}`}
+                  className={`p-1.5 rounded border ${autoCrop ? 'border-[#0B8CD0] bg-[#0B8CD0]/15 text-[#0B8CD0]' : 'border-slate-300 dark:border-line'}`}
                 >
                   <Crop className="w-3.5 h-3.5" />
                 </button>
@@ -374,18 +374,18 @@ export function OcrCaptureModal({
 
                 {result.financial.isLikelyFinancial && (result.financial.total > 0 || result.financial.items.length > 0) && (
                   <div className="p-3 rounded-md border border-[#0B8CD0]/30 bg-[#0B8CD0]/5 space-y-1">
-                    <div className="font-semibold text-[#170F42] dark:text-[#F4F1E8] flex items-center gap-1.5">
+                    <div className="font-semibold text-[#170F42] dark:text-ink flex items-center gap-1.5">
                       <FileSpreadsheet className="w-3.5 h-3.5 text-[#0B8CD0]" />
                       Detected {result.financial.documentType.toUpperCase()}: {result.financial.vendor}
                     </div>
-                    <div className="text-[11px] text-slate-600 dark:text-slate-300 tabular-nums">
+                    <div className="text-[11px] text-slate-600 dark:text-ink-soft tabular-nums">
                       Date: {result.financial.date} · Ref: {result.financial.referenceNumber || 'N/A'} · Items: {result.financial.items.length} · Total: {result.financial.currencySymbol}{result.financial.total.toFixed(2)}
                     </div>
                   </div>
                 )}
 
                 {result.tables.length > 0 && (
-                  <div className="text-[11px] text-slate-600 dark:text-slate-300 flex items-center gap-1.5">
+                  <div className="text-[11px] text-slate-600 dark:text-ink-soft flex items-center gap-1.5">
                     <FileText className="w-3.5 h-3.5 text-[#0B8CD0]" />
                     Detected {result.tables.length} structured table block(s) — preserved automatically on export.
                   </div>
@@ -396,15 +396,15 @@ export function OcrCaptureModal({
                   <textarea
                     value={result.cleanedText}
                     onChange={(e) => setResult({ ...result, cleanedText: e.target.value })}
-                    className="flex-1 w-full p-3 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#170F42] font-mono text-[11px] leading-relaxed min-h-[220px]"
+                    className="flex-1 w-full p-3 rounded-md border border-slate-300 dark:border-line bg-white dark:bg-card font-mono text-[11px] leading-relaxed min-h-[220px]"
                   />
                 </label>
 
-                <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-200 dark:border-slate-800">
+                <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-200 dark:border-line">
                   <button
                     type="button"
                     onClick={onClose}
-                    className="px-3.5 py-2 rounded-md border border-slate-300 dark:border-slate-700"
+                    className="px-3.5 py-2 rounded-md border border-slate-300 dark:border-line"
                   >
                     Cancel
                   </button>
@@ -418,9 +418,9 @@ export function OcrCaptureModal({
                 </div>
               </>
             ) : (
-              <div className="flex-1 rounded-lg border border-dashed border-slate-300 dark:border-slate-700 flex items-center justify-center p-8 text-center text-slate-500">
+              <div className="flex-1 rounded-lg border border-dashed border-slate-300 dark:border-line flex items-center justify-center p-8 text-center text-slate-500">
                 <div className="space-y-1.5 max-w-xs">
-                  <p className="font-medium text-[#170F42] dark:text-[#F4F1E8]">Extracted text &amp; tables appear here</p>
+                  <p className="font-medium text-[#170F42] dark:text-ink">Extracted text &amp; tables appear here</p>
                   <p className="text-[11px]">
                     Runs locally in your browser using Tesseract OCR with Otsu thresholding, sharpening, and receipt/letter parsing — works both online and offline once language data is cached.
                   </p>
