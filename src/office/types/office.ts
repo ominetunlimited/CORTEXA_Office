@@ -253,6 +253,7 @@ export interface SheetData {
   conditionalRules: ConditionalRule[];
   validations: DataValidationRule[];
   charts: SheetChartConfig[];
+  merges?: string[]; // e.g. "A1:C1", kept from imported workbooks
 }
 
 export interface WorkbookPayload {

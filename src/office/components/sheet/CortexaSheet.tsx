@@ -110,8 +110,34 @@ interface Props {
   onToast: (msg: string) => void;
 }
 
-const DEFAULT_ROWS = 32;
-const DEFAULT_COLS = 12;
+const MIN_ROWS = 32;
+const MIN_COLS = 12;
+
+/** The grid is as large as the data, never smaller, so nothing imported is hidden. */
+function gridSize(sheet: { cells: Record<string, string>; styles: Record<string, unknown> }) {
+  let rows = MIN_ROWS, cols = MIN_COLS;
+  for (const ref of [...Object.keys(sheet.cells), ...Object.keys(sheet.styles)]) {
+    const m = /^([A-Z]+)(\d+)$/.exec(ref);
+    if (!m) continue;
+    rows = Math.max(rows, Number(m[2]) + 5);
+    cols = Math.max(cols, [...m[1]].reduce((n, ch) => n * 26 + ch.charCodeAt(0) - 64, 0) + 2);
+  }
+  return { rows, cols };
+}
+
+/** Which cell spans what, and which cells are hidden underneath. */
+function mergeMap(merges: string[] = []) {
+  const span = new Map<string, { colSpan: number; rowSpan: number }>(), hidden = new Set<string>();
+  const at = (ref: string) => { const m = /^([A-Z]+)(\d+)$/.exec(ref)!; return [[...m[1]].reduce((n, ch) => n * 26 + ch.charCodeAt(0) - 64, 0) - 1, Number(m[2]) - 1]; };
+  const name = (c: number): string => (c >= 26 ? name(Math.floor(c / 26) - 1) : '') + String.fromCharCode(65 + (c % 26));
+  for (const range of merges) {
+    const [a, b] = range.split(':'); if (!b) continue;
+    const [c1, r1] = at(a), [c2, r2] = at(b);
+    span.set(a, { colSpan: c2 - c1 + 1, rowSpan: r2 - r1 + 1 });
+    for (let c = c1; c <= c2; c++) for (let r = r1; r <= r2; r++) if (c !== c1 || r !== r1) hidden.add(`${name(c)}${r + 1}`);
+  }
+  return { span, hidden };
+}
 const CHART_COLORS = ['#0B8CD0', '#170F42', '#05E1F7', '#0F766E', '#D97706', '#6366F1'];
 
 function makeEmptySheet(id: string, name: string): SheetData {
@@ -157,7 +183,7 @@ export function CortexaSheet({ actor, org, doc, onDocUpdated, onDocCreated, onTo
   const [showFilter, setShowFilter] = useState(false);
   const [showExportMenu, setShowExportMenu] = useState(false);
   const [showSaveAs, setShowSaveAs] = useState(false);
-  const [showCharts, setShowCharts] = useState(true);
+  const [showCharts, setShowCharts] = useState(() => window.innerWidth >= 768);
   const [showPivot, setShowPivot] = useState(false);
   const [showFunctions, setShowFunctions] = useState(false);
   const [showNamedRanges, setShowNamedRanges] = useState(false);
@@ -224,6 +250,9 @@ export function CortexaSheet({ actor, org, doc, onDocUpdated, onDocCreated, onTo
   }, [dirty, workbook, title, doc.id, doc.versionNumber, readOnly]);
 
   const evaluator = useMemo(() => new WorkbookEvaluator(workbook), [workbook]);
+  const shown = workbook.sheets.find((s) => s.id === workbook.activeSheetId) ?? workbook.sheets[0];
+  const { rows: DEFAULT_ROWS, cols: DEFAULT_COLS } = useMemo(() => gridSize(shown), [shown]);
+  const merged = useMemo(() => mergeMap(shown.merges), [shown.merges]);
 
   const mutateWorkbook = (updater: (wb: WorkbookPayload) => WorkbookPayload) => {
     if (readOnly) return;
@@ -550,6 +579,13 @@ export function CortexaSheet({ actor, org, doc, onDocUpdated, onDocCreated, onTo
   const handleExport = (format: 'xlsx' | 'ods' | 'csv' | 'tsv') => {
     setShowExportMenu(false);
     const safeTitle = title.replace(/[^a-zA-Z0-9_\- ]/g, '').trim() || 'workbook';
+    if (format === 'xlsx') {
+      void import('../../lib/xlsxStyled').then(async (x) => {
+        triggerDownload(await x.exportXlsx(workbook), `${safeTitle}.xlsx`);
+        onToast(`Exported ${safeTitle}.xlsx with formatting.`);
+      });
+      return;
+    }
     const res = exportWorkbookFile(workbook, safeTitle, format);
     triggerDownload(res.blob, res.filename);
     setWarnings(res.warnings);
@@ -769,7 +805,7 @@ export function CortexaSheet({ actor, org, doc, onDocUpdated, onDocCreated, onTo
   return (
     <div className="flex flex-col h-full bg-[#F4F1E8] dark:bg-[#0B081F]">
       {/* Header Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-2 bg-white dark:bg-[#120C34] border-b border-slate-200 dark:border-slate-800">
+      <div className="office-titlebar flex flex-wrap items-center justify-between gap-3 px-4 py-2 bg-white dark:bg-[#120C34] border-b border-slate-200 dark:border-slate-800">
         <div className="flex items-center gap-3 min-w-0 flex-1">
           <input
             value={title}
@@ -802,7 +838,7 @@ export function CortexaSheet({ actor, org, doc, onDocUpdated, onDocCreated, onTo
           )}
         </div>
 
-        <div className="flex items-center gap-1.5 flex-wrap">
+        <div className="office-actions flex items-center gap-1.5 flex-wrap">
           <input ref={fileInputRef} type="file" accept=".xlsx,.xls,.ods,.csv,.tsv" className="hidden" onChange={handleImport} />
           <button
             onClick={() => fileInputRef.current?.click()}
@@ -848,7 +884,7 @@ export function CortexaSheet({ actor, org, doc, onDocUpdated, onDocCreated, onTo
           <button
             onClick={() => handleSave()}
             disabled={saving || readOnly}
-            className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded bg-[#0B8CD0] text-white hover:bg-[#0977b3] disabled:opacity-40 whitespace-nowrap"
+            className="office-save flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded bg-[#0B8CD0] text-white hover:bg-[#0977b3] disabled:opacity-40 whitespace-nowrap"
           >
             <Save className="w-3.5 h-3.5" /> {saving ? 'Saving...' : 'Save'}
           </button>
@@ -890,7 +926,7 @@ export function CortexaSheet({ actor, org, doc, onDocUpdated, onDocCreated, onTo
       </div>
 
       {/* Active Ribbon Content */}
-      <div className="flex items-center gap-1 flex-wrap px-3 py-1.5 bg-[#FAF9F5] dark:bg-[#170F42] border-b border-slate-200 dark:border-slate-800 text-xs min-h-[40px]">
+      <div className="office-ribbon flex items-center gap-1 flex-wrap px-3 py-1.5 bg-[#FAF9F5] dark:bg-[#170F42] border-b border-slate-200 dark:border-slate-800 text-xs min-h-[40px]">
         {ribbonTab === 'home' && (
           <>
             <button onClick={handleUndo} title="Undo" className="p-1.5 rounded hover:bg-slate-200 dark:hover:bg-slate-700"><Undo2 className="w-3.5 h-3.5" /></button>
@@ -1388,9 +1424,12 @@ export function CortexaSheet({ actor, org, doc, onDocUpdated, onDocCreated, onTo
                         const condCss = getConditionalStyle(c, r, evaluated);
                         const hasComment = Boolean(activeSheet.comments[ref]);
 
+                        if (merged.hidden.has(ref)) return null;
+
                         return (
                           <td
                             key={c}
+                            {...merged.span.get(ref)}
                             onClick={() => {
                               if (copiedStyle && !readOnly) {
                                 mutateWorkbook((prev) => ({

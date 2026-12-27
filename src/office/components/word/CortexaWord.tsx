@@ -214,7 +214,7 @@ export function CortexaWord({ actor, org, doc, onDocUpdated, onDocCreated, onToa
   const [lastSnapshotHtml, setLastSnapshotHtml] = useState(initialPayload.html);
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [zoom, setZoom] = useState(100);
+  const [zoom, setZoom] = useState(() => (window.innerWidth < 860 ? Math.max(40, Math.floor(((window.innerWidth - 20) / 794) * 100)) : 100));
   const [viewMode, setViewMode] = useState<'print' | 'continuous'>('print');
   const [showOutline, setShowOutline] = useState(true);
   const [showLayout, setShowLayout] = useState(false);
@@ -298,7 +298,11 @@ export function CortexaWord({ actor, org, doc, onDocUpdated, onDocCreated, onToa
       Highlight.configure({ multicolor: true }),
       TextAlign.configure({ types: ['heading', 'paragraph'] }),
       Link.configure({ openOnClick: false }),
-      Image.configure({ inline: false, allowBase64: true }),
+      Image.extend({
+        addAttributes() {
+          return { ...this.parent?.(), width: { default: null, parseHTML: (el) => el.style.width || null, renderHTML: (a) => (a.width ? { style: `width: ${a.width}; max-width: 100%` } : {}) } };
+        },
+      }).configure({ inline: false, allowBase64: true }),
       Table.configure({ resizable: true }),
       TableRow,
       TableHeader,
@@ -666,6 +670,7 @@ export function CortexaWord({ actor, org, doc, onDocUpdated, onDocCreated, onToa
         suppressAutocorrectRef.current = false;
       }
       setWarnings(res.warnings);
+      if (res.pageSetup) setPageSetup(res.pageSetup);
       setDirty(true);
       await logAuditEvent(actor, doc.id, doc.orgId, 'word.imported', `Imported ${file.name}.`);
       onToast(`Imported ${file.name}${res.warnings.length ? ` (${res.warnings.length} compatibility notes)` : ''}.`);
@@ -887,7 +892,7 @@ export function CortexaWord({ actor, org, doc, onDocUpdated, onDocCreated, onToa
   return (
     <div className="flex flex-col h-full bg-[#F4F1E8] dark:bg-[#0B081F]">
       {/* Document Header Bar */}
-      <div className="no-print flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 bg-white dark:bg-[#120C34] border-b border-slate-200 dark:border-slate-800">
+      <div className="office-titlebar no-print flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 bg-white dark:bg-[#120C34] border-b border-slate-200 dark:border-slate-800">
         <div className="flex items-center gap-3 min-w-0 flex-1">
           <input
             value={title}
@@ -908,7 +913,7 @@ export function CortexaWord({ actor, org, doc, onDocUpdated, onDocCreated, onToa
           )}
         </div>
 
-        <div className="flex items-center gap-1.5 flex-wrap">
+        <div className="office-actions flex items-center gap-1.5 flex-wrap">
           <input ref={fileInputRef} type="file" accept=".docx,.docm,.odt,.rtf,.html,.htm,.md,.txt" className="hidden" onChange={handleImport} />
           <input ref={imageInputRef} type="file" accept="image/*" className="hidden" onChange={handleImageUpload} />
           <button
@@ -969,7 +974,7 @@ export function CortexaWord({ actor, org, doc, onDocUpdated, onDocCreated, onToa
           <button
             onClick={() => handleSave()}
             disabled={saving || readOnly}
-            className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded bg-[#0B8CD0] text-white hover:bg-[#0977b3] disabled:opacity-40 whitespace-nowrap"
+            className="office-save flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded bg-[#0B8CD0] text-white hover:bg-[#0977b3] disabled:opacity-40 whitespace-nowrap"
           >
             <Save className="w-3.5 h-3.5" /> {saving ? 'Saving...' : 'Save'}
           </button>
@@ -1041,7 +1046,7 @@ export function CortexaWord({ actor, org, doc, onDocUpdated, onDocCreated, onToa
           </div>
 
           {/* Active Tab Toolbar */}
-          <div className="flex items-center gap-1 flex-wrap px-3 py-1.5 min-h-[40px] text-xs">
+          <div className="office-ribbon flex items-center gap-1 flex-wrap px-3 py-1.5 min-h-[40px] text-xs">
             {/* ==================== HOME TAB ==================== */}
             {ribbonTab === 'home' && (
               <>
@@ -1802,7 +1807,7 @@ export function CortexaWord({ actor, org, doc, onDocUpdated, onDocCreated, onToa
             />
           )}
 
-          <div className="flex-1 overflow-auto p-6 md:p-8 flex justify-center items-start">
+          <div className="flex-1 overflow-auto p-2 md:p-8 flex items-start" style={{ justifyContent: 'safe center' }}>
             {viewMode === 'print' && showRuler && (
               <VerticalRuler
                 paperHeightPx={paperDim.pxH}
@@ -1829,7 +1834,8 @@ export function CortexaWord({ actor, org, doc, onDocUpdated, onDocCreated, onToa
                 paddingBottom: `${Math.round(activeMarginsMm.bottom * MM_TO_PX)}px`,
                 paddingLeft: `${Math.round(activeMarginsMm.left * MM_TO_PX)}px`,
                 paddingRight: `${Math.round(activeMarginsMm.right * MM_TO_PX)}px`,
-                transform: zoom !== 100 ? `scale(${zoom / 100})` : undefined,
+                zoom: zoom / 100,
+                flexShrink: 0,
                 columnCount: pageSetup.columns,
                 columnGap: pageSetup.columns > 1 ? '2rem' : undefined,
                 textIndent: pageSetup.firstLineIndentMm ? `${Math.round(pageSetup.firstLineIndentMm * MM_TO_PX)}px` : undefined,

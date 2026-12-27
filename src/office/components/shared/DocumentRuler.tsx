@@ -89,7 +89,7 @@ export function HorizontalRuler({
   };
 
   return (
-    <div className="no-print sticky top-0 z-20 flex justify-center bg-[#EBE8DE] dark:bg-[#100B2C] border-b border-slate-300 dark:border-slate-700 py-1 px-6 select-none overflow-hidden">
+    <div className="cortexa-ruler no-print sticky top-0 z-20 flex justify-center bg-[#EBE8DE] dark:bg-[#100B2C] border-b border-slate-300 dark:border-slate-700 py-1 px-6 select-none overflow-hidden">
       <div
         ref={rulerRef}
         style={{ width: `${scaledWidth}px` }}

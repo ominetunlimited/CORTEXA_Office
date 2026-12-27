@@ -218,6 +218,23 @@
   min-height: 540px;
 }
 
+/* The page is paper: keep it white in dark mode, as Word does. */
+.office-original .docx-wrapper { background: transparent; padding: 16px; }
+.office-original section.docx { color: #000; background: #fff; }
+/* Phones and small tablets: panels float over the page instead of squeezing it; controls stay reachable. */
+.office-editor { padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); overscroll-behavior: contain; }
+@media (max-width: 767px) {
+  .office-editor aside:not(.hidden) { position: absolute; top: 0; bottom: 0; right: 0; z-index: 30; max-width: 85vw; box-shadow: -8px 0 24px rgb(0 0 0 / 0.18); }
+  .office-editor .cortexa-ruler, .office-editor [data-ruler] { display: none; }
+  /* One swipeable row each, as phone office apps do, so the page gets the screen. */
+  .office-editor .office-titlebar { padding: 6px 10px; gap: 6px; }
+  .office-editor .office-actions, .office-editor .office-ribbon { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; max-width: 100%; }
+  .office-editor .office-actions > *, .office-editor .office-ribbon > * { flex-shrink: 0; }
+  .office-editor .office-save { order: -1; } /* Save is always the first thing in reach */
+  /* Menus opened from a scrolling row must not be clipped by it. */
+  .office-editor .office-actions > .relative > .absolute, .office-editor .office-ribbon > .relative > .absolute, .office-editor .office-ribbon .relative > .absolute { position: fixed; top: auto; bottom: 8px; left: 8px; right: 8px; width: auto; max-height: 60vh; overflow: auto; z-index: 40; }
+  .office-editor input, .office-editor select, .office-editor textarea { font-size: 16px; } /* stops iOS zooming in on focus */
+}
 #office-print { display: none; }
 @media print {
   body.printing-office > :not(#office-print) { display: none !important; }

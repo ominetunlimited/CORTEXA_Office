@@ -34,7 +34,7 @@ export function sanitizeHtml(html: string): string {
       'h1', 'h2', 'h3', 'h4', 'ul', 'ol', 'li', 'blockquote', 'hr', 'a',
       'table', 'thead', 'tbody', 'tr', 'th', 'td', 'img', 'div', 'code', 'pre',
     ],
-    ALLOWED_ATTR: ['href', 'target', 'rel', 'src', 'alt', 'style', 'colspan', 'rowspan', 'class', 'id', 'dir', 'data-page-break', 'contenteditable'],
+    ALLOWED_ATTR: ['href', 'target', 'rel', 'src', 'alt', 'style', 'colspan', 'rowspan', 'class', 'id', 'dir', 'data-page-break', 'contenteditable', 'colwidth'],
   });
 }
 
@@ -56,6 +56,7 @@ export function stripHtmlToText(html: string): string {
 }
 
 export interface WordImportResult {
+  pageSetup?: import('../types/office').WordPageSetup;
   html: string;
   warnings: string[];
 }
@@ -210,6 +211,14 @@ export async function importWordFile(file: File): Promise<WordImportResult> {
 
   if (name.endsWith('.docx') || name.endsWith('.docm')) {
     const buffer = await file.arrayBuffer();
+    // Faithful import needs a real page to measure; without one (tests, workers) keep the text-only reader.
+    if (typeof document !== 'undefined') {
+      const { importDocx } = await import('./docxImport');
+      const { DEFAULT_WORD_PAGE_SETUP } = await import('../data/templates');
+      const kept = await importDocx(buffer, DEFAULT_WORD_PAGE_SETUP);
+      warnings.push('Check layout against the original: floating objects, text boxes, footnotes and tracked changes may differ.');
+      return { html: kept.html, warnings, pageSetup: kept.pageSetup };
+    }
     const result = await mammoth.convertToHtml({ arrayBuffer: buffer });
     if (name.endsWith('.docm')) {
       warnings.push('Macro-enabled .docm imported with macros strictly disabled for security. Visual content and text preserved.');
@@ -294,6 +303,11 @@ function parseElementRuns(el: Node): TextRun[] {
 
 export async function exportWordToDocx(title: string, html: string, pageSetup: WordPageSetup): Promise<{ blob: Blob; warnings: string[] }> {
   const warnings: string[] = [];
+  if (typeof DOMParser !== 'undefined') {
+    const { buildDocx } = await import('./docxExport');
+    if (pageSetup.watermark) warnings.push('The watermark appears in PDF and print only.');
+    return { blob: await buildDocx(title, html, pageSetup), warnings };
+  }
   if (pageSetup.watermark) {
     warnings.push('Document watermark is preserved in PDF/Print exports; DOCX draft watermark may need manual confirmation in Word.');
   }
