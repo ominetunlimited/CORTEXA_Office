@@ -1,0 +1,41 @@
+name: Nightly backup
+on:
+  schedule:
+    - cron: '17 1 * * *'   # 02:17 in Lagos
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: backup
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check the backup is configured
+        id: cfg
+        env:
+          DB: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          if [ -z "$DB" ]; then
+            echo "::warning::Backups are NOT running: the repository secrets have not been added. See docs/backup-and-restore.md."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Back up to Cloudflare R2
+        if: steps.cfg.outputs.ready == 'true'
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+          R2_BUCKET: ${{ secrets.R2_BACKUP_BUCKET }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          FILES_S3_ENDPOINT: ${{ secrets.FILES_S3_ENDPOINT }}
+          FILES_S3_REGION: eu-west-1
+          FILES_S3_ACCESS_KEY_ID: ${{ secrets.FILES_S3_ACCESS_KEY_ID }}
+          FILES_S3_SECRET_ACCESS_KEY: ${{ secrets.FILES_S3_SECRET_ACCESS_KEY }}
+          # the server is Postgres 17, so the dump must come from a version 17 client
+          PG_DUMP: docker run --rm --network host postgres:17 pg_dump
+        run: scripts/backup/backup.sh

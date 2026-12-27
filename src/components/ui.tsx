@@ -69,6 +69,19 @@ export function Avatar({ name, color, size = 28, className, photo }: { name: str
   );
 }
 
+/* Closes on Escape. The listener is attached once per opening: if it were re-attached whenever the parent re-renders,
+   a key press that itself causes a render would find no listener and be lost. */
+function useEscape(open: boolean, onClose: () => void) {
+  const latest = useRef(onClose);
+  latest.current = onClose;
+  useEffect(() => {
+    if (!open) return;
+    const h = (e: KeyboardEvent) => { if (e.key === 'Escape') latest.current(); };
+    window.addEventListener('keydown', h);
+    return () => window.removeEventListener('keydown', h);
+  }, [open]);
+}
+
 /* ── overlay primitives ── */
 export function Modal({ open, onClose, title, subtitle, children, footer, w = 'max-w-xl' }: {
   open: boolean; onClose: () => void; title: React.ReactNode; subtitle?: React.ReactNode;
@@ -76,11 +89,10 @@ export function Modal({ open, onClose, title, subtitle, children, footer, w = 'm
 }) {
   useEffect(() => {
     if (!open) return;
-    const h = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
-    window.addEventListener('keydown', h);
     document.body.style.overflow = 'hidden';
-    return () => { window.removeEventListener('keydown', h); document.body.style.overflow = ''; };
-  }, [open, onClose]);
+    return () => { document.body.style.overflow = ''; };
+  }, [open]);
+  useEscape(open, onClose);
   if (!open) return null;
   /* Rendered at the end of <body>, not where it is used: inside the sticky header (quick-create) a dialog would sit under
      the phone's bottom navigation bar, hiding its Save button. */
@@ -107,12 +119,7 @@ export function Drawer({ open, onClose, title, subtitle, children, w = 'max-w-md
   open: boolean; onClose: () => void; title: React.ReactNode; subtitle?: React.ReactNode;
   children: React.ReactNode; w?: string; footer?: React.ReactNode;
 }) {
-  useEffect(() => {
-    if (!open) return;
-    const h = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
-    window.addEventListener('keydown', h);
-    return () => window.removeEventListener('keydown', h);
-  }, [open, onClose]);
+  useEscape(open, onClose);
   if (!open) return null;
   return createPortal(
     <div className="fixed inset-0 z-50">

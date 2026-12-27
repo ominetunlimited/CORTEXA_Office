@@ -370,11 +370,11 @@ export function CortexaWord({ actor, org, doc, onDocUpdated, onDocCreated, onToa
     setWarnings([]);
     setLivePlainText(stripHtmlToText(parsed.html));
     if (editor) {
-      editor.setEditable(!doc.isArchived && !doc.isLocked);
+      editor.setEditable(!doc.isArchived && !doc.isLocked, false);
       if (editor.getHTML() !== parsed.html) {
         suppressAutocorrectRef.current = true;
         try {
-          editor.commands.setContent(parsed.html);
+          editor.commands.setContent(parsed.html, { emitUpdate: false }); // loading is not an edit
         } finally {
           suppressAutocorrectRef.current = false;
         }
@@ -385,7 +385,7 @@ export function CortexaWord({ actor, org, doc, onDocUpdated, onDocCreated, onToa
 
   // Sync editable state whenever Restrict Editing or lock changes
   useEffect(() => {
-    if (editor) editor.setEditable(!readOnly);
+    if (editor) editor.setEditable(!readOnly, false);
   }, [editor, readOnly]);
 
   // Stop speech synthesis on unmount
@@ -635,7 +635,7 @@ export function CortexaWord({ actor, org, doc, onDocUpdated, onDocCreated, onToa
       setDirty(false);
       onToast(createVersionLabel ? `Saved version v${updated.versionNumber}: ${createVersionLabel}` : 'Document saved.');
     } catch (e) {
-      onToast(`Save queued locally: ${e instanceof Error ? e.message : 'Error'}`);
+      onToast(`Not saved. ${e instanceof Error ? e.message : 'The document could not be saved.'} Your changes are still open here, so do not close the editor until a save succeeds.`);
     } finally {
       setSaving(false);
     }
@@ -1778,7 +1778,6 @@ export function CortexaWord({ actor, org, doc, onDocUpdated, onDocCreated, onToa
               <div>Words: {wordCount.toLocaleString()}</div>
               <div>Characters: {charCount.toLocaleString()}</div>
               <div>Est. Pages: {estPages}</div>
-              <div>Retention: {doc.retentionYears} years</div>
             </div>
           </aside>
         )}
