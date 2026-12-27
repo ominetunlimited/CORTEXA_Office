@@ -1,4 +1,4 @@
-import { canOpenInWord, isNativeWord, WORD_EXT, WORD_MIME } from '../office/format';
+import { EDITOR_NAME, editorFor, isNative, SHEET_EXT, SHEET_MIME, WORD_EXT, WORD_MIME } from '../office/format';
 import { ExternalEdit } from '../components/ExternalEdit';
 import { DocumentCloud } from '../components/CloudStorage';
 import React, { useMemo, useState, lazy, Suspense } from 'react';
@@ -28,15 +28,24 @@ export function Documents() {
 
 function DocumentsList() {
   const { db, me, users, departments, route, nav, canUser, backend, addDocument } = useStore();
-  const [wordId, setWordId] = useState<string | null>(null);
+  const [editorId, setEditorId] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);
+  const newSpreadsheet = async () => {
+    setStarting(true);
+    try {
+      const body = JSON.stringify({ activeSheetId: 'sheet-1', namedRanges: {}, sheets: [{ id: 'sheet-1', name: 'Sheet1', cells: {}, styles: {}, colWidths: {}, freezeRow: 0, freezeCol: 0, comments: {}, conditionalRules: [], validations: [], charts: [] }] });
+      const file = new File([body], `Untitled${SHEET_EXT}`, { type: SHEET_MIME });
+      const made = await addDocument({ title: 'Untitled spreadsheet', category: 'Financial', security: 'Internal', fileName: file.name, file, mime: SHEET_MIME, sizeKb: 1, editorContent: backend ? undefined : body });
+      if (made) setEditorId(made.id);
+    } finally { setStarting(false); }
+  };
   const newWordDocument = async () => {
     setStarting(true);
     try {
       const body = JSON.stringify({ html: '<p></p>', trackedChanges: [] });
       const file = new File([body], `Untitled${WORD_EXT}`, { type: WORD_MIME });
       const made = await addDocument({ title: 'Untitled document', category: 'Memo', security: 'Internal', fileName: file.name, file, mime: WORD_MIME, sizeKb: 1, editorContent: backend ? undefined : body });
-      if (made) setWordId(made.id);
+      if (made) setEditorId(made.id);
     } finally { setStarting(false); }
   };
   const [q, setQ] = useState('');
@@ -64,8 +73,8 @@ function DocumentsList() {
 
   return (
     <div>
-      {wordId && <Suspense fallback={null}><WordEditor docId={wordId} onClose={() => setWordId(null)} onOpen={setWordId} /></Suspense>}
-      {canUser('create') && <div className="flex justify-end mb-2"><button className="btn-primary btn-sm" disabled={starting} onClick={() => void newWordDocument()}><IcEdit size={13} /> New Word document</button></div>}
+      {editorId && <Suspense fallback={null}><OfficeEditor docId={editorId} onClose={() => setEditorId(null)} onOpen={setEditorId} /></Suspense>}
+      {canUser('create') && <div className="flex justify-end gap-2 mb-2"><button className="btn-ghost btn-sm" disabled={starting} onClick={() => void newSpreadsheet()}><IcEdit size={13} /> New spreadsheet</button><button className="btn-primary btn-sm" disabled={starting} onClick={() => void newWordDocument()}><IcEdit size={13} /> New Word document</button></div>}
       <PageHead kicker="Records vault" title="Institutional documents"
         sub="Policies, minutes, contracts, scans and memos — versioned, security-classified and searchable, including OCR text.">
         <button className="btn-ghost" onClick={() => nav({ name: 'scan' })}><IcScan size={15} /> Scan</button>
@@ -130,7 +139,7 @@ function DocumentsList() {
   );
 }
 
-const WordEditor = lazy(() => import('../office/WordEditor'));
+const OfficeEditor = lazy(() => import('../office/OfficeEditor'));
 
 /* ── detail ──────────────────────────────────────────────────────────── */
 function DocDetail({ d, onClose }: { d: DocumentRecord; onClose: () => void }) {
@@ -142,7 +151,7 @@ function DocDetail({ d, onClose }: { d: DocumentRecord; onClose: () => void }) {
     compressDocument, secureDeleteDocument, toast, offlineCopies, offlinePolicy, saveOffline, removeOffline,
   } = useStore();
   const [verOpen, setVerOpen] = useState(false);
-  const [wordId, setWordId] = useState<string | null>(null);
+  const [editorId, setEditorId] = useState<string | null>(null);
   const [sendingApr, setSendingApr] = useState(false);
   const [xeOpen, setXeOpen] = useState(false);
   const [cloudOpen, setCloudOpen] = useState(false);
@@ -212,18 +221,18 @@ function DocDetail({ d, onClose }: { d: DocumentRecord; onClose: () => void }) {
       subtitle={`${d.category} · owner ${owner?.name ?? '—'} · updated ${relTime(d.updatedAt)}`}
       footer={
         <div className="flex flex-wrap gap-2">
-          {canOpenInWord(d.mime, d.fileName) && !d.archived && <button className="btn-primary btn-sm" onClick={() => setWordId(d.id)}><IcEdit size={13} /> Open in Word</button>}
-          {!isNativeWord(d.mime) && <button className="btn-primary btn-sm" onClick={doDownload}><IcDownload size={13} /> Download</button>}
-          <button className="btn-ghost btn-sm" hidden={isNativeWord(d.mime)} onClick={doPrint} title="Print this record"><IcPrinter size={13} /> Print</button>
+          {editorFor(d.mime, d.fileName) && !d.archived && ((backend ? d.storageKey : d.editorContent) || editorFor(d.mime, d.fileName) === 'word') && <button className="btn-primary btn-sm" onClick={() => setEditorId(d.id)}><IcEdit size={13} /> Open in {EDITOR_NAME[editorFor(d.mime, d.fileName)!]}</button>}
+          {!isNative(d.mime) && <button className="btn-primary btn-sm" onClick={doDownload}><IcDownload size={13} /> Download</button>}
+          <button className="btn-ghost btn-sm" hidden={isNative(d.mime)} onClick={doPrint} title="Print this record"><IcPrinter size={13} /> Print</button>
           <button className={cx('btn-sm', offline ? 'btn-brass' : 'btn-ghost')} onClick={toggleOffline} disabled={offlineBusy || (offlineBlocked && !offline)}
             title={offlineBlocked && !offline ? (offlinePolicy?.enabled ? `Your organisation does not allow ${d.security} documents to be kept offline` : 'Your organisation has switched off offline copies') : offline ? 'A local copy is cached for offline use. Click to remove it' : 'Cache this document for offline use'}>
             {offline ? <><IcCheck size={13} /> Available offline</> : <><IcArchive size={13} /> Make available offline</>}
           </button>
           {canUser('create') && <button className="btn-ghost btn-sm" disabled={backend && approval?.overall === 'Pending'} title={backend && approval?.overall === 'Pending' ? 'Waiting for approval. Withdraw the request to revise it.' : undefined} onClick={() => setVerOpen(true)}><IcHistory size={13} /> New version</button>}
-          {backend && d.storageKey && !isNativeWord(d.mime) && canModify && !d.archived && !(approval && approval.overall === 'Pending') && (
+          {backend && d.storageKey && !isNative(d.mime) && canModify && !d.archived && !(approval && approval.overall === 'Pending') && (
             <button className="btn-ghost btn-sm" onClick={() => setXeOpen(true)} title="Open in Word, WPS Office or a PDF editor and bring it back"><IcEdit size={13} /> Edit in your own app</button>
           )}
-          {backend && d.storageKey && !isNativeWord(d.mime) && (
+          {backend && d.storageKey && !isNative(d.mime) && (
             <button className="btn-ghost btn-sm" onClick={() => setCloudOpen(true)} title="Save a copy to Google Drive, OneDrive, Dropbox or other storage, or bring an edited file back"><IcArchive size={13} /> Cloud storage</button>
           )}
           {d.status === 'Draft' && !d.archived && canUser('create') && (!approval || approval.overall !== 'Pending') && (
@@ -239,7 +248,7 @@ function DocDetail({ d, onClose }: { d: DocumentRecord; onClose: () => void }) {
           {d.archived && <button className="btn-ghost btn-sm" onClick={() => { restoreRecord('document', d.id); }}><IcRestore size={13} /> Restore</button>}
         </div>
       }>
-      {wordId && <Suspense fallback={null}><WordEditor docId={wordId} onClose={() => setWordId(null)} onOpen={setWordId} /></Suspense>}
+      {editorId && <Suspense fallback={null}><OfficeEditor docId={editorId} onClose={() => setEditorId(null)} onOpen={setEditorId} /></Suspense>}
       <div className="space-y-4">
         {lockedByOther && (
           <div className="flex items-center gap-2.5 rounded-md border border-brass-300 bg-brass-50 px-3.5 py-2.5 anim-fade">

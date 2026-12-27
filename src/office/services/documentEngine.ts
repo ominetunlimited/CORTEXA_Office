@@ -26,11 +26,11 @@ import {
   stripHtmlToText,
   triggerDownload,
 } from '../lib/wordInterop';
-const uint8ToBase64 = (bytes: Uint8Array) => {
-  let out = '';
-  for (let i = 0; i < bytes.length; i += 0x8000) out += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-  return btoa(out);
-};
+import {
+  exportWorkbookFile,
+  exportWorkbookToPdfBytes,
+} from '../lib/sheetInterop';
+import { uint8ToBase64 } from '../lib/pdfEngine';
 
 export type WordExportFormat = 'docx' | 'odt' | 'epub' | 'pdf' | 'rtf' | 'md' | 'html' | 'txt';
 export type SheetExportFormat = 'xlsx' | 'ods' | 'csv' | 'tsv' | 'pdf';
@@ -223,6 +223,16 @@ export const DocumentEngine = {
         triggerDownload(new Blob([stripHtmlToText(parsed.html)], { type: 'text/plain' }), `${base}.txt`);
         warnings.push('Plain text removes all styling, tables, and page layout.');
       }
+    } else if (doc.kind === 'sheet') {
+      const wb = JSON.parse(bodyRaw) as WorkbookPayload;
+      if (format === 'pdf') {
+        const bytes = await exportWorkbookToPdfBytes(wb, base);
+        triggerDownload(new Blob([new Uint8Array(bytes)], { type: 'application/pdf' }), `${base}.pdf`);
+      } else if (format === 'xlsx' || format === 'ods' || format === 'csv' || format === 'tsv') {
+        const res = exportWorkbookFile(wb, base, format);
+        triggerDownload(res.blob, res.filename);
+        warnings.push(...res.warnings);
+      }
     }
 
     await logAuditEvent(actor, doc.id, doc.orgId, 'engine.exported', `Exported copy as .${format}.`);
@@ -245,6 +255,11 @@ export const DocumentEngine = {
       pdfBytes = await exportWordToPdfBytes(sourceDoc.title, parsed.html, { ...DEFAULT_WORD_PAGE_SETUP, ...(parsed.pageSetup || {}) });
       preview = stripHtmlToText(parsed.html).slice(0, 1800);
       pageCount = Math.max(1, Math.ceil(preview.split(/\s+/).length / 360));
+    } else if (sourceDoc.kind === 'sheet') {
+      const wb = JSON.parse(bodyRaw) as WorkbookPayload;
+      pdfBytes = await exportWorkbookToPdfBytes(wb, sourceDoc.title);
+      pageCount = wb.sheets.length;
+      preview = `Tabular PDF snapshot generated from workbook "${sourceDoc.title}" (${wb.sheets.length} worksheets).`;
     } else {
       throw new Error('Source document is already a PDF.');
     }
