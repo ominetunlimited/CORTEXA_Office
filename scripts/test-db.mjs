@@ -3235,6 +3235,14 @@ ok((await fails(`select public.update_billing_profile($1,'a@b.org')`, [delta])) 
   await q(`insert into storage.objects (bucket_id,name,metadata) values ('org-documents',$1,'{"size":12}')`, [w2.storage_path]);
   await q(`select * from public.confirm_document_version($1,12,$2)`, [w2.version_id, 'c'.repeat(64)]);
   ok((await q(`select body_text b from public.documents where id=$1`, [w.document_id]))[0].b === 'quarterly budget words', 'a saved CORTEXA Word document is searchable by its current text');
+
+  // every file type an editor saves must be accepted, and searchable after saving
+  await db.exec('reset role');
+  const fmt = readFileSync(new URL('../src/office/format.ts', import.meta.url), 'utf8');
+  for (const m of fmt.matchAll(/_MIME = '([^']+)'/g))
+    ok((await q(`select private.doc_mime_ok($1) v`, [m[1]]))[0].v === true, `the database accepts ${m[1]}`);
+  const versions = readdirSync(new URL('../supabase/migrations/', import.meta.url)).map((f) => f.split('_')[0]);
+  ok(new Set(versions).size === versions.length, 'no two migrations share a version number');
   await db.exec('reset role');
 }
 
