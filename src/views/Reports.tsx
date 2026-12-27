@@ -1,3 +1,4 @@
+import { TemplateLauncher } from '../components/TemplateLauncher';
 import React, { useMemo, useState } from 'react';
 import { useStore, canSee } from '../lib/store';
 import { PageHead, Reveal, Avatar, Tabs } from '../components/ui';
@@ -52,6 +53,7 @@ function Analytics() {
     <div>
       <PageHead kicker="Institutional analytics" title="Reports"
         sub="Live figures from the register — export any ledger to Excel/CSV for board packs and statutory returns.">
+        <TemplateLauncher module="Reports" category="Report" />
         <button className="btn-ghost" onClick={() => exportCSV('correspondence')}><IcDownload size={14} /> Correspondence CSV</button>
         <button className="btn-ghost" onClick={() => exportCSV('tasks')}><IcDownload size={14} /> Tasks CSV</button>
         <button className="btn-ghost" onClick={() => exportCSV('documents')}><IcDownload size={14} /> Documents CSV</button>
