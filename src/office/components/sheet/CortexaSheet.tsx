@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { OcrCaptureModal } from '../shared/OcrCaptureModal';
 import { printPdfBytes } from '../../print';
 import {
   Area,
@@ -178,6 +179,7 @@ export function CortexaSheet({ actor, org, doc, onDocUpdated, onDocCreated, onTo
   const [editing, setEditing] = useState(false);
   const [formulaInput, setFormulaInput] = useState('');
   const [dirty, setDirty] = useState(false);
+  const [showOcrModal, setShowOcrModal] = useState(false);
   const [saving, setSaving] = useState(false);
   const [filterText, setFilterText] = useState('');
   const [showFilter, setShowFilter] = useState(false);
@@ -839,6 +841,7 @@ export function CortexaSheet({ actor, org, doc, onDocUpdated, onDocCreated, onTo
         </div>
 
         <div className="office-actions flex items-center gap-1.5 flex-wrap">
+          <button type="button" disabled={readOnly} onClick={() => setShowOcrModal(true)} className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded border border-slate-300 dark:border-slate-700 text-[#170F42] dark:text-[#F4F1E8] whitespace-nowrap disabled:opacity-40">Picture to text (OCR)</button>
           <input ref={fileInputRef} type="file" accept=".xlsx,.xls,.ods,.csv,.tsv" className="hidden" onChange={handleImport} />
           <button
             onClick={() => fileInputRef.current?.click()}
@@ -2020,6 +2023,25 @@ export function CortexaSheet({ actor, org, doc, onDocUpdated, onDocCreated, onTo
         </Modal>
       )}
 
+      <OcrCaptureModal
+        open={showOcrModal}
+        mode="sheet"
+        onClose={() => setShowOcrModal(false)}
+        onToast={onToast}
+        onInsertSheetWorkbook={(ocrWb, res) => {
+          const importedSheet = {
+            ...ocrWb.sheets[0],
+            id: `sheet-ocr-${Date.now().toString(36)}`,
+            name: `OCR ${workbook.sheets.length + 1}`,
+          };
+          mutateWorkbook((prev) => ({
+            ...prev,
+            sheets: [...prev.sheets, importedSheet],
+            activeSheetId: importedSheet.id,
+          }));
+          onToast(`Added OCR worksheet (${res.financial.currencyCode} ${res.financial.total.toFixed(2)}).`);
+        }}
+      />
       <SaveAsModal
         open={showSaveAs}
         actor={actor}

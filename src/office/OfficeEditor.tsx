@@ -8,6 +8,7 @@ import { DEFAULT_WORD_PAGE_SETUP } from './data/templates';
 import { importWordFile, triggerDownload } from './lib/wordInterop';
 import DocxView from './DocxView';
 import PdfView from './PdfView';
+import OcrPanel from './OcrPanel';
 import { CortexaSheet } from './components/sheet/CortexaSheet';
 import { CortexaPdf } from './components/pdf/CortexaPdf';
 import { importWorkbookFile } from './lib/sheetInterop';
@@ -82,6 +83,7 @@ export default function OfficeEditor({ docId, onClose, onOpen, startEditing }: {
   useEffect(() => { if (first.current !== docId) { first.current = docId; setEditing(false); } }, [docId]);
   const mayEdit = canUser('create') && !!record && !record.archived && !db.approvals.some((a) => a.recordId === docId && a.overall === 'Pending') && !(record.lock && record.lock.userId !== me?.id);
   const isEditing = editing && mayEdit;
+  const [ocrOpen, setOcrOpen] = useState(false);
   const rowVersion = useRef(0);
   const records = useRef(db.documents); records.current = db.documents;
   const [kind, setKind] = useState<EditorKind>('word');
@@ -126,6 +128,13 @@ export default function OfficeEditor({ docId, onClose, onOpen, startEditing }: {
       toast('Editing a converted copy. The original stays in the version history.', 'info');
     } catch (e) { setError((e as Error).message); }
   };
+
+  // OCR results become new records, so the file that was read is never altered.
+  async function createFrom(as: EditorKind, title: string, body: string) {
+    const file = fileFor(as, title, body);
+    const made = await addDocument({ title, category: record?.category ?? 'Other', security: record?.security ?? 'Internal', departmentId: record?.departmentId, fileName: file.name, file, mime: file.type, sizeKb: Math.ceil(file.size / 1024), body: searchText(as, body), editorContent: backend ? undefined : body });
+    if (made) { setOcrOpen(false); onOpen(made.id); }
+  }
 
   async function setMode(edit: boolean) {
     if (edit === isEditing) return;
@@ -174,9 +183,13 @@ export default function OfficeEditor({ docId, onClose, onOpen, startEditing }: {
           <button aria-pressed={!isEditing} className={`btn-sm ${!isEditing ? 'btn-primary' : 'btn-ghost'}`} onClick={() => void setMode(false)}>Read</button>
           <button aria-pressed={isEditing} disabled={!mayEdit} title={mayEdit ? '' : 'You cannot edit this record at the moment'} className={`btn-sm ${isEditing ? 'btn-primary' : 'btn-ghost'}`} onClick={() => void setMode(true)}>Edit</button>
         </div>
+        {kind === 'pdf' && doc && <button className="btn-ghost btn-sm" onClick={() => setOcrOpen(true)}>OCR</button>}
         <button className="btn-ghost btn-sm" aria-pressed={ash} aria-label="Ash-white screen" title={ash ? 'Bright white screen' : 'Ash-white screen'} onClick={toggleAsh}>🔆</button>
         <button className="btn-ghost btn-sm" onClick={() => { if (!isEditing || window.confirm('Close the editor? Unsaved changes will be lost.')) onClose(); }}>Close</button>
       </div>
+      {ocrOpen && doc && <OcrPanel bytes={fromBase64(JSON.parse(doc.bodyContent).inlinePdfBase64)} canCreate={canUser('create')} onClose={() => setOcrOpen(false)}
+        onWord={(text) => void createFrom('word', `${doc.title} (text)`, wordBody(text.split(/\n{2,}/).map((p) => `<p>${p.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/\n/g, '<br>')}</p>`).join('')))}
+        onSearchable={(bytes, text) => void createFrom('pdf', `${doc.title} (searchable)`, JSON.stringify({ inlinePdfBase64: toBase64(bytes), annotations: [], extractedTextPreview: text }))} />}
       <div className="flex-1 min-h-0 overflow-auto">
         {error ? <p role="alert" className="p-6 text-sm text-red-700">{error}</p>
           : original ? (

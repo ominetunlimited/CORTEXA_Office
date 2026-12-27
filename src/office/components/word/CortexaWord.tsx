@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { OcrCaptureModal } from '../shared/OcrCaptureModal';
 import { EditorContent, useEditor } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import Underline from '@tiptap/extension-underline';
@@ -214,6 +215,7 @@ export function CortexaWord({ actor, org, doc, onDocUpdated, onDocCreated, onToa
   const [trackChangesMode, setTrackChangesMode] = useState(false);
   const [lastSnapshotHtml, setLastSnapshotHtml] = useState(initialPayload.html);
   const [dirty, setDirty] = useState(false);
+  const [showOcrModal, setShowOcrModal] = useState(false);
   const [saving, setSaving] = useState(false);
   const [zoom, setZoom] = useState(() => (window.innerWidth < 860 ? Math.max(40, Math.floor(((window.innerWidth - 20) / 794) * 100)) : 100));
   const [viewMode, setViewMode] = useState<'print' | 'continuous'>('print');
@@ -915,6 +917,7 @@ export function CortexaWord({ actor, org, doc, onDocUpdated, onDocCreated, onToa
         </div>
 
         <div className="office-actions flex items-center gap-1.5 flex-wrap">
+          <button type="button" disabled={readOnly} onClick={() => setShowOcrModal(true)} className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded border border-slate-300 dark:border-slate-700 text-[#170F42] dark:text-[#F4F1E8] whitespace-nowrap disabled:opacity-40">Picture to text (OCR)</button>
           <input ref={fileInputRef} type="file" accept=".docx,.docm,.odt,.rtf,.html,.htm,.md,.txt" className="hidden" onChange={handleImport} />
           <input ref={imageInputRef} type="file" accept="image/*" className="hidden" onChange={handleImageUpload} />
           <button
@@ -2223,6 +2226,17 @@ export function CortexaWord({ actor, org, doc, onDocUpdated, onDocCreated, onToa
         onToast={onToast}
       />
 
+      <OcrCaptureModal
+        open={showOcrModal}
+        mode="word"
+        onClose={() => setShowOcrModal(false)}
+        onToast={onToast}
+        onInsertWordHtml={(html) => {
+          editor.chain().focus().insertContent(sanitizeHtml(html)).run();
+          setDirty(true);
+          onToast('Inserted OCR text & tables into document.');
+        }}
+      />
     </div>
   );
 }

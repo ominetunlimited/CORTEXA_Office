@@ -212,9 +212,18 @@ export function ScanView() {
   };
   const savePdf = () => runPdf((b) => download(b, safeName(title || 'Scan') + '.pdf'), safeName(title || 'Scan'));
   const saveJpeg = async () => { if (!sel) return; setBusy('Preparing the image…'); try { download(await exportJpeg(sel), safeName(title || sel.name) + '.jpg'); } catch (e) { toast((e as Error).message, 'error'); } finally { setBusy(''); } };
-  const toVault = () => runPdf(async (b) => {
+  const [searchable, setSearchable] = useState(true);
+  const toVault = () => runPdf(async (scan) => {
+    let b: Blob = scan, text = '';
+    if (searchable) {
+      try {
+        const { ocrPdf } = await import('../office/ocr');
+        const r = await ocrPdf(new Uint8Array(await scan.arrayBuffer()), setBusy);
+        b = new Blob([r.bytes as BlobPart], { type: 'application/pdf' }); text = r.text.slice(0, 100000);
+      } catch { toast('The text could not be read, so the scan is being saved as pictures only.', 'info'); }
+    }
     const name = safeName(title) + '.pdf'; const file = new File([b], name, { type: 'application/pdf' });
-    const r = await addDocument({ title: title.trim(), category: 'Scan', fileName: name, file, security, sizeKb: Math.ceil(b.size / 1024) });
+    const r = await addDocument({ title: title.trim(), category: 'Scan', fileName: name, file, security, body: text || undefined, sizeKb: Math.ceil(b.size / 1024) });
     if (r) { setSaveOpen(false); setPages([]); setSelId(null); setMulti(new Set()); setTool(null); }
   }, safeName(title));
   const printPdf = () => runPdf((b) => { const u = URL.createObjectURL(b); const w = window.open(u); if (!w) { toast('Your browser blocked the print window. Allow pop-ups for this site, or download the PDF and print it.', 'error'); return; } setTimeout(() => URL.revokeObjectURL(u), 60000); }, 'Scan');
@@ -406,6 +415,7 @@ export function ScanView() {
         <Field label="Security classification" hint="Choose the level that matches the content of the pages.">
           <select className="input" value={security} onChange={(e) => setSecurity(e.target.value as SecurityLevel)}>{SECURITY_LEVELS.map((s) => <option key={s}>{s}</option>)}</select>
         </Field>
+        <label className="flex items-start gap-2 text-sm mt-2"><input type="checkbox" checked={searchable} onChange={(e) => setSearchable(e.target.checked)} /> <span>Make the text searchable (OCR, English). Takes a few seconds a page.</span></label>
         <p className="text-xs text-ink-soft mt-2">This is an unofficial copy. It is not a certified true copy unless an authorised officer certifies it.</p>
       </Modal>
     </div>
