@@ -893,9 +893,9 @@ export function CortexaWord({ actor, org, doc, onDocUpdated, onDocCreated, onToa
   };
 
   return (
-    <div className="flex flex-col h-full bg-[#F4F1E8] dark:bg-[#0B081F]">
+    <div className="flex flex-col h-full bg-white dark:bg-paper">
       {/* Document Header Bar */}
-      <div className="office-titlebar no-print flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 bg-white dark:bg-[#120C34] border-b border-slate-200 dark:border-slate-800">
+      <div className="office-titlebar no-print flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 bg-white dark:bg-card border-b border-slate-200 dark:border-line">
         <div className="flex items-center gap-3 min-w-0 flex-1">
           <input
             value={title}
@@ -904,9 +904,9 @@ export function CortexaWord({ actor, org, doc, onDocUpdated, onDocCreated, onToa
               setTitle(e.target.value);
               setDirty(true);
             }}
-            className="text-sm font-semibold bg-transparent text-[#170F42] dark:text-[#F4F1E8] border-b border-transparent focus:border-[#0B8CD0] focus:outline-none truncate min-w-[180px] max-w-[340px]"
+            className="text-sm font-semibold bg-transparent text-[#170F42] dark:text-ink border-b border-transparent focus:border-[#0B8CD0] focus:outline-none truncate min-w-[180px] max-w-[340px]"
           />
-          <span className="hidden lg:inline text-xs text-slate-500 dark:text-slate-400 whitespace-nowrap tabular-nums">
+          <span className="hidden lg:inline text-xs text-slate-500 dark:text-ink-soft whitespace-nowrap tabular-nums">
             {doc.referenceNumber} · v{doc.versionNumber} · {doc.status} · {dirty ? 'Unsaved changes' : 'Saved'}
           </span>
           {readOnly && (
@@ -917,13 +917,13 @@ export function CortexaWord({ actor, org, doc, onDocUpdated, onDocCreated, onToa
         </div>
 
         <div className="office-actions flex items-center gap-1.5 flex-wrap">
-          <button type="button" disabled={readOnly} onClick={() => setShowOcrModal(true)} className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded border border-slate-300 dark:border-slate-700 text-[#170F42] dark:text-[#F4F1E8] whitespace-nowrap disabled:opacity-40">Picture to text (OCR)</button>
+          <button type="button" disabled={readOnly} onClick={() => setShowOcrModal(true)} className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded border border-slate-300 dark:border-line text-[#170F42] dark:text-ink whitespace-nowrap disabled:opacity-40">Picture to text (OCR)</button>
           <input ref={fileInputRef} type="file" accept=".docx,.docm,.odt,.rtf,.html,.htm,.md,.txt" className="hidden" onChange={handleImport} />
           <input ref={imageInputRef} type="file" accept="image/*" className="hidden" onChange={handleImageUpload} />
           <button
             onClick={() => fileInputRef.current?.click()}
             disabled={readOnly}
-            className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded border border-slate-300 dark:border-slate-700 text-[#170F42] dark:text-[#F4F1E8] hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-40 whitespace-nowrap"
+            className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded border border-slate-300 dark:border-line text-[#170F42] dark:text-ink hover:bg-slate-50 dark:hover:bg-line-soft disabled:opacity-40 whitespace-nowrap"
           >
             <FileUp className="w-3.5 h-3.5" /> Import
           </button>
@@ -931,12 +931,12 @@ export function CortexaWord({ actor, org, doc, onDocUpdated, onDocCreated, onToa
           <div className="relative">
             <button
               onClick={() => setShowExportMenu((v) => !v)}
-              className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded border border-slate-300 dark:border-slate-700 text-[#170F42] dark:text-[#F4F1E8] hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap"
+              className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded border border-slate-300 dark:border-line text-[#170F42] dark:text-ink hover:bg-slate-50 dark:hover:bg-line-soft whitespace-nowrap"
             >
               <Download className="w-3.5 h-3.5" /> Export
             </button>
             {showExportMenu && (
-              <div className="absolute right-0 mt-1 w-52 rounded-md bg-white dark:bg-[#170F42] border border-slate-200 dark:border-slate-700 shadow-lg z-30 py-1 text-xs">
+              <div className="absolute right-0 mt-1 w-52 rounded-md bg-white dark:bg-card border border-slate-200 dark:border-line shadow-lg z-30 py-1 text-xs">
                 {(
                   [
                     ['docx', 'Word (.docx)'],
@@ -952,7 +952,7 @@ export function CortexaWord({ actor, org, doc, onDocUpdated, onDocCreated, onToa
                   <button
                     key={fmt}
                     onClick={() => handleExport(fmt)}
-                    className="w-full text-left px-3 py-1.5 hover:bg-slate-100 dark:hover:bg-slate-800 text-[#170F42] dark:text-[#F4F1E8]"
+                    className="w-full text-left px-3 py-1.5 hover:bg-slate-100 dark:hover:bg-line-soft text-[#170F42] dark:text-ink"
                   >
                     {label}
                   </button>
@@ -963,14 +963,14 @@ export function CortexaWord({ actor, org, doc, onDocUpdated, onDocCreated, onToa
 
           <button
             onClick={() => setShowSaveAs(true)}
-            className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded border border-slate-300 dark:border-slate-700 text-[#170F42] dark:text-[#F4F1E8] hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap"
+            className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded border border-slate-300 dark:border-line text-[#170F42] dark:text-ink hover:bg-slate-50 dark:hover:bg-line-soft whitespace-nowrap"
           >
             <Copy className="w-3.5 h-3.5" /> Save As...
           </button>
 
           <button
             onClick={handleCreateLinkedPdf}
-            className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded border border-slate-300 dark:border-slate-700 text-[#170F42] dark:text-[#F4F1E8] hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap"
+            className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded border border-slate-300 dark:border-line text-[#170F42] dark:text-ink hover:bg-slate-50 dark:hover:bg-line-soft whitespace-nowrap"
           >
             <FileOutput className="w-3.5 h-3.5" /> To PDF Record
           </button>
@@ -990,7 +990,7 @@ export function CortexaWord({ actor, org, doc, onDocUpdated, onDocCreated, onToa
             className={`flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded border whitespace-nowrap tabular-nums ${
               showWriting
                 ? 'border-[#0B8CD0] bg-[#0B8CD0]/10 text-[#0B8CD0] dark:text-[#05E1F7]'
-                : 'border-slate-300 dark:border-slate-700 text-[#170F42] dark:text-[#F4F1E8]'
+                : 'border-slate-300 dark:border-line text-[#170F42] dark:text-ink'
             }`}
           >
             <Sparkles className="w-3.5 h-3.5" /> Writing{writingBadgeCount > 0 ? ` (${writingBadgeCount})` : ''}
@@ -1001,9 +1001,9 @@ export function CortexaWord({ actor, org, doc, onDocUpdated, onDocCreated, onToa
 
       {/* WPS-style Multi-Tab Ribbon Navigation */}
       {editor && (
-        <div className="no-print bg-[#FAF9F5] dark:bg-[#170F42] border-b border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200">
+        <div className="no-print bg-white dark:bg-card border-b border-slate-200 dark:border-line text-slate-700 dark:text-ink">
           {/* Tab Strip */}
-          <div className="flex items-center justify-between gap-2 px-3 border-b border-slate-200/80 dark:border-slate-800 overflow-x-auto">
+          <div className="flex items-center justify-between gap-2 px-3 border-b border-slate-200/80 dark:border-line overflow-x-auto">
             <div className="flex items-center gap-0.5 text-xs">
               {(
                 [
@@ -1022,8 +1022,8 @@ export function CortexaWord({ actor, org, doc, onDocUpdated, onDocCreated, onToa
                   onClick={() => setRibbonTab(tabId)}
                   className={`px-3 py-1.5 font-medium border-b-2 transition-colors whitespace-nowrap ${
                     ribbonTab === tabId
-                      ? 'border-[#0B8CD0] text-[#0B8CD0] dark:text-[#05E1F7] bg-white/80 dark:bg-[#120C34]'
-                      : 'border-transparent text-slate-600 dark:text-slate-300 hover:text-[#170F42] dark:hover:text-white'
+                      ? 'border-[#0B8CD0] text-[#0B8CD0] dark:text-[#05E1F7] bg-white/80 dark:bg-card'
+                      : 'border-transparent text-slate-600 dark:text-ink-soft hover:text-[#170F42] dark:hover:text-ink'
                   }`}
                 >
                   {tabLabel}
@@ -1032,7 +1032,7 @@ export function CortexaWord({ actor, org, doc, onDocUpdated, onDocCreated, onToa
             </div>
             {/* Quick Persistent Page Size & Orientation Indicator */}
             <div className="hidden md:flex items-center gap-1.5 py-1 text-[11px] shrink-0">
-              <span className="font-mono text-slate-500 dark:text-slate-400">
+              <span className="font-mono text-slate-500 dark:text-ink-soft">
                 {pageSetup.paperSize} · {Math.round(paperDim.widthMm)}×{Math.round(paperDim.heightMm)} mm
               </span>
               <button
@@ -1042,7 +1042,7 @@ export function CortexaWord({ actor, org, doc, onDocUpdated, onDocCreated, onToa
                   setDirty(true);
                 }}
                 title="Switch between Portrait and Landscape"
-                className="px-2 py-0.5 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#120C34] hover:border-[#0B8CD0] font-medium capitalize"
+                className="px-2 py-0.5 rounded border border-slate-300 dark:border-line bg-white dark:bg-card hover:border-[#0B8CD0] font-medium capitalize"
               >
                 {pageSetup.orientation}
               </button>
@@ -1083,7 +1083,7 @@ export function CortexaWord({ actor, org, doc, onDocUpdated, onDocCreated, onToa
                     setDirty(true);
                   }}
                   style={{ fontFamily: activeFontSpec.cssStack }}
-                  className="text-xs rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#120C34] px-2 py-1 max-w-[168px]"
+                  className="text-xs rounded border border-slate-300 dark:border-line bg-white dark:bg-card px-2 py-1 max-w-[168px]"
                 >
                   {(['Classic Serif', 'Modern Sans-Serif', 'Monospace'] as const).map((cat) => (
                     <optgroup key={cat} label={cat}>
@@ -1094,19 +1094,19 @@ export function CortexaWord({ actor, org, doc, onDocUpdated, onDocCreated, onToa
                   ))}
                 </select>
 
-                <div className="flex items-center border border-slate-300 dark:border-slate-700 rounded bg-white dark:bg-[#120C34]">
-                  <button type="button" onClick={() => applyFontSizePt(activeFontSizePt - 1)} title="Decrease Font Size (A-)" className="px-1.5 py-1 hover:bg-slate-100 dark:hover:bg-slate-800"><Minus className="w-3 h-3" /></button>
+                <div className="flex items-center border border-slate-300 dark:border-line rounded bg-white dark:bg-card">
+                  <button type="button" onClick={() => applyFontSizePt(activeFontSizePt - 1)} title="Decrease Font Size (A-)" className="px-1.5 py-1 hover:bg-slate-100 dark:hover:bg-line-soft"><Minus className="w-3 h-3" /></button>
                   <select aria-label="Font size" value={activeFontSizePt} onChange={(e) => applyFontSizePt(Number(e.target.value))} className="text-xs bg-transparent px-1 py-0.5 tabular-nums focus:outline-none">
                     {FONT_SIZE_PT_OPTIONS.map((pt) => <option key={pt} value={pt}>{pt}</option>)}
                   </select>
-                  <button type="button" onClick={() => applyFontSizePt(activeFontSizePt + 1)} title="Increase Font Size (A+)" className="px-1.5 py-1 hover:bg-slate-100 dark:hover:bg-slate-800"><Plus className="w-3 h-3" /></button>
+                  <button type="button" onClick={() => applyFontSizePt(activeFontSizePt + 1)} title="Increase Font Size (A+)" className="px-1.5 py-1 hover:bg-slate-100 dark:hover:bg-line-soft"><Plus className="w-3 h-3" /></button>
                 </div>
 
                 <select
                   aria-label="Change case"
                   value=""
                   onChange={(e) => { const m = e.target.value as 'upper' | 'lower' | 'title'; if (m) applyCaseTransform(m); }}
-                  className="text-[11px] rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#120C34] px-1 py-1"
+                  className="text-[11px] rounded border border-slate-300 dark:border-line bg-white dark:bg-card px-1 py-1"
                   title="Change Case"
                 >
                   <option value="">Aa</option>
@@ -1174,7 +1174,7 @@ export function CortexaWord({ actor, org, doc, onDocUpdated, onDocCreated, onToa
                     setPageSetup((p) => ({ ...p, defaultLineHeight: e.target.value }));
                     setDirty(true);
                   }}
-                  className="text-[11px] rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#120C34] px-1 py-1 tabular-nums"
+                  className="text-[11px] rounded border border-slate-300 dark:border-line bg-white dark:bg-card px-1 py-1 tabular-nums"
                   title="Line Spacing"
                 >
                   {LINE_SPACING_OPTIONS.map((opt) => <option key={opt.value} value={opt.value}>{opt.value}×</option>)}
@@ -1198,7 +1198,7 @@ export function CortexaWord({ actor, org, doc, onDocUpdated, onDocCreated, onToa
                       className={`px-2 py-0.5 rounded border text-[11px] font-medium whitespace-nowrap ${
                         isOn
                           ? 'border-[#0B8CD0] bg-[#0B8CD0]/15 text-[#0B8CD0] dark:text-[#05E1F7]'
-                          : 'border-slate-300 dark:border-slate-700 bg-white dark:bg-[#120C34] hover:border-[#0B8CD0]'
+                          : 'border-slate-300 dark:border-line bg-white dark:bg-card hover:border-[#0B8CD0]'
                       }`}
                     >
                       {lbl}
@@ -1210,7 +1210,7 @@ export function CortexaWord({ actor, org, doc, onDocUpdated, onDocCreated, onToa
                 <button
                   type="button"
                   onClick={() => { setShowWriting(true); }}
-                  className="flex items-center gap-1 px-2 py-1 rounded hover:bg-slate-200 dark:hover:bg-slate-700 text-[11px] font-medium whitespace-nowrap"
+                  className="flex items-center gap-1 px-2 py-1 rounded hover:bg-slate-200 dark:hover:bg-line-soft text-[11px] font-medium whitespace-nowrap"
                 >
                   <Sparkles className="w-3.5 h-3.5 text-[#0B8CD0]" /> Spell Check
                 </button>
@@ -1223,7 +1223,7 @@ export function CortexaWord({ actor, org, doc, onDocUpdated, onDocCreated, onToa
                 <button
                   type="button"
                   onClick={() => { editor.chain().focus().insertContent({ type: 'pageBreak' }).insertContent('<p></p>').run(); setDirty(true); }}
-                  className="flex items-center gap-1 px-2 py-1 rounded hover:bg-slate-200 dark:hover:bg-slate-700 whitespace-nowrap"
+                  className="flex items-center gap-1 px-2 py-1 rounded hover:bg-slate-200 dark:hover:bg-line-soft whitespace-nowrap"
                 >
                   <FilePlus2 className="w-3.5 h-3.5" /> Blank Page
                 </button>
@@ -1232,12 +1232,12 @@ export function CortexaWord({ actor, org, doc, onDocUpdated, onDocCreated, onToa
                   <button
                     type="button"
                     onClick={() => setShowCoverMenu((v) => !v)}
-                    className="flex items-center gap-1 px-2 py-1 rounded hover:bg-slate-200 dark:hover:bg-slate-700 whitespace-nowrap"
+                    className="flex items-center gap-1 px-2 py-1 rounded hover:bg-slate-200 dark:hover:bg-line-soft whitespace-nowrap"
                   >
                     <LayoutTemplate className="w-3.5 h-3.5" /> Cover Page
                   </button>
                   {showCoverMenu && (
-                    <div className="absolute left-0 mt-1 z-40 w-48 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#170F42] shadow-lg py-1 text-xs">
+                    <div className="absolute left-0 mt-1 z-40 w-48 rounded-md border border-slate-200 dark:border-line bg-white dark:bg-card shadow-lg py-1 text-xs">
                       {([['executive', 'Institutional Report'], ['board', 'Board Briefing Cover'], ['policy', 'Policy Control Cover']] as const).map(([preset, label]) => (
                         <button
                           key={preset}
@@ -1247,7 +1247,7 @@ export function CortexaWord({ actor, org, doc, onDocUpdated, onDocCreated, onToa
                             setDirty(true);
                             onToast(`Inserted ${label}.`);
                           }}
-                          className="w-full text-left px-3 py-1.5 hover:bg-slate-100 dark:hover:bg-slate-800"
+                          className="w-full text-left px-3 py-1.5 hover:bg-slate-100 dark:hover:bg-line-soft"
                         >
                           {label}
                         </button>
@@ -1256,49 +1256,49 @@ export function CortexaWord({ actor, org, doc, onDocUpdated, onDocCreated, onToa
                   )}
                 </div>
 
-                <button type="button" onClick={() => { editor.chain().focus().insertContent({ type: 'pageBreak' }).run(); setDirty(true); }} className="flex items-center gap-1 px-2 py-1 rounded hover:bg-slate-200 dark:hover:bg-slate-700 whitespace-nowrap">
+                <button type="button" onClick={() => { editor.chain().focus().insertContent({ type: 'pageBreak' }).run(); setDirty(true); }} className="flex items-center gap-1 px-2 py-1 rounded hover:bg-slate-200 dark:hover:bg-line-soft whitespace-nowrap">
                   <SeparatorHorizontal className="w-3.5 h-3.5" /> Page Break
                 </button>
-                <button type="button" onClick={() => editor.chain().focus().setHorizontalRule().run()} className="flex items-center gap-1 px-2 py-1 rounded hover:bg-slate-200 dark:hover:bg-slate-700 whitespace-nowrap">
+                <button type="button" onClick={() => editor.chain().focus().setHorizontalRule().run()} className="flex items-center gap-1 px-2 py-1 rounded hover:bg-slate-200 dark:hover:bg-line-soft whitespace-nowrap">
                   <Minus className="w-3.5 h-3.5" /> Divider
                 </button>
                 <Divider />
 
-                <button type="button" onClick={() => setShowLayout(true)} className="px-2 py-1 rounded hover:bg-slate-200 dark:hover:bg-slate-700 whitespace-nowrap">Header &amp; Footer</button>
+                <button type="button" onClick={() => setShowLayout(true)} className="px-2 py-1 rounded hover:bg-slate-200 dark:hover:bg-line-soft whitespace-nowrap">Header &amp; Footer</button>
                 <button
                   type="button"
                   onClick={() => { setPageSetup((p) => ({ ...p, showPageNumbers: !p.showPageNumbers })); setDirty(true); onToast(`Page numbering ${!pageSetup.showPageNumbers ? 'enabled' : 'disabled'}.`); }}
-                  className={`px-2 py-1 rounded whitespace-nowrap ${pageSetup.showPageNumbers ? 'bg-[#0B8CD0]/15 text-[#0B8CD0]' : 'hover:bg-slate-200 dark:hover:bg-slate-700'}`}
+                  className={`px-2 py-1 rounded whitespace-nowrap ${pageSetup.showPageNumbers ? 'bg-[#0B8CD0]/15 text-[#0B8CD0]' : 'hover:bg-slate-200 dark:hover:bg-line-soft'}`}
                 >
                   Page #
                 </button>
                 <Divider />
 
-                <button type="button" onClick={() => editor.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()} className="flex items-center gap-1 px-2 py-1 rounded hover:bg-slate-200 dark:hover:bg-slate-700 whitespace-nowrap">
+                <button type="button" onClick={() => editor.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()} className="flex items-center gap-1 px-2 py-1 rounded hover:bg-slate-200 dark:hover:bg-line-soft whitespace-nowrap">
                   <Table2 className="w-3.5 h-3.5" /> Table
                 </button>
                 {editor.isActive('table') && (
                   <>
-                    <button onClick={() => editor.chain().focus().addRowAfter().run()} className="px-1.5 py-0.5 text-[11px] rounded bg-slate-200 dark:bg-slate-700">+Row</button>
-                    <button onClick={() => editor.chain().focus().addColumnAfter().run()} className="px-1.5 py-0.5 text-[11px] rounded bg-slate-200 dark:bg-slate-700">+Col</button>
+                    <button onClick={() => editor.chain().focus().addRowAfter().run()} className="px-1.5 py-0.5 text-[11px] rounded bg-slate-200 dark:bg-line-soft">+Row</button>
+                    <button onClick={() => editor.chain().focus().addColumnAfter().run()} className="px-1.5 py-0.5 text-[11px] rounded bg-slate-200 dark:bg-line-soft">+Col</button>
                     <button onClick={() => editor.chain().focus().deleteTable().run()} className="px-1.5 py-0.5 text-[11px] rounded bg-rose-100 text-rose-800">Del Table</button>
                   </>
                 )}
-                <button type="button" onClick={() => imageInputRef.current?.click()} className="flex items-center gap-1 px-2 py-1 rounded hover:bg-slate-200 dark:hover:bg-slate-700 whitespace-nowrap">
+                <button type="button" onClick={() => imageInputRef.current?.click()} className="flex items-center gap-1 px-2 py-1 rounded hover:bg-slate-200 dark:hover:bg-line-soft whitespace-nowrap">
                   <ImageIcon className="w-3.5 h-3.5" /> Picture
                 </button>
 
                 <div className="relative">
-                  <button type="button" onClick={() => setShowShapesMenu((v) => !v)} className="flex items-center gap-1 px-2 py-1 rounded hover:bg-slate-200 dark:hover:bg-slate-700 whitespace-nowrap">
+                  <button type="button" onClick={() => setShowShapesMenu((v) => !v)} className="flex items-center gap-1 px-2 py-1 rounded hover:bg-slate-200 dark:hover:bg-line-soft whitespace-nowrap">
                     <Shapes className="w-3.5 h-3.5" /> Shapes / Boxes
                   </button>
                   {showShapesMenu && (
-                    <div className="absolute left-0 mt-1 z-40 w-52 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#170F42] shadow-lg py-1 text-xs">
+                    <div className="absolute left-0 mt-1 z-40 w-52 rounded-md border border-slate-200 dark:border-line bg-white dark:bg-card shadow-lg py-1 text-xs">
                       {SHAPE_SNIPPETS.map((sh) => (
                         <button
                           key={sh.id}
                           onClick={() => { editor.chain().focus().insertContent(sh.html).run(); setShowShapesMenu(false); setDirty(true); }}
-                          className="w-full text-left px-3 py-1.5 hover:bg-slate-100 dark:hover:bg-slate-800"
+                          className="w-full text-left px-3 py-1.5 hover:bg-slate-100 dark:hover:bg-line-soft"
                         >
                           {sh.label}
                         </button>
@@ -1307,21 +1307,21 @@ export function CortexaWord({ actor, org, doc, onDocUpdated, onDocCreated, onToa
                   )}
                 </div>
 
-                <button type="button" onClick={() => setShowWordArtModal(true)} className="flex items-center gap-1 px-2 py-1 rounded hover:bg-slate-200 dark:hover:bg-slate-700 whitespace-nowrap">
+                <button type="button" onClick={() => setShowWordArtModal(true)} className="flex items-center gap-1 px-2 py-1 rounded hover:bg-slate-200 dark:hover:bg-line-soft whitespace-nowrap">
                   <Type className="w-3.5 h-3.5" /> WordArt
                 </button>
 
                 <div className="relative">
-                  <button type="button" onClick={() => setShowEquationMenu((v) => !v)} className="flex items-center gap-1 px-2 py-1 rounded hover:bg-slate-200 dark:hover:bg-slate-700 whitespace-nowrap">
+                  <button type="button" onClick={() => setShowEquationMenu((v) => !v)} className="flex items-center gap-1 px-2 py-1 rounded hover:bg-slate-200 dark:hover:bg-line-soft whitespace-nowrap">
                     <Sigma className="w-3.5 h-3.5" /> Equation
                   </button>
                   {showEquationMenu && (
-                    <div className="absolute left-0 mt-1 z-40 w-64 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#170F42] shadow-lg py-1 text-xs max-h-72 overflow-y-auto">
+                    <div className="absolute left-0 mt-1 z-40 w-64 rounded-md border border-slate-200 dark:border-line bg-white dark:bg-card shadow-lg py-1 text-xs max-h-72 overflow-y-auto">
                       {EQUATION_PRESETS.map((eq) => (
                         <button
                           key={eq.label}
                           onClick={() => { editor.chain().focus().insertContent(`<p><code>${escapeHtmlText(eq.text)}</code></p>`).run(); setShowEquationMenu(false); setDirty(true); }}
-                          className="w-full text-left px-3 py-1.5 hover:bg-slate-100 dark:hover:bg-slate-800 flex flex-col"
+                          className="w-full text-left px-3 py-1.5 hover:bg-slate-100 dark:hover:bg-line-soft flex flex-col"
                         >
                           <span className="font-medium">{eq.label}</span>
                           <span className="font-mono text-[11px] text-slate-500">{eq.text}</span>
@@ -1332,25 +1332,25 @@ export function CortexaWord({ actor, org, doc, onDocUpdated, onDocCreated, onToa
                 </div>
 
                 <div className="relative">
-                  <button type="button" onClick={() => setShowSymbols((v) => !v)} className="px-2 py-1 font-medium rounded hover:bg-slate-200 dark:hover:bg-slate-700 whitespace-nowrap" title="Insert Currency Sign or Symbol">
+                  <button type="button" onClick={() => setShowSymbols((v) => !v)} className="px-2 py-1 font-medium rounded hover:bg-slate-200 dark:hover:bg-line-soft whitespace-nowrap" title="Insert Currency Sign or Symbol">
                     ₦ / Ω Symbol
                   </button>
                   {showSymbols && (
-                    <div className="absolute left-0 mt-1 p-2.5 w-72 bg-white dark:bg-[#170F42] border border-slate-200 dark:border-slate-700 rounded-md shadow-xl z-40 space-y-2 text-[11px]">
+                    <div className="absolute left-0 mt-1 p-2.5 w-72 bg-white dark:bg-card border border-slate-200 dark:border-line rounded-md shadow-xl z-40 space-y-2 text-[11px]">
                       <div className="flex items-center justify-between">
-                        <span className="font-semibold text-[#170F42] dark:text-[#F4F1E8]">Currency &amp; Special Symbols</span>
+                        <span className="font-semibold text-[#170F42] dark:text-ink">Currency &amp; Special Symbols</span>
                         <button onClick={() => setShowSymbols(false)}><X className="w-3.5 h-3.5 text-slate-400" /></button>
                       </div>
                       <div className="flex flex-wrap gap-1">
                         {SYMBOL_GROUPS.map((grp, idx) => (
-                          <button key={grp.label} onClick={() => setSymbolTab(idx)} className={`px-2 py-0.5 rounded text-[10px] font-medium ${symbolTab === idx ? 'bg-[#0B8CD0] text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'}`}>
+                          <button key={grp.label} onClick={() => setSymbolTab(idx)} className={`px-2 py-0.5 rounded text-[10px] font-medium ${symbolTab === idx ? 'bg-[#0B8CD0] text-white' : 'bg-slate-100 dark:bg-line-soft text-slate-600 dark:text-ink-soft'}`}>
                             {grp.label.split(' ')[0]}
                           </button>
                         ))}
                       </div>
                       <div className="grid grid-cols-6 gap-1">
                         {SYMBOL_GROUPS[symbolTab].symbols.map((s) => (
-                          <button key={s} onClick={() => { editor.chain().focus().insertContent(s).run(); setShowSymbols(false); setDirty(true); }} className="p-1.5 text-xs font-medium rounded border border-slate-200 dark:border-slate-700 hover:bg-[#0B8CD0]/10 hover:border-[#0B8CD0]">
+                          <button key={s} onClick={() => { editor.chain().focus().insertContent(s).run(); setShowSymbols(false); setDirty(true); }} className="p-1.5 text-xs font-medium rounded border border-slate-200 dark:border-line hover:bg-[#0B8CD0]/10 hover:border-[#0B8CD0]">
                             {s}
                           </button>
                         ))}
@@ -1360,7 +1360,7 @@ export function CortexaWord({ actor, org, doc, onDocUpdated, onDocCreated, onToa
                 </div>
                 <Divider />
 
-                <button type="button" onClick={() => { const url = window.prompt('Enter hyperlink URL (https://...)'); if (url && /^https?:\/\//i.test(url)) editor.chain().focus().setLink({ href: url }).run(); }} className="flex items-center gap-1 px-2 py-1 rounded hover:bg-slate-200 dark:hover:bg-slate-700 whitespace-nowrap">
+                <button type="button" onClick={() => { const url = window.prompt('Enter hyperlink URL (https://...)'); if (url && /^https?:\/\//i.test(url)) editor.chain().focus().setLink({ href: url }).run(); }} className="flex items-center gap-1 px-2 py-1 rounded hover:bg-slate-200 dark:hover:bg-line-soft whitespace-nowrap">
                   <LinkIcon className="w-3.5 h-3.5" /> Link
                 </button>
                 <button
@@ -1373,7 +1373,7 @@ export function CortexaWord({ actor, org, doc, onDocUpdated, onDocCreated, onToa
                     setDirty(true);
                     onToast(`Inserted bookmark #${slug}.`);
                   }}
-                  className="flex items-center gap-1 px-2 py-1 rounded hover:bg-slate-200 dark:hover:bg-slate-700 whitespace-nowrap"
+                  className="flex items-center gap-1 px-2 py-1 rounded hover:bg-slate-200 dark:hover:bg-line-soft whitespace-nowrap"
                 >
                   <Bookmark className="w-3.5 h-3.5" /> Bookmark
                 </button>
@@ -1384,21 +1384,21 @@ export function CortexaWord({ actor, org, doc, onDocUpdated, onDocCreated, onToa
                     editor.chain().focus().insertContent(`<p class="cortexa-dropcap">${escapeHtmlText(sel)}</p>`).run();
                     setDirty(true);
                   }}
-                  className="px-2 py-1 rounded hover:bg-slate-200 dark:hover:bg-slate-700 whitespace-nowrap"
+                  className="px-2 py-1 rounded hover:bg-slate-200 dark:hover:bg-line-soft whitespace-nowrap"
                 >
                   Drop Cap
                 </button>
 
                 <div className="relative">
-                  <button type="button" onClick={() => setShowQuickParts((v) => !v)} className="px-2 py-1 rounded border border-slate-300 dark:border-slate-700 hover:bg-slate-200 dark:hover:bg-slate-700 whitespace-nowrap font-medium">
+                  <button type="button" onClick={() => setShowQuickParts((v) => !v)} className="px-2 py-1 rounded border border-slate-300 dark:border-line hover:bg-slate-200 dark:hover:bg-line-soft whitespace-nowrap font-medium">
                     Quick Parts
                   </button>
                   {showQuickParts && (
-                    <div className="absolute right-0 mt-1 z-40 w-52 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#170F42] shadow-lg py-1 text-xs">
-                      <button onClick={() => { editor.chain().focus().insertContentAt(0, `<h1>${org.letterheadLine1 || org.name}</h1><p>${org.letterheadLine2 || 'Official Institutional Letterhead'}</p><hr />`).run(); setShowQuickParts(false); setDirty(true); }} className="w-full text-left px-3 py-1.5 hover:bg-slate-100 dark:hover:bg-slate-800">Official Letterhead</button>
-                      <button onClick={() => { editor.chain().focus().insertContent(`<strong>Ref:</strong> ${doc.referenceNumber} &nbsp;|&nbsp; <strong>Date:</strong> ${new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}`).run(); setShowQuickParts(false); setDirty(true); }} className="w-full text-left px-3 py-1.5 hover:bg-slate-100 dark:hover:bg-slate-800">Reference &amp; Date Line</button>
-                      <button onClick={() => { editor.chain().focus().insertContent(`<p>To:<br/><em>Recipient Name &amp; Title</em><br/>Organisation / Ministry<br/>Postal Address</p>`).run(); setShowQuickParts(false); setDirty(true); }} className="w-full text-left px-3 py-1.5 hover:bg-slate-100 dark:hover:bg-slate-800">Envelope / Address Block</button>
-                      <button onClick={() => { editor.chain().focus().insertContent(`<p><strong>${actor.displayName}</strong><br/>${org.name}<br/>Date: ${new Date().toISOString().slice(0, 10)}</p>`).run(); setShowQuickParts(false); setDirty(true); }} className="w-full text-left px-3 py-1.5 hover:bg-slate-100 dark:hover:bg-slate-800">Signature Block</button>
+                    <div className="absolute right-0 mt-1 z-40 w-52 rounded-md border border-slate-200 dark:border-line bg-white dark:bg-card shadow-lg py-1 text-xs">
+                      <button onClick={() => { editor.chain().focus().insertContentAt(0, `<h1>${org.letterheadLine1 || org.name}</h1><p>${org.letterheadLine2 || 'Official Institutional Letterhead'}</p><hr />`).run(); setShowQuickParts(false); setDirty(true); }} className="w-full text-left px-3 py-1.5 hover:bg-slate-100 dark:hover:bg-line-soft">Official Letterhead</button>
+                      <button onClick={() => { editor.chain().focus().insertContent(`<strong>Ref:</strong> ${doc.referenceNumber} &nbsp;|&nbsp; <strong>Date:</strong> ${new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}`).run(); setShowQuickParts(false); setDirty(true); }} className="w-full text-left px-3 py-1.5 hover:bg-slate-100 dark:hover:bg-line-soft">Reference &amp; Date Line</button>
+                      <button onClick={() => { editor.chain().focus().insertContent(`<p>To:<br/><em>Recipient Name &amp; Title</em><br/>Organisation / Ministry<br/>Postal Address</p>`).run(); setShowQuickParts(false); setDirty(true); }} className="w-full text-left px-3 py-1.5 hover:bg-slate-100 dark:hover:bg-line-soft">Envelope / Address Block</button>
+                      <button onClick={() => { editor.chain().focus().insertContent(`<p><strong>${actor.displayName}</strong><br/>${org.name}<br/>Date: ${new Date().toISOString().slice(0, 10)}</p>`).run(); setShowQuickParts(false); setDirty(true); }} className="w-full text-left px-3 py-1.5 hover:bg-slate-100 dark:hover:bg-line-soft">Signature Block</button>
                     </div>
                   )}
                 </div>
@@ -1416,7 +1416,7 @@ export function CortexaWord({ actor, org, doc, onDocUpdated, onDocCreated, onToa
                     setPageSetup((p) => ({ ...p, margins: preset, customMarginsMm: preset === 'custom' ? { ...activeMarginsMm } : undefined }));
                     setDirty(true);
                   }}
-                  className="px-2 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#120C34]"
+                  className="px-2 py-1 rounded border border-slate-300 dark:border-line bg-white dark:bg-card"
                 >
                   {Object.entries(MARGIN_PRESETS_MM).map(([id, m]) => <option key={id} value={id}>{m.label}</option>)}
                   <option value="custom">Custom Margins</option>
@@ -1430,7 +1430,7 @@ export function CortexaWord({ actor, org, doc, onDocUpdated, onDocCreated, onToa
                       max={80}
                       value={Math.round(activeMarginsMm[side])}
                       onChange={(e) => updateCustomMargin({ [side]: Number(e.target.value) || 25 })}
-                      className="w-12 px-1 py-0.5 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#120C34] tabular-nums"
+                      className="w-12 px-1 py-0.5 rounded border border-slate-300 dark:border-line bg-white dark:bg-card tabular-nums"
                     />
                   </label>
                 ))}
@@ -1438,18 +1438,18 @@ export function CortexaWord({ actor, org, doc, onDocUpdated, onDocCreated, onToa
                 <Divider />
 
                 {/* Prominent Portrait / Landscape Toggle */}
-                <div className="flex items-center rounded border border-slate-300 dark:border-slate-700 overflow-hidden bg-white dark:bg-[#120C34]">
+                <div className="flex items-center rounded border border-slate-300 dark:border-line overflow-hidden bg-white dark:bg-card">
                   <button
                     type="button"
                     onClick={() => { setPageSetup((p) => ({ ...p, orientation: 'portrait' })); setDirty(true); }}
-                    className={`px-2 py-1 text-[11px] font-medium ${pageSetup.orientation === 'portrait' ? 'bg-[#0B8CD0] text-white' : 'hover:bg-slate-100 dark:hover:bg-slate-800'}`}
+                    className={`px-2 py-1 text-[11px] font-medium ${pageSetup.orientation === 'portrait' ? 'bg-[#0B8CD0] text-white' : 'hover:bg-slate-100 dark:hover:bg-line-soft'}`}
                   >
                     Portrait
                   </button>
                   <button
                     type="button"
                     onClick={() => { setPageSetup((p) => ({ ...p, orientation: 'landscape' })); setDirty(true); }}
-                    className={`px-2 py-1 text-[11px] font-medium ${pageSetup.orientation === 'landscape' ? 'bg-[#0B8CD0] text-white' : 'hover:bg-slate-100 dark:hover:bg-slate-800'}`}
+                    className={`px-2 py-1 text-[11px] font-medium ${pageSetup.orientation === 'landscape' ? 'bg-[#0B8CD0] text-white' : 'hover:bg-slate-100 dark:hover:bg-line-soft'}`}
                   >
                     Landscape
                   </button>
@@ -1459,7 +1459,7 @@ export function CortexaWord({ actor, org, doc, onDocUpdated, onDocCreated, onToa
                   aria-label="Paper size"
                   value={pageSetup.paperSize}
                   onChange={(e) => { setPageSetup((p) => ({ ...p, paperSize: e.target.value as PaperSizeId })); setDirty(true); }}
-                  className="px-2 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#120C34]"
+                  className="px-2 py-1 rounded border border-slate-300 dark:border-line bg-white dark:bg-card"
                 >
                   {PAPER_SIZE_LIST.map((ps) => <option key={ps.id} value={ps.id}>{ps.label}</option>)}
                 </select>
@@ -1468,7 +1468,7 @@ export function CortexaWord({ actor, org, doc, onDocUpdated, onDocCreated, onToa
                   aria-label="Columns"
                   value={pageSetup.columns}
                   onChange={(e) => { setPageSetup((p) => ({ ...p, columns: Number(e.target.value) as 1 | 2 | 3 })); setDirty(true); }}
-                  className="px-1.5 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#120C34]"
+                  className="px-1.5 py-1 rounded border border-slate-300 dark:border-line bg-white dark:bg-card"
                 >
                   <option value={1}>1 Col</option>
                   <option value={2}>2 Cols</option>
@@ -1478,7 +1478,7 @@ export function CortexaWord({ actor, org, doc, onDocUpdated, onDocCreated, onToa
                 <button
                   type="button"
                   onClick={() => { setPageSetup((p) => ({ ...p, textDirection: p.textDirection === 'rtl' ? 'ltr' : 'rtl' })); setDirty(true); }}
-                  className="px-2 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#120C34] text-[11px] font-mono"
+                  className="px-2 py-1 rounded border border-slate-300 dark:border-line bg-white dark:bg-card text-[11px] font-mono"
                   title="Switch Text Direction (LTR / RTL)"
                 >
                   {(pageSetup.textDirection || 'ltr').toUpperCase()}
@@ -1489,7 +1489,7 @@ export function CortexaWord({ actor, org, doc, onDocUpdated, onDocCreated, onToa
                   aria-label="Document theme"
                   value={pageSetup.theme || 'navy'}
                   onChange={(e) => handleApplyTheme(e.target.value as 'navy' | 'serif' | 'slate' | 'emerald')}
-                  className="px-1.5 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#120C34]"
+                  className="px-1.5 py-1 rounded border border-slate-300 dark:border-line bg-white dark:bg-card"
                 >
                   {WORD_THEMES.map((t) => <option key={t.id} value={t.id}>Theme: {t.label}</option>)}
                 </select>
@@ -1498,7 +1498,7 @@ export function CortexaWord({ actor, org, doc, onDocUpdated, onDocCreated, onToa
                   aria-label="Page border"
                   value={pageSetup.pageBorder || 'none'}
                   onChange={(e) => { setPageSetup((p) => ({ ...p, pageBorder: e.target.value as 'none' | 'thin' | 'double' | 'navy' })); setDirty(true); }}
-                  className="px-1.5 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#120C34]"
+                  className="px-1.5 py-1 rounded border border-slate-300 dark:border-line bg-white dark:bg-card"
                 >
                   {Object.entries(PAGE_BORDER_STYLES).map(([id, spec]) => <option key={id} value={id}>Border: {spec.label}</option>)}
                 </select>
@@ -1516,12 +1516,12 @@ export function CortexaWord({ actor, org, doc, onDocUpdated, onDocCreated, onToa
                   value={pageSetup.watermark}
                   onChange={(e) => { setPageSetup((p) => ({ ...p, watermark: e.target.value })); setDirty(true); }}
                   placeholder="Watermark..."
-                  className="w-28 px-2 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#120C34] text-[11px]"
+                  className="w-28 px-2 py-1 rounded border border-slate-300 dark:border-line bg-white dark:bg-card text-[11px]"
                 />
                 <button
                   type="button"
                   onClick={() => { setPageSetup((p) => ({ ...p, lineNumbers: !p.lineNumbers })); setDirty(true); }}
-                  className={`px-2 py-1 rounded whitespace-nowrap text-[11px] ${pageSetup.lineNumbers ? 'bg-[#0B8CD0]/15 text-[#0B8CD0] font-semibold' : 'hover:bg-slate-200 dark:hover:bg-slate-700'}`}
+                  className={`px-2 py-1 rounded whitespace-nowrap text-[11px] ${pageSetup.lineNumbers ? 'bg-[#0B8CD0]/15 text-[#0B8CD0] font-semibold' : 'hover:bg-slate-200 dark:hover:bg-line-soft'}`}
                 >
                   Line #
                 </button>
@@ -1535,16 +1535,16 @@ export function CortexaWord({ actor, org, doc, onDocUpdated, onDocCreated, onToa
                 <button type="button" onClick={() => handleInsertToc(tocDepth)} className="flex items-center gap-1 px-2 py-1 rounded bg-[#170F42] text-[#F4F1E8] font-medium whitespace-nowrap">
                   <ListTree className="w-3.5 h-3.5" /> Table of Contents
                 </button>
-                <select aria-label="TOC Levels" value={tocDepth} onChange={(e) => setTocDepth(Number(e.target.value) as 2 | 3 | 4)} className="px-1.5 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#120C34]">
+                <select aria-label="TOC Levels" value={tocDepth} onChange={(e) => setTocDepth(Number(e.target.value) as 2 | 3 | 4)} className="px-1.5 py-1 rounded border border-slate-300 dark:border-line bg-white dark:bg-card">
                   <option value={2}>Levels 1–2</option>
                   <option value={3}>Levels 1–3</option>
                   <option value={4}>Levels 1–4</option>
                 </select>
                 <Divider />
-                <button type="button" onClick={() => handleInsertFootnote(false)} className="px-2 py-1 rounded hover:bg-slate-200 dark:hover:bg-slate-700 whitespace-nowrap">Insert Footnote</button>
-                <button type="button" onClick={() => handleInsertFootnote(true)} className="px-2 py-1 rounded hover:bg-slate-200 dark:hover:bg-slate-700 whitespace-nowrap">Insert Endnote</button>
+                <button type="button" onClick={() => handleInsertFootnote(false)} className="px-2 py-1 rounded hover:bg-slate-200 dark:hover:bg-line-soft whitespace-nowrap">Insert Footnote</button>
+                <button type="button" onClick={() => handleInsertFootnote(true)} className="px-2 py-1 rounded hover:bg-slate-200 dark:hover:bg-line-soft whitespace-nowrap">Insert Endnote</button>
                 <Divider />
-                <button type="button" onClick={() => setShowCitationModal(true)} className="flex items-center gap-1 px-2 py-1 rounded hover:bg-slate-200 dark:hover:bg-slate-700 whitespace-nowrap">
+                <button type="button" onClick={() => setShowCitationModal(true)} className="flex items-center gap-1 px-2 py-1 rounded hover:bg-slate-200 dark:hover:bg-line-soft whitespace-nowrap">
                   <QuoteIcon className="w-3.5 h-3.5" /> Citations ({citationsList.length})
                 </button>
                 <button
@@ -1555,7 +1555,7 @@ export function CortexaWord({ actor, org, doc, onDocUpdated, onDocCreated, onToa
                     editor.chain().focus().insertContent(`<p><em>${escapeHtmlText(cap.trim())}</em></p>`).run();
                     setDirty(true);
                   }}
-                  className="px-2 py-1 rounded hover:bg-slate-200 dark:hover:bg-slate-700 whitespace-nowrap"
+                  className="px-2 py-1 rounded hover:bg-slate-200 dark:hover:bg-line-soft whitespace-nowrap"
                 >
                   Caption
                 </button>
@@ -1567,7 +1567,7 @@ export function CortexaWord({ actor, org, doc, onDocUpdated, onDocCreated, onToa
                     editor.chain().focus().insertContent(` <em>(See Section: “${escapeHtmlText(target.text)}”)</em> `).run();
                     setDirty(true);
                   }}
-                  className="px-2 py-1 rounded hover:bg-slate-200 dark:hover:bg-slate-700 whitespace-nowrap"
+                  className="px-2 py-1 rounded hover:bg-slate-200 dark:hover:bg-line-soft whitespace-nowrap"
                 >
                   Cross-Ref
                 </button>
@@ -1580,7 +1580,7 @@ export function CortexaWord({ actor, org, doc, onDocUpdated, onDocCreated, onToa
                     setIndexTerms((prev) => Array.from(new Set([...prev, term.trim()])));
                     onToast(`Marked "${term.trim()}" for Index.`);
                   }}
-                  className="px-2 py-1 rounded hover:bg-slate-200 dark:hover:bg-slate-700 whitespace-nowrap"
+                  className="px-2 py-1 rounded hover:bg-slate-200 dark:hover:bg-line-soft whitespace-nowrap"
                 >
                   Mark Entry ({indexTerms.length})
                 </button>
@@ -1593,11 +1593,11 @@ export function CortexaWord({ actor, org, doc, onDocUpdated, onDocCreated, onToa
                     setDirty(true);
                     onToast(`Inserted Index (${sorted.length} terms).`);
                   }}
-                  className="px-2 py-1 rounded hover:bg-slate-200 dark:hover:bg-slate-700 whitespace-nowrap"
+                  className="px-2 py-1 rounded hover:bg-slate-200 dark:hover:bg-line-soft whitespace-nowrap"
                 >
                   Insert Index
                 </button>
-                <button type="button" onClick={() => setShowMailMerge(true)} className="flex items-center gap-1 px-2 py-1 rounded hover:bg-slate-200 dark:hover:bg-slate-700 whitespace-nowrap">
+                <button type="button" onClick={() => setShowMailMerge(true)} className="flex items-center gap-1 px-2 py-1 rounded hover:bg-slate-200 dark:hover:bg-line-soft whitespace-nowrap">
                   <Mail className="w-3.5 h-3.5" /> Mail Merge
                 </button>
               </>
@@ -1609,28 +1609,28 @@ export function CortexaWord({ actor, org, doc, onDocUpdated, onDocCreated, onToa
                 <button
                   type="button"
                   onClick={handleToggleReadAloud}
-                  className={`flex items-center gap-1 px-2 py-1 rounded whitespace-nowrap font-medium ${isSpeaking ? 'bg-[#0B8CD0] text-white' : 'hover:bg-slate-200 dark:hover:bg-slate-700'}`}
+                  className={`flex items-center gap-1 px-2 py-1 rounded whitespace-nowrap font-medium ${isSpeaking ? 'bg-[#0B8CD0] text-white' : 'hover:bg-slate-200 dark:hover:bg-line-soft'}`}
                 >
                   {isSpeaking ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
                   {isSpeaking ? 'Stop Audio' : 'Read Aloud'}
                 </button>
-                <button type="button" onClick={() => { setShowWriting(true); }} className="flex items-center gap-1 px-2 py-1 rounded hover:bg-slate-200 dark:hover:bg-slate-700 whitespace-nowrap">
+                <button type="button" onClick={() => { setShowWriting(true); }} className="flex items-center gap-1 px-2 py-1 rounded hover:bg-slate-200 dark:hover:bg-line-soft whitespace-nowrap">
                   <Sparkles className="w-3.5 h-3.5 text-[#0B8CD0]" /> Spell Check ({writingBadgeCount})
                 </button>
-                <button type="button" onClick={() => setShowCompareModal(true)} className="flex items-center gap-1 px-2 py-1 rounded hover:bg-slate-200 dark:hover:bg-slate-700 whitespace-nowrap">
+                <button type="button" onClick={() => setShowCompareModal(true)} className="flex items-center gap-1 px-2 py-1 rounded hover:bg-slate-200 dark:hover:bg-line-soft whitespace-nowrap">
                   <GitCompare className="w-3.5 h-3.5" /> Compare
                 </button>
-                <button type="button" onClick={() => setShowWordCountModal(true)} className="flex items-center gap-1 px-2 py-1 rounded hover:bg-slate-200 dark:hover:bg-slate-700 whitespace-nowrap">
+                <button type="button" onClick={() => setShowWordCountModal(true)} className="flex items-center gap-1 px-2 py-1 rounded hover:bg-slate-200 dark:hover:bg-line-soft whitespace-nowrap">
                   <FileText className="w-3.5 h-3.5" /> Word Count
                 </button>
-                <button type="button" onClick={() => setShowThesaurusModal(true)} className="flex items-center gap-1 px-2 py-1 rounded hover:bg-slate-200 dark:hover:bg-slate-700 whitespace-nowrap">
+                <button type="button" onClick={() => setShowThesaurusModal(true)} className="flex items-center gap-1 px-2 py-1 rounded hover:bg-slate-200 dark:hover:bg-line-soft whitespace-nowrap">
                   <BookOpen className="w-3.5 h-3.5" /> Thesaurus
                 </button>
                 <Divider />
                 <button
                   type="button"
                   onClick={() => { setTrackChangesMode((v) => !v); onToast(!trackChangesMode ? 'Track Changes enabled.' : 'Track Changes disabled.'); }}
-                  className={`flex items-center gap-1 px-2 py-1 rounded whitespace-nowrap ${trackChangesMode ? 'bg-amber-100 text-amber-900 dark:bg-amber-900/50 dark:text-amber-200 font-semibold' : 'hover:bg-slate-200 dark:hover:bg-slate-700'}`}
+                  className={`flex items-center gap-1 px-2 py-1 rounded whitespace-nowrap ${trackChangesMode ? 'bg-amber-100 text-amber-900 dark:bg-amber-900/50 dark:text-amber-200 font-semibold' : 'hover:bg-slate-200 dark:hover:bg-line-soft'}`}
                 >
                   <GitBranch className="w-3.5 h-3.5" /> Track Changes
                 </button>
@@ -1638,7 +1638,7 @@ export function CortexaWord({ actor, org, doc, onDocUpdated, onDocCreated, onToa
                   aria-label="Markup view"
                   value={pageSetup.markupView || 'final_markup'}
                   onChange={(e) => setPageSetup((p) => ({ ...p, markupView: e.target.value as 'final_markup' | 'final' | 'original' }))}
-                  className="px-1.5 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#120C34]"
+                  className="px-1.5 py-1 rounded border border-slate-300 dark:border-line bg-white dark:bg-card"
                 >
                   <option value="final_markup">Final Showing Markup</option>
                   <option value="final">Final</option>
@@ -1652,7 +1652,7 @@ export function CortexaWord({ actor, org, doc, onDocUpdated, onDocCreated, onToa
                     setPageSetup((p) => ({ ...p, restrictEditing: next }));
                     onToast(next ? 'Document editing locked (read-only mode).' : 'Document editing unlocked.');
                   }}
-                  className={`flex items-center gap-1 px-2 py-1 rounded whitespace-nowrap font-medium ${pageSetup.restrictEditing ? 'bg-rose-100 text-rose-800 dark:bg-rose-900/40 dark:text-rose-200' : 'hover:bg-slate-200 dark:hover:bg-slate-700'}`}
+                  className={`flex items-center gap-1 px-2 py-1 rounded whitespace-nowrap font-medium ${pageSetup.restrictEditing ? 'bg-rose-100 text-rose-800 dark:bg-rose-900/40 dark:text-rose-200' : 'hover:bg-slate-200 dark:hover:bg-line-soft'}`}
                 >
                   <Lock className="w-3.5 h-3.5" /> {pageSetup.restrictEditing ? 'Editing Locked' : 'Restrict Editing'}
                 </button>
@@ -1662,19 +1662,19 @@ export function CortexaWord({ actor, org, doc, onDocUpdated, onDocCreated, onToa
             {/* ==================== VIEW TAB ==================== */}
             {ribbonTab === 'view' && (
               <>
-                <button type="button" onClick={() => setViewMode('print')} className={`px-2.5 py-1 rounded font-medium ${viewMode === 'print' ? 'bg-[#0B8CD0] text-white' : 'hover:bg-slate-200 dark:hover:bg-slate-700'}`}>Print Layout</button>
-                <button type="button" onClick={() => setViewMode('continuous')} className={`px-2.5 py-1 rounded font-medium ${viewMode === 'continuous' ? 'bg-[#0B8CD0] text-white' : 'hover:bg-slate-200 dark:hover:bg-slate-700'}`}>Web Layout</button>
+                <button type="button" onClick={() => setViewMode('print')} className={`px-2.5 py-1 rounded font-medium ${viewMode === 'print' ? 'bg-[#0B8CD0] text-white' : 'hover:bg-slate-200 dark:hover:bg-line-soft'}`}>Print Layout</button>
+                <button type="button" onClick={() => setViewMode('continuous')} className={`px-2.5 py-1 rounded font-medium ${viewMode === 'continuous' ? 'bg-[#0B8CD0] text-white' : 'hover:bg-slate-200 dark:hover:bg-line-soft'}`}>Web Layout</button>
                 <Divider />
-                <button type="button" onClick={() => setPageSetup((p) => ({ ...p, showRuler: !(p.showRuler !== false) }))} className={`flex items-center gap-1 px-2 py-1 rounded ${showRuler ? 'bg-[#0B8CD0]/15 text-[#0B8CD0]' : 'hover:bg-slate-200 dark:hover:bg-slate-700'}`}><Ruler className="w-3.5 h-3.5" /> Rulers</button>
-                <button type="button" onClick={() => setShowOutline((v) => !v)} className={`px-2 py-1 rounded ${showOutline ? 'bg-[#0B8CD0]/15 text-[#0B8CD0]' : 'hover:bg-slate-200 dark:hover:bg-slate-700'}`}>Outline Rail</button>
-                <button type="button" onClick={() => setPageSetup((p) => ({ ...p, lineNumbers: !p.lineNumbers }))} className={`px-2 py-1 rounded ${pageSetup.lineNumbers ? 'bg-[#0B8CD0]/15 text-[#0B8CD0]' : 'hover:bg-slate-200 dark:hover:bg-slate-700'}`}>Line Numbers</button>
-                <select aria-label="Ruler unit" value={rulerUnit} onChange={(e) => setPageSetup((p) => ({ ...p, rulerUnit: e.target.value as 'cm' | 'in' }))} className="px-1.5 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#120C34]">
+                <button type="button" onClick={() => setPageSetup((p) => ({ ...p, showRuler: !(p.showRuler !== false) }))} className={`flex items-center gap-1 px-2 py-1 rounded ${showRuler ? 'bg-[#0B8CD0]/15 text-[#0B8CD0]' : 'hover:bg-slate-200 dark:hover:bg-line-soft'}`}><Ruler className="w-3.5 h-3.5" /> Rulers</button>
+                <button type="button" onClick={() => setShowOutline((v) => !v)} className={`px-2 py-1 rounded ${showOutline ? 'bg-[#0B8CD0]/15 text-[#0B8CD0]' : 'hover:bg-slate-200 dark:hover:bg-line-soft'}`}>Outline Rail</button>
+                <button type="button" onClick={() => setPageSetup((p) => ({ ...p, lineNumbers: !p.lineNumbers }))} className={`px-2 py-1 rounded ${pageSetup.lineNumbers ? 'bg-[#0B8CD0]/15 text-[#0B8CD0]' : 'hover:bg-slate-200 dark:hover:bg-line-soft'}`}>Line Numbers</button>
+                <select aria-label="Ruler unit" value={rulerUnit} onChange={(e) => setPageSetup((p) => ({ ...p, rulerUnit: e.target.value as 'cm' | 'in' }))} className="px-1.5 py-1 rounded border border-slate-300 dark:border-line bg-white dark:bg-card">
                   <option value="cm">Units: cm</option>
                   <option value="in">Units: in</option>
                 </select>
                 <Divider />
                 {([75, 100, 115, 125] as const).map((z) => (
-                  <button key={z} type="button" onClick={() => setZoom(z)} className={`px-2 py-1 rounded font-mono text-[11px] ${zoom === z ? 'bg-[#170F42] text-[#F4F1E8]' : 'hover:bg-slate-200 dark:hover:bg-slate-700'}`}>{z}%</button>
+                  <button key={z} type="button" onClick={() => setZoom(z)} className={`px-2 py-1 rounded font-mono text-[11px] ${zoom === z ? 'bg-[#170F42] text-[#F4F1E8]' : 'hover:bg-slate-200 dark:hover:bg-line-soft'}`}>{z}%</button>
                 ))}
               </>
             )}
@@ -1682,18 +1682,18 @@ export function CortexaWord({ actor, org, doc, onDocUpdated, onDocCreated, onToa
             {/* ==================== TOOLS TAB ==================== */}
             {ribbonTab === 'tools' && (
               <>
-                <label className="flex items-center gap-1.5 px-2 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#120C34] cursor-pointer">
+                <label className="flex items-center gap-1.5 px-2 py-1 rounded border border-slate-300 dark:border-line bg-white dark:bg-card cursor-pointer">
                   <input type="checkbox" checked={pageSetup.autoSave !== false} onChange={(e) => setPageSetup((p) => ({ ...p, autoSave: e.target.checked }))} />
                   <span>AutoSave Drafts</span>
                 </label>
-                <button type="button" onClick={() => fileInputRef.current?.click()} className="flex items-center gap-1 px-2 py-1 rounded hover:bg-slate-200 dark:hover:bg-slate-700"><FileUp className="w-3.5 h-3.5" /> Import File</button>
-                <button type="button" onClick={() => handleExport('docx')} className="px-2 py-1 rounded hover:bg-slate-200 dark:hover:bg-slate-700">Export DOCX</button>
-                <button type="button" onClick={() => handleExport('pdf')} className="px-2 py-1 rounded hover:bg-slate-200 dark:hover:bg-slate-700">Export PDF</button>
-                <button type="button" onClick={() => handleExport('odt')} className="px-2 py-1 rounded hover:bg-slate-200 dark:hover:bg-slate-700">Export ODT</button>
-                <button type="button" onClick={() => handleExport('epub')} className="px-2 py-1 rounded hover:bg-slate-200 dark:hover:bg-slate-700">Export EPUB</button>
-                <button type="button" onClick={handleCreateLinkedPdf} className="flex items-center gap-1 px-2 py-1 rounded hover:bg-slate-200 dark:hover:bg-slate-700"><FileOutput className="w-3.5 h-3.5" /> To PDF Record</button>
-                <button type="button" onClick={() => setShowMailMerge(true)} className="flex items-center gap-1 px-2 py-1 rounded hover:bg-slate-200 dark:hover:bg-slate-700"><Mail className="w-3.5 h-3.5" /> Mail Merge</button>
-                <button type="button" onClick={() => printDocument(editor.getHTML(), { header: pageSetup.headerHtml ?? textToHtml(pageSetup.headerText), footer: pageSetup.footerHtml ?? textToHtml(pageSetup.footerText) })} className="flex items-center gap-1 px-2 py-1 rounded hover:bg-slate-200 dark:hover:bg-slate-700"><Printer className="w-3.5 h-3.5" /> Print</button>
+                <button type="button" onClick={() => fileInputRef.current?.click()} className="flex items-center gap-1 px-2 py-1 rounded hover:bg-slate-200 dark:hover:bg-line-soft"><FileUp className="w-3.5 h-3.5" /> Import File</button>
+                <button type="button" onClick={() => handleExport('docx')} className="px-2 py-1 rounded hover:bg-slate-200 dark:hover:bg-line-soft">Export DOCX</button>
+                <button type="button" onClick={() => handleExport('pdf')} className="px-2 py-1 rounded hover:bg-slate-200 dark:hover:bg-line-soft">Export PDF</button>
+                <button type="button" onClick={() => handleExport('odt')} className="px-2 py-1 rounded hover:bg-slate-200 dark:hover:bg-line-soft">Export ODT</button>
+                <button type="button" onClick={() => handleExport('epub')} className="px-2 py-1 rounded hover:bg-slate-200 dark:hover:bg-line-soft">Export EPUB</button>
+                <button type="button" onClick={handleCreateLinkedPdf} className="flex items-center gap-1 px-2 py-1 rounded hover:bg-slate-200 dark:hover:bg-line-soft"><FileOutput className="w-3.5 h-3.5" /> To PDF Record</button>
+                <button type="button" onClick={() => setShowMailMerge(true)} className="flex items-center gap-1 px-2 py-1 rounded hover:bg-slate-200 dark:hover:bg-line-soft"><Mail className="w-3.5 h-3.5" /> Mail Merge</button>
+                <button type="button" onClick={() => printDocument(editor.getHTML(), { header: pageSetup.headerHtml ?? textToHtml(pageSetup.headerText), footer: pageSetup.footerHtml ?? textToHtml(pageSetup.footerText) })} className="flex items-center gap-1 px-2 py-1 rounded hover:bg-slate-200 dark:hover:bg-line-soft"><Printer className="w-3.5 h-3.5" /> Print</button>
               </>
             )}
           </div>
@@ -1702,13 +1702,13 @@ export function CortexaWord({ actor, org, doc, onDocUpdated, onDocCreated, onToa
 
       {/* Find & Replace Strip */}
       {showFind && (
-        <div className="no-print flex flex-wrap items-center gap-2 px-4 py-2 bg-white dark:bg-[#120C34] border-b border-slate-200 dark:border-slate-800 text-xs">
-          <input value={findText} onChange={(e) => setFindText(e.target.value)} placeholder="Find..." className="px-2 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#170F42] w-40" />
-          <input value={replaceText} onChange={(e) => setReplaceText(e.target.value)} placeholder="Replace with..." className="px-2 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#170F42] w-40" />
-          <label className="flex items-center gap-1 text-slate-600 dark:text-slate-300">
+        <div className="no-print flex flex-wrap items-center gap-2 px-4 py-2 bg-white dark:bg-card border-b border-slate-200 dark:border-line text-xs">
+          <input value={findText} onChange={(e) => setFindText(e.target.value)} placeholder="Find..." className="px-2 py-1 rounded border border-slate-300 dark:border-line bg-white dark:bg-card w-40" />
+          <input value={replaceText} onChange={(e) => setReplaceText(e.target.value)} placeholder="Replace with..." className="px-2 py-1 rounded border border-slate-300 dark:border-line bg-white dark:bg-card w-40" />
+          <label className="flex items-center gap-1 text-slate-600 dark:text-ink-soft">
             <input type="checkbox" checked={caseSensitive} onChange={(e) => setCaseSensitive(e.target.checked)} /> Match case
           </label>
-          <button onClick={() => handleFindReplace(false)} className="px-2.5 py-1 rounded border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800">Replace Next</button>
+          <button onClick={() => handleFindReplace(false)} className="px-2.5 py-1 rounded border border-slate-300 dark:border-line hover:bg-slate-100 dark:hover:bg-line-soft">Replace Next</button>
           <button onClick={() => handleFindReplace(true)} className="px-2.5 py-1 rounded bg-[#170F42] text-[#F4F1E8]">Replace All</button>
           <button onClick={() => setShowFind(false)} className="ml-auto p-1 text-slate-500"><X className="w-3.5 h-3.5" /></button>
         </div>
@@ -1728,9 +1728,9 @@ export function CortexaWord({ actor, org, doc, onDocUpdated, onDocCreated, onToa
       <div className="flex-1 flex overflow-hidden">
         {/* Outline & Controls Rail */}
         {showOutline && (
-          <aside className="no-print hidden xl:flex flex-col w-56 shrink-0 border-r border-slate-200 dark:border-slate-800 bg-[#FAF9F5] dark:bg-[#120C34] p-3 overflow-y-auto">
+          <aside className="no-print hidden xl:flex flex-col w-56 shrink-0 border-r border-slate-200 dark:border-line bg-white dark:bg-card p-3 overflow-y-auto">
             <div className="flex items-center justify-between mb-2">
-              <span className="text-xs font-semibold text-[#170F42] dark:text-[#F4F1E8]">Document Outline</span>
+              <span className="text-xs font-semibold text-[#170F42] dark:text-ink">Document Outline</span>
               <button onClick={() => setShowOutline(false)} className="text-slate-400 hover:text-slate-600"><X className="w-3.5 h-3.5" /></button>
             </div>
             {outlineItems.length === 0 ? (
@@ -1742,7 +1742,7 @@ export function CortexaWord({ actor, org, doc, onDocUpdated, onDocCreated, onToa
                     key={i}
                     onClick={() => editor?.chain().focus().setTextSelection(item.pos).scrollIntoView().run()}
                     style={{ paddingLeft: `${(item.level - 1) * 10 + 6}px` }}
-                    className="w-full text-left py-1 pr-2 text-xs text-slate-700 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800 rounded truncate"
+                    className="w-full text-left py-1 pr-2 text-xs text-slate-700 dark:text-ink-soft hover:bg-slate-200/70 dark:hover:bg-line-soft rounded truncate"
                   >
                     {item.text}
                   </button>
@@ -1751,13 +1751,13 @@ export function CortexaWord({ actor, org, doc, onDocUpdated, onDocCreated, onToa
             )}
 
             {trackedChanges.some((c) => c.status === 'pending') && (
-              <div className="mt-6 pt-3 border-t border-slate-200 dark:border-slate-800 space-y-2">
+              <div className="mt-6 pt-3 border-t border-slate-200 dark:border-line space-y-2">
                 <span className="text-xs font-semibold text-amber-800 dark:text-amber-300">Pending Tracked Changes</span>
                 {trackedChanges
                   .filter((c) => c.status === 'pending')
                   .map((entry) => (
-                    <div key={entry.id} className="p-2 rounded border border-amber-200 dark:border-amber-800 bg-white dark:bg-[#170F42] text-[11px] space-y-1.5">
-                      <div className="font-medium text-[#170F42] dark:text-[#F4F1E8]">{entry.authorName}</div>
+                    <div key={entry.id} className="p-2 rounded border border-amber-200 dark:border-amber-800 bg-white dark:bg-card text-[11px] space-y-1.5">
+                      <div className="font-medium text-[#170F42] dark:text-ink">{entry.authorName}</div>
                       <div className="max-h-20 overflow-y-auto font-mono text-[10px] leading-snug">
                         {diffWords(stripHtmlToText(entry.previousHtml).slice(0, 300), stripHtmlToText(entry.nextHtml).slice(0, 300)).map((p, idx) => (
                           <span key={idx} className={p.added ? 'bg-emerald-100 text-emerald-900' : p.removed ? 'bg-rose-100 text-rose-900 line-through' : ''}>
@@ -1778,7 +1778,7 @@ export function CortexaWord({ actor, org, doc, onDocUpdated, onDocCreated, onToa
               </div>
             )}
 
-            <div className="mt-auto pt-4 border-t border-slate-200 dark:border-slate-800 space-y-1.5 text-[11px] text-slate-500 tabular-nums">
+            <div className="mt-auto pt-4 border-t border-slate-200 dark:border-line space-y-1.5 text-[11px] text-slate-500 tabular-nums">
               <div>Words: {wordCount.toLocaleString()}</div>
               <div>Characters: {charCount.toLocaleString()}</div>
               <div>Est. Pages: {estPages}</div>
@@ -1826,7 +1826,7 @@ export function CortexaWord({ actor, org, doc, onDocUpdated, onDocCreated, onToa
 
             <div
               dir={pageSetup.textDirection || 'ltr'}
-              className={`print-sheet cortexa-word-shell relative shadow-sm border border-slate-300 dark:border-slate-700 h-fit transition-transform origin-top ${
+              className={`print-sheet cortexa-word-shell relative shadow-sm border border-slate-300 dark:border-line h-fit transition-transform origin-top ${
                 pageSetup.lineNumbers ? 'cortexa-line-numbers' : ''
               } ${pageSetup.imported ? 'cortexa-imported' : ''
               } ${pageSetup.theme ? `cortexa-theme-${pageSetup.theme}` : ''}`}
@@ -1877,9 +1877,9 @@ export function CortexaWord({ actor, org, doc, onDocUpdated, onDocCreated, onToa
 
         {/* Full Page Setup & Metadata Panel */}
         {showLayout && (
-          <aside className="no-print w-72 shrink-0 border-l border-slate-200 dark:border-slate-800 bg-white dark:bg-[#120C34] p-4 overflow-y-auto space-y-3 text-xs">
+          <aside className="no-print w-72 shrink-0 border-l border-slate-200 dark:border-line bg-white dark:bg-card p-4 overflow-y-auto space-y-3 text-xs">
             <div className="flex items-center justify-between">
-              <h3 className="font-semibold text-[#170F42] dark:text-[#F4F1E8]">Page Setup &amp; Document Settings</h3>
+              <h3 className="font-semibold text-[#170F42] dark:text-ink">Page Setup &amp; Document Settings</h3>
               <button onClick={() => setShowLayout(false)}><X className="w-4 h-4 text-slate-400" /></button>
             </div>
             <div className="text-[11px] text-slate-500 tabular-nums">
@@ -1954,7 +1954,7 @@ export function CortexaWord({ actor, org, doc, onDocUpdated, onDocCreated, onToa
               </Field>
             </div>
             <div className="space-y-1">
-              <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Page Background Color</span>
+              <span className="text-[11px] font-medium text-slate-500 dark:text-ink-soft">Page Background Color</span>
               <div className="flex flex-wrap items-center gap-1.5">
                 {PAGE_BACKGROUND_PRESETS.map((bg) => (
                   <button
@@ -1966,7 +1966,7 @@ export function CortexaWord({ actor, org, doc, onDocUpdated, onDocCreated, onToa
                     className={`w-6 h-6 rounded border ${
                       (pageSetup.pageBgColor || '#FFFFFF').toLowerCase() === bg.color.toLowerCase()
                         ? 'border-[#0B8CD0] ring-2 ring-[#0B8CD0]/30'
-                        : 'border-slate-300 dark:border-slate-600'
+                        : 'border-slate-300 dark:border-line'
                     }`}
                   />
                 ))}
@@ -1988,15 +1988,15 @@ export function CortexaWord({ actor, org, doc, onDocUpdated, onDocCreated, onToa
             <Field label="Watermark">
               <input value={pageSetup.watermark} placeholder="e.g. DRAFT, CONFIDENTIAL" onChange={(e) => { setPageSetup((p) => ({ ...p, watermark: e.target.value })); setDirty(true); }} className="input-cls" />
             </Field>
-            <label className="flex items-center gap-2 text-slate-700 dark:text-slate-300">
+            <label className="flex items-center gap-2 text-slate-700 dark:text-ink-soft">
               <input type="checkbox" checked={pageSetup.showPageNumbers} onChange={(e) => { setPageSetup((p) => ({ ...p, showPageNumbers: e.target.checked })); setDirty(true); }} />
               Show page numbering
             </label>
-            <label className="flex items-center gap-2 text-slate-700 dark:text-slate-300">
+            <label className="flex items-center gap-2 text-slate-700 dark:text-ink-soft">
               <input type="checkbox" checked={pageSetup.differentFirstPageHeader} onChange={(e) => { setPageSetup((p) => ({ ...p, differentFirstPageHeader: e.target.checked })); setDirty(true); }} />
               Different first-page header
             </label>
-            <label className="flex items-center gap-2 text-slate-700 dark:text-slate-300">
+            <label className="flex items-center gap-2 text-slate-700 dark:text-ink-soft">
               <input type="checkbox" checked={showRuler} onChange={(e) => { setPageSetup((p) => ({ ...p, showRuler: e.target.checked })); setDirty(true); }} />
               Show horizontal &amp; vertical rulers
             </label>
@@ -2027,22 +2027,22 @@ export function CortexaWord({ actor, org, doc, onDocUpdated, onDocCreated, onToa
       {/* Mail Merge Modal */}
       {showMailMerge && (
         <div className="fixed inset-0 z-50 bg-black/45 flex items-center justify-center p-4">
-          <div className="max-w-xl w-full bg-white dark:bg-[#120C34] rounded-lg border border-slate-200 dark:border-slate-700 p-5 space-y-3">
+          <div className="max-w-xl w-full bg-white dark:bg-card rounded-lg border border-slate-200 dark:border-line p-5 space-y-3">
             <div className="flex items-center justify-between">
-              <h3 className="text-sm font-semibold text-[#170F42] dark:text-[#F4F1E8]">Mail Merge &amp; Bulk Generation</h3>
+              <h3 className="text-sm font-semibold text-[#170F42] dark:text-ink">Mail Merge &amp; Bulk Generation</h3>
               <button onClick={() => setShowMailMerge(false)}><X className="w-4 h-4 text-slate-400" /></button>
             </div>
-            <p className="text-xs text-slate-600 dark:text-slate-300">
+            <p className="text-xs text-slate-600 dark:text-ink-soft">
               Use placeholders like <code className="font-mono">{'{{name}}'}</code>, <code className="font-mono">{'{{department}}'}</code>, or <code className="font-mono">{'{{reference}}'}</code> inside your document, then provide CSV recipient rows below.
             </p>
             <textarea
               rows={6}
               value={mergeCsv}
               onChange={(e) => setMergeCsv(e.target.value)}
-              className="w-full font-mono text-xs rounded border border-slate-300 dark:border-slate-700 bg-[#FAF9F5] dark:bg-[#170F42] p-2.5 text-[#170F42] dark:text-[#F4F1E8]"
+              className="w-full font-mono text-xs rounded border border-slate-300 dark:border-line bg-white dark:bg-card p-2.5 text-[#170F42] dark:text-ink"
             />
             <div className="flex justify-end gap-2">
-              <button onClick={() => setShowMailMerge(false)} className="px-3 py-1.5 text-xs rounded border border-slate-300 dark:border-slate-700">Cancel</button>
+              <button onClick={() => setShowMailMerge(false)} className="px-3 py-1.5 text-xs rounded border border-slate-300 dark:border-line">Cancel</button>
               <button onClick={handleBatchMergeDownload} className="px-3 py-1.5 text-xs font-semibold rounded bg-[#0B8CD0] text-white">Generate Merged Packet</button>
             </div>
           </div>
@@ -2052,19 +2052,19 @@ export function CortexaWord({ actor, org, doc, onDocUpdated, onDocCreated, onToa
       {/* WordArt Modal */}
       {showWordArtModal && (
         <div className="fixed inset-0 z-50 bg-black/45 flex items-center justify-center p-4">
-          <div className="max-w-md w-full bg-white dark:bg-[#120C34] rounded-lg border border-slate-200 dark:border-slate-700 p-5 space-y-3 text-xs">
+          <div className="max-w-md w-full bg-white dark:bg-card rounded-lg border border-slate-200 dark:border-line p-5 space-y-3 text-xs">
             <div className="flex items-center justify-between">
-              <h3 className="text-sm font-semibold text-[#170F42] dark:text-[#F4F1E8]">Insert WordArt Banner</h3>
+              <h3 className="text-sm font-semibold text-[#170F42] dark:text-ink">Insert WordArt Banner</h3>
               <button onClick={() => setShowWordArtModal(false)}><X className="w-4 h-4 text-slate-400" /></button>
             </div>
-            <input value={wordArtText} onChange={(e) => setWordArtText(e.target.value)} className="w-full px-3 py-2 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#170F42]" />
+            <input value={wordArtText} onChange={(e) => setWordArtText(e.target.value)} className="w-full px-3 py-2 rounded border border-slate-300 dark:border-line bg-white dark:bg-card" />
             <div className="flex gap-2">
               {([['navy', 'Navy Banner'], ['cyan', 'Accent Blue'], ['outline', 'Warm Paper']] as const).map(([st, lbl]) => (
-                <button key={st} onClick={() => setWordArtStyle(st)} className={`flex-1 py-1.5 rounded border font-medium ${wordArtStyle === st ? 'border-[#0B8CD0] bg-[#0B8CD0]/10 text-[#0B8CD0]' : 'border-slate-300 dark:border-slate-700'}`}>{lbl}</button>
+                <button key={st} onClick={() => setWordArtStyle(st)} className={`flex-1 py-1.5 rounded border font-medium ${wordArtStyle === st ? 'border-[#0B8CD0] bg-[#0B8CD0]/10 text-[#0B8CD0]' : 'border-slate-300 dark:border-line'}`}>{lbl}</button>
               ))}
             </div>
             <div className="flex justify-end gap-2">
-              <button onClick={() => setShowWordArtModal(false)} className="px-3 py-1.5 rounded border border-slate-300 dark:border-slate-700">Cancel</button>
+              <button onClick={() => setShowWordArtModal(false)} className="px-3 py-1.5 rounded border border-slate-300 dark:border-line">Cancel</button>
               <button
                 onClick={() => {
                   editor?.chain().focus().insertContent(buildWordArtHtml(wordArtText, wordArtStyle)).run();
@@ -2083,23 +2083,23 @@ export function CortexaWord({ actor, org, doc, onDocUpdated, onDocCreated, onToa
       {/* Citation & Bibliography Modal */}
       {showCitationModal && (
         <div className="fixed inset-0 z-50 bg-black/45 flex items-center justify-center p-4">
-          <div className="max-w-lg w-full bg-white dark:bg-[#120C34] rounded-lg border border-slate-200 dark:border-slate-700 p-5 space-y-3 text-xs">
+          <div className="max-w-lg w-full bg-white dark:bg-card rounded-lg border border-slate-200 dark:border-line p-5 space-y-3 text-xs">
             <div className="flex items-center justify-between">
-              <h3 className="text-sm font-semibold text-[#170F42] dark:text-[#F4F1E8]">Insert Citation &amp; Bibliography</h3>
+              <h3 className="text-sm font-semibold text-[#170F42] dark:text-ink">Insert Citation &amp; Bibliography</h3>
               <button onClick={() => setShowCitationModal(false)}><X className="w-4 h-4 text-slate-400" /></button>
             </div>
             <div className="grid grid-cols-2 gap-2">
-              <select value={citStyle} onChange={(e) => setCitStyle(e.target.value as CitationStyle)} className="px-2 py-1.5 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#170F42]">
+              <select value={citStyle} onChange={(e) => setCitStyle(e.target.value as CitationStyle)} className="px-2 py-1.5 rounded border border-slate-300 dark:border-line bg-white dark:bg-card">
                 {(['APA', 'MLA', 'Harvard', 'Chicago', 'IEEE'] as const).map((s) => <option key={s} value={s}>{s} Style</option>)}
               </select>
-              <input value={citYear} onChange={(e) => setCitYear(e.target.value)} placeholder="Year (2026)" className="px-2 py-1.5 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#170F42]" />
+              <input value={citYear} onChange={(e) => setCitYear(e.target.value)} placeholder="Year (2026)" className="px-2 py-1.5 rounded border border-slate-300 dark:border-line bg-white dark:bg-card" />
             </div>
-            <input value={citAuthor} onChange={(e) => setCitAuthor(e.target.value)} placeholder="Author / Organisation" className="w-full px-2.5 py-1.5 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#170F42]" />
-            <input value={citTitle} onChange={(e) => setCitTitle(e.target.value)} placeholder="Document / Article Title" className="w-full px-2.5 py-1.5 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#170F42]" />
-            <input value={citSource} onChange={(e) => setCitSource(e.target.value)} placeholder="Publisher / Journal / Ministry" className="w-full px-2.5 py-1.5 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#170F42]" />
-            <input value={citUrl} onChange={(e) => setCitUrl(e.target.value)} placeholder="URL (optional)" className="w-full px-2.5 py-1.5 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#170F42]" />
+            <input value={citAuthor} onChange={(e) => setCitAuthor(e.target.value)} placeholder="Author / Organisation" className="w-full px-2.5 py-1.5 rounded border border-slate-300 dark:border-line bg-white dark:bg-card" />
+            <input value={citTitle} onChange={(e) => setCitTitle(e.target.value)} placeholder="Document / Article Title" className="w-full px-2.5 py-1.5 rounded border border-slate-300 dark:border-line bg-white dark:bg-card" />
+            <input value={citSource} onChange={(e) => setCitSource(e.target.value)} placeholder="Publisher / Journal / Ministry" className="w-full px-2.5 py-1.5 rounded border border-slate-300 dark:border-line bg-white dark:bg-card" />
+            <input value={citUrl} onChange={(e) => setCitUrl(e.target.value)} placeholder="URL (optional)" className="w-full px-2.5 py-1.5 rounded border border-slate-300 dark:border-line bg-white dark:bg-card" />
             <div className="flex justify-end gap-2">
-              <button onClick={() => setShowCitationModal(false)} className="px-3 py-1.5 rounded border border-slate-300 dark:border-slate-700">Cancel</button>
+              <button onClick={() => setShowCitationModal(false)} className="px-3 py-1.5 rounded border border-slate-300 dark:border-line">Cancel</button>
               <button onClick={handleInsertCitation} className="px-3 py-1.5 rounded bg-[#0B8CD0] text-white font-semibold">Insert Citation</button>
             </div>
           </div>
@@ -2111,9 +2111,9 @@ export function CortexaWord({ actor, org, doc, onDocUpdated, onDocCreated, onToa
         const stats = computeDocStats(livePlainText);
         return (
           <div className="fixed inset-0 z-50 bg-black/45 flex items-center justify-center p-4">
-            <div className="max-w-sm w-full bg-white dark:bg-[#120C34] rounded-lg border border-slate-200 dark:border-slate-700 p-5 space-y-3 text-xs">
+            <div className="max-w-sm w-full bg-white dark:bg-card rounded-lg border border-slate-200 dark:border-line p-5 space-y-3 text-xs">
               <div className="flex items-center justify-between">
-                <h3 className="text-sm font-semibold text-[#170F42] dark:text-[#F4F1E8]">Document Statistics</h3>
+                <h3 className="text-sm font-semibold text-[#170F42] dark:text-ink">Document Statistics</h3>
                 <button onClick={() => setShowWordCountModal(false)}><X className="w-4 h-4 text-slate-400" /></button>
               </div>
               <div className="divide-y divide-slate-200 dark:divide-slate-800 tabular-nums">
@@ -2128,8 +2128,8 @@ export function CortexaWord({ actor, org, doc, onDocUpdated, onDocCreated, onToa
                   ['Paper Size', `${pageSetup.paperSize} (${pageSetup.orientation})`],
                 ] as const).map(([k, v]) => (
                   <div key={k} className="flex justify-between py-1.5">
-                    <span className="text-slate-600 dark:text-slate-300">{k}</span>
-                    <span className="font-semibold text-[#170F42] dark:text-[#F4F1E8]">{v}</span>
+                    <span className="text-slate-600 dark:text-ink-soft">{k}</span>
+                    <span className="font-semibold text-[#170F42] dark:text-ink">{v}</span>
                   </div>
                 ))}
               </div>
@@ -2143,18 +2143,18 @@ export function CortexaWord({ actor, org, doc, onDocUpdated, onDocCreated, onToa
         const synonyms = lookupSynonyms(thesaurusQuery);
         return (
           <div className="fixed inset-0 z-50 bg-black/45 flex items-center justify-center p-4">
-            <div className="max-w-md w-full bg-white dark:bg-[#120C34] rounded-lg border border-slate-200 dark:border-slate-700 p-5 space-y-3 text-xs">
+            <div className="max-w-md w-full bg-white dark:bg-card rounded-lg border border-slate-200 dark:border-line p-5 space-y-3 text-xs">
               <div className="flex items-center justify-between">
-                <h3 className="text-sm font-semibold text-[#170F42] dark:text-[#F4F1E8]">Institutional Thesaurus</h3>
+                <h3 className="text-sm font-semibold text-[#170F42] dark:text-ink">Institutional Thesaurus</h3>
                 <button onClick={() => setShowThesaurusModal(false)}><X className="w-4 h-4 text-slate-400" /></button>
               </div>
-              <input value={thesaurusQuery} onChange={(e) => setThesaurusQuery(e.target.value)} placeholder="Type a word (e.g. approve, review, report, policy)..." className="w-full px-2.5 py-1.5 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#170F42]" />
+              <input value={thesaurusQuery} onChange={(e) => setThesaurusQuery(e.target.value)} placeholder="Type a word (e.g. approve, review, report, policy)..." className="w-full px-2.5 py-1.5 rounded border border-slate-300 dark:border-line bg-white dark:bg-card" />
               <div className="flex flex-wrap gap-1.5">
                 {synonyms.length ? synonyms.map((syn) => (
                   <button
                     key={syn}
                     onClick={() => { editor?.chain().focus().insertContent(syn).run(); setShowThesaurusModal(false); setDirty(true); }}
-                    className="px-2.5 py-1 rounded border border-slate-300 dark:border-slate-700 hover:border-[#0B8CD0] hover:bg-[#0B8CD0]/10 font-medium"
+                    className="px-2.5 py-1 rounded border border-slate-300 dark:border-line hover:border-[#0B8CD0] hover:bg-[#0B8CD0]/10 font-medium"
                   >
                     {syn}
                   </button>
@@ -2168,9 +2168,9 @@ export function CortexaWord({ actor, org, doc, onDocUpdated, onDocCreated, onToa
       {/* Compare Document Modal */}
       {showCompareModal && (
         <div className="fixed inset-0 z-50 bg-black/45 flex items-center justify-center p-4">
-          <div className="max-w-2xl w-full bg-white dark:bg-[#120C34] rounded-lg border border-slate-200 dark:border-slate-700 p-5 space-y-3 text-xs">
+          <div className="max-w-2xl w-full bg-white dark:bg-card rounded-lg border border-slate-200 dark:border-line p-5 space-y-3 text-xs">
             <div className="flex items-center justify-between">
-              <h3 className="text-sm font-semibold text-[#170F42] dark:text-[#F4F1E8]">Compare Against Reference Text</h3>
+              <h3 className="text-sm font-semibold text-[#170F42] dark:text-ink">Compare Against Reference Text</h3>
               <button onClick={() => setShowCompareModal(false)}><X className="w-4 h-4 text-slate-400" /></button>
             </div>
             <textarea
@@ -2178,10 +2178,10 @@ export function CortexaWord({ actor, org, doc, onDocUpdated, onDocCreated, onToa
               value={compareInputText}
               onChange={(e) => setCompareInputText(e.target.value)}
               placeholder="Paste an earlier draft or external version here to view a word-level diff against the current document..."
-              className="w-full font-mono rounded border border-slate-300 dark:border-slate-700 bg-[#FAF9F5] dark:bg-[#170F42] p-2.5"
+              className="w-full font-mono rounded border border-slate-300 dark:border-line bg-white dark:bg-card p-2.5"
             />
             {compareInputText && (
-              <div className="max-h-52 overflow-y-auto p-3 rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0B081F] font-mono leading-relaxed">
+              <div className="max-h-52 overflow-y-auto p-3 rounded border border-slate-200 dark:border-line bg-white dark:bg-paper font-mono leading-relaxed">
                 {diffWords(compareInputText.slice(0, 4000), livePlainText.slice(0, 4000)).map((p, i) => (
                   <span key={i} className={p.added ? 'bg-emerald-100 text-emerald-900' : p.removed ? 'bg-rose-100 text-rose-900 line-through' : ''}>
                     {p.value}
@@ -2194,7 +2194,7 @@ export function CortexaWord({ actor, org, doc, onDocUpdated, onDocCreated, onToa
       )}
 
       {/* Bottom Status Bar */}
-      <div className="no-print flex items-center justify-between gap-3 px-4 py-1 bg-white dark:bg-[#120C34] border-t border-slate-200 dark:border-slate-800 text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
+      <div className="no-print flex items-center justify-between gap-3 px-4 py-1 bg-white dark:bg-card border-t border-slate-200 dark:border-line text-[11px] text-slate-500 dark:text-ink-soft tabular-nums">
         <div className="flex items-center gap-3 overflow-x-auto whitespace-nowrap">
           <span>Page 1 of {estPages}</span>
           <span>Words: {wordCount.toLocaleString()}</span>
@@ -2261,7 +2261,7 @@ function ToolbarBtn({
       className={`p-1.5 rounded transition-colors ${
         active
           ? 'bg-[#0B8CD0]/15 text-[#0B8CD0] dark:text-[#05E1F7]'
-          : 'hover:bg-slate-200/80 dark:hover:bg-slate-700'
+          : 'hover:bg-slate-200/80 dark:hover:bg-line-soft'
       }`}
     >
       {icon}
@@ -2270,13 +2270,13 @@ function ToolbarBtn({
 }
 
 function Divider() {
-  return <span className="h-4 w-px bg-slate-300 dark:bg-slate-700 mx-1" aria-hidden="true" />;
+  return <span className="h-4 w-px bg-slate-300 dark:bg-line-soft mx-1" aria-hidden="true" />;
 }
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <label className="block space-y-1">
-      <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">{label}</span>
+      <span className="text-[11px] font-medium text-slate-500 dark:text-ink-soft">{label}</span>
       <div className="[&_.input-cls]:w-full [&_.input-cls]:px-2 [&_.input-cls]:py-1.5 [&_.input-cls]:text-xs [&_.input-cls]:rounded [&_.input-cls]:border [&_.input-cls]:border-slate-300 dark:[&_.input-cls]:border-slate-700 [&_.input-cls]:bg-white dark:[&_.input-cls]:bg-[#170F42] [&_.input-cls]:text-[#170F42] dark:[&_.input-cls]:text-[#F4F1E8]">
         {children}
       </div>

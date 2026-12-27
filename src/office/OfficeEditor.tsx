@@ -8,6 +8,9 @@ import { DEFAULT_WORD_PAGE_SETUP } from './data/templates';
 import { importWordFile, triggerDownload } from './lib/wordInterop';
 import DocxView from './DocxView';
 import PdfView from './PdfView';
+import PdfTextEditor from './PdfTextEditor';
+import { setThemeChoice } from '../lib/theme';
+import { editorHost } from './services/host';
 import OcrPanel from './OcrPanel';
 import { CortexaSheet } from './components/sheet/CortexaSheet';
 import { CortexaPdf } from './components/pdf/CortexaPdf';
@@ -77,10 +80,14 @@ export default function OfficeEditor({ docId, onClose, onOpen, startEditing }: {
   // Existing records open for reading; only a brand-new one starts in edit.
   const [editing, setEditing] = useState(!!startEditing);
   const [reload, setReload] = useState(0);
-  const [ash, setAsh] = useState(() => { try { return localStorage.getItem('cortexa.screen') === 'ash'; } catch { return false; } });
-  const toggleAsh = () => setAsh((v) => { try { localStorage.setItem('cortexa.screen', v ? 'white' : 'ash'); } catch { /* private mode */ } return !v; });
+  // The editors follow the app's own theme: white in light, ash in dark.
+  const [dark, setDark] = useState(() => document.documentElement.getAttribute('data-theme') === 'dark');
+  const toggleTheme = () => { setThemeChoice(dark ? 'light' : 'dark'); setDark(!dark); };
+  const [textEdit, setTextEdit] = useState(false);
+  // Decoded once per version: a new array on every render would restart the viewer and lose the selection.
+  const pdfBytes = useMemo(() => (doc?.kind === 'pdf' ? fromBase64(JSON.parse(doc.bodyContent).inlinePdfBase64) : null), [doc?.kind, doc?.bodyContent]);
   const first = useRef(docId);
-  useEffect(() => { if (first.current !== docId) { first.current = docId; setEditing(false); } }, [docId]);
+  useEffect(() => { if (first.current !== docId) { first.current = docId; setEditing(false); setTextEdit(false); } }, [docId]);
   const mayEdit = canUser('create') && !!record && !record.archived && !db.approvals.some((a) => a.recordId === docId && a.overall === 'Pending') && !(record.lock && record.lock.userId !== me?.id);
   const isEditing = editing && mayEdit;
   const [ocrOpen, setOcrOpen] = useState(false);
@@ -140,7 +147,7 @@ export default function OfficeEditor({ docId, onClose, onOpen, startEditing }: {
     if (edit === isEditing) return;
     if (edit) { if (original) await editCopy(); else setEditing(true); return; }
     if (!window.confirm('Switch to Read? Unsaved changes will be lost.')) return;
-    setEditing(false); setReload((n) => n + 1); // show what is actually stored
+    setEditing(false); setTextEdit(false); setReload((n) => n + 1); // show what is actually stored
   }
 
   setEditorHost({
@@ -176,18 +183,19 @@ export default function OfficeEditor({ docId, onClose, onOpen, startEditing }: {
   const officeOrg = useMemo(() => ({ id: org?.id ?? '', name: org?.name ?? '', code: '', letterheadLine1: org?.name ?? '', retentionYears: 7, aiAssistEnabled: false }) as unknown as Organisation, [org?.id, org?.name]);
 
   return createPortal(
-    <div ref={dialog} tabIndex={-1} className={`office-editor ${isEditing ? '' : 'office-reading'} ${ash ? 'office-ash' : ''} fixed inset-0 z-[60] bg-paper flex flex-col`} role="dialog" aria-modal="true" aria-label={`CORTEXA ${EDITOR_NAME[kind]}`}>
+    <div ref={dialog} tabIndex={-1} className={`office-editor ${isEditing ? '' : 'office-reading'} fixed inset-0 z-[60] bg-paper flex flex-col`} role="dialog" aria-modal="true" aria-label={`CORTEXA ${EDITOR_NAME[kind]}`}>
       <div className="flex items-center gap-2 border-b border-line px-3 py-2">
         <span className="mr-auto truncate font-bold text-sm">CORTEXA {EDITOR_NAME[kind]}<span className="hidden sm:inline font-normal text-ink-soft"> · {record?.title}</span></span>
         <div role="group" aria-label="Mode" className="flex rounded-lg border border-line p-0.5">
           <button aria-pressed={!isEditing} className={`btn-sm ${!isEditing ? 'btn-primary' : 'btn-ghost'}`} onClick={() => void setMode(false)}>Read</button>
           <button aria-pressed={isEditing} disabled={!mayEdit} title={mayEdit ? '' : 'You cannot edit this record at the moment'} className={`btn-sm ${isEditing ? 'btn-primary' : 'btn-ghost'}`} onClick={() => void setMode(true)}>Edit</button>
         </div>
+        {kind === 'pdf' && doc && mayEdit && !textEdit && <button className="btn-primary btn-sm whitespace-nowrap" onClick={() => { if (!isEditing || window.confirm('Unsaved marks on this PDF will be lost. Continue?')) { setEditing(true); setTextEdit(true); } }}>Edit text</button>}
         {kind === 'pdf' && doc && <button className="btn-ghost btn-sm" onClick={() => setOcrOpen(true)}>OCR</button>}
-        <button className="btn-ghost btn-sm" aria-pressed={ash} aria-label="Ash-white screen" title={ash ? 'Bright white screen' : 'Ash-white screen'} onClick={toggleAsh}>🔆</button>
+        <button className="btn-ghost btn-sm" aria-pressed={dark} aria-label="Dark mode" title={dark ? 'Light mode' : 'Dark mode'} onClick={toggleTheme}>🔆</button>
         <button className="btn-ghost btn-sm" onClick={() => { if (!isEditing || window.confirm('Close the editor? Unsaved changes will be lost.')) onClose(); }}>Close</button>
       </div>
-      {ocrOpen && doc && <OcrPanel bytes={fromBase64(JSON.parse(doc.bodyContent).inlinePdfBase64)} canCreate={canUser('create')} onClose={() => setOcrOpen(false)}
+      {ocrOpen && doc && pdfBytes && <OcrPanel bytes={pdfBytes!} canCreate={canUser('create')} onClose={() => setOcrOpen(false)}
         onWord={(text) => void createFrom('word', `${doc.title} (text)`, wordBody(text.split(/\n{2,}/).map((p) => `<p>${p.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/\n/g, '<br>')}</p>`).join('')))}
         onSearchable={(bytes, text) => void createFrom('pdf', `${doc.title} (searchable)`, JSON.stringify({ inlinePdfBase64: toBase64(bytes), annotations: [], extractedTextPreview: text }))} />}
       <div className="flex-1 min-h-0 overflow-auto">
@@ -201,7 +209,13 @@ export default function OfficeEditor({ docId, onClose, onOpen, startEditing }: {
               <div className="min-h-0 flex-1"><DocxView data={original} /></div>
             </div>
           )
-          : doc && kind === 'pdf' && !isEditing ? <PdfView bytes={fromBase64(JSON.parse(doc.bodyContent).inlinePdfBase64)} />
+          : doc && kind === 'pdf' && textEdit && mayEdit ? <PdfTextEditor bytes={pdfBytes!} onCancel={() => setTextEdit(false)}
+              onSave={async (bytes, text) => {
+                const body = JSON.stringify({ ...JSON.parse(doc.bodyContent), inlinePdfBase64: toBase64(bytes), annotations: [], extractedTextPreview: text });
+                setDoc(await editorHost().save(doc, doc.title, body, 'Text edited'));
+                setTextEdit(false); toast('Saved as a new version. Earlier versions keep the old text.', 'info');
+              }} />
+          : doc && kind === 'pdf' && !isEditing ? <PdfView bytes={pdfBytes!} />
           : !doc ? <p className="p-6 text-sm text-ink-soft">Opening document…</p>
           : (() => {
             const Editor = kind === 'sheet' ? CortexaSheet : kind === 'pdf' ? CortexaPdf : CortexaWord;
