@@ -6,7 +6,7 @@ import officeSmall from '../assets/hero-office-900.webp';
 
 /* Public welcome page, shown before sign-in. Copy follows the approved
    Welcome-Onboarding-05 reference. Claims are limited to what the product
-   does today; Cortexa Connect is labelled as in development.              */
+   does today; Cortexa Connect describes only its first release.              */
 
 const FEATURES = [
   { icon: IcFile, title: 'Document management', body: 'Keep records organised, discoverable and connected to the work around them.' },
@@ -169,17 +169,17 @@ export function Welcome({ onSignIn, onGetStarted }: { onSignIn: () => void; onGe
         <section id="connect" className="py-20 bg-pine-900 text-white">
           <div className="mx-auto max-w-[1180px] px-5 grid lg:grid-cols-2 gap-12 items-center">
             <div>
-              <p className="text-[10px] font-extrabold uppercase tracking-[0.18em] text-[#7fe7f2]">Cortexa Connect · in development</p>
+              <p className="text-[10px] font-extrabold uppercase tracking-[0.18em] text-[#7fe7f2]">Cortexa Connect · first release</p>
               <h2 className="font-display font-extrabold text-[clamp(27px,3.4vw,40px)] leading-[1.15] tracking-[-0.035em] mt-3 mb-3">Better-connected organisations. Without losing control.</h2>
-              <p className="text-[14px] leading-[1.85] text-[#c0bfd6]">The aim is a structured way for independent organisations to exchange documents, review reports, share observations and track agreed actions, while each keeps its own workspace, roles and permissions.</p>
-              <p className="text-[11px] text-[#aaa8c9] mt-3">Not yet available. It depends on the multi-organisation foundation now being built.</p>
+              <p className="text-[14px] leading-[1.85] text-[#c0bfd6]">Organisations and individuals can share documents into a common workspace, review revisions, record observations and track agreed actions, while each keeps its own records, roles and permissions.</p>
+              <p className="text-[11px] text-[#aaa8c9] mt-3">Opening a workspace needs a paid plan or the free trial; joining one is free. Invitations are passed on by you: CORTEXA does not email them yet.</p>
             </div>
             <ul className="rounded-2xl border border-white/15 bg-white/5 p-5">
               {[['A', 'Organisation A', 'Own workspace, own permissions'], ['B', 'Organisation B', 'Shared review channel'], ['C', 'Partner organisation', 'Action tracking and responses']].map(([m, n, s]) => (
                 <li key={m} className="flex items-center gap-3 py-3 border-b border-white/10 last:border-0">
                   <span className="size-9 rounded-xl grid place-items-center font-display font-extrabold text-[11px]" style={{ background: 'linear-gradient(145deg,#0b8cd0,#8e0fef)' }}>{m}</span>
                   <span><strong className="block text-[12px]">{n}</strong><small className="text-[10px] text-[#aaa8c9]">{s}</small></span>
-                  <span className="ml-auto text-[9px] text-[#c0bfd6] bg-white/10 rounded-full px-2 py-1">Planned</span>
+                  <span className="ml-auto text-[9px] text-[#c0bfd6] bg-white/10 rounded-full px-2 py-1">Participant</span>
                 </li>
               ))}
               <li className="text-[10px] text-[#aaa8c9] pt-3">Illustrative concept only.</li>

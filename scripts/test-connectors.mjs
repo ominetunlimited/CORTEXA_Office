@@ -119,9 +119,9 @@ const live = { access_token: 'AT', refresh_token: 'RT', expires_at: String(Math.
 // ---- secret encryption and signed state
 {
   const key = Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('base64');
-  const blob = await encryptSecret(key, 'conn-1', { accessKeyId: 'AK', secretAccessKey: 'SK' });
-  ok(!blob.includes('SK') && !blob.includes('AK') && blob.startsWith('v1.'), 'the stored secret is not readable text');
-  ok((await decryptSecret(key, 'conn-1', blob)).secretAccessKey === 'SK', 'it decrypts with the right key and connection');
+  const blob = await encryptSecret(key, 'conn-1', { accessKeyId: 'ACCESS-KEY-ID-PLAIN', secretAccessKey: 'SECRET-ACCESS-KEY-PLAIN' });
+  ok(!blob.includes('KEY-ID-PLAIN') && !blob.includes('ACCESS-KEY-PLAIN') && blob.startsWith('v1.'), 'the stored secret is not readable text');
+  ok((await decryptSecret(key, 'conn-1', blob)).secretAccessKey === 'SECRET-ACCESS-KEY-PLAIN', 'it decrypts with the right key and connection');
   ok((await decryptSecret(key, 'conn-2', blob).catch((e) => e)) instanceof ConnectorError, 'a secret copied onto another connection cannot be decrypted');
   ok((await decryptSecret(Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('base64'), 'conn-1', blob).catch((e) => e)) instanceof ConnectorError, 'the wrong key cannot decrypt it');
   ok((await encryptSecret('short', 'c', {}).catch((e) => e)) instanceof ConnectorError, 'a weak encryption key is refused');

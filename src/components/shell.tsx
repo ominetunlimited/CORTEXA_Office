@@ -10,7 +10,7 @@ import { SyncPanel } from './SyncPanel';
 import { Drawer, Avatar, RoleBadge, Chip, ToastHost } from './ui';
 import { QAHost, type QAKey } from './quick';
 import {
-  IcGrid, IcInbox, IcStamp, IcBranch, IcEnvelope, IcSeal, IcFile, IcUsers, IcCheckSquare,
+  IcGrid, IcInbox, IcStamp, IcBranch, IcLink, IcEnvelope, IcSeal, IcFile, IcUsers, IcCheckSquare,
   IcCalendar, IcBook, IcColumns, IcChart, IcArchive, IcShield, IcBell, IcSearch,
   IcSpark, IcPlus, IcLogout, IcLock, IcMenu, IcSidebar, IcX, IcSend, CortexaSeal, IcChevD, IcMail,
   IcPaperclip, IcEdit, IcRegistry, IcClock, IcCheck, IcScan,
@@ -120,7 +120,7 @@ function ThemeSwitch() {
 }
 
 export function Shell({ children }: { children: React.ReactNode }) {
-  const { me, org, db, route, nav, logout, canUser, markNotificationRead, markAllNotificationsRead, canDecideApproval, touchSession, flag, myAI, moduleOn, sector, orgChoices, switchOrganisation, offlineStart } = useStore();
+  const { me, org, db, route, nav, logout, canUser, markNotificationRead, markAllNotificationsRead, canDecideApproval, touchSession, flag, myAI, moduleOn, sector, orgChoices, switchOrganisation, offlineStart, backend } = useStore();
   const [orgMenu, setOrgMenu] = useState(false);
   const orgTrigger = React.useRef<HTMLButtonElement>(null);
   const orgList = React.useRef<HTMLDivElement>(null);
@@ -228,6 +228,8 @@ export function Shell({ children }: { children: React.ReactNode }) {
       ],
     },
     ...(ops.length ? [{ section: 'Operations', items: ops }] : []),
+    // Connect shares work between organisations on the server, so it exists only in a real workspace.
+    ...(backend ? [{ section: 'Collaboration', items: [{ name: 'connect' as const, label: 'Connect', icon: IcLink }] }] : []),
     {
       section: 'Institution',
       items: [

@@ -21,6 +21,7 @@ const loaders = {
   workflows: L(() => import('../views/Workflows'), 'WorkflowsView'),
   account: L(() => import('../views/Account'), 'Account'),
   notes: L(() => import('../views/Notes'), 'NotesView'),
+  connect: L(() => import('../views/Connect'), 'Connect'),
   scan: L(() => import('../views/Scan'), 'ScanView'),
   tasks: L(() => import('../views/TasksView'), 'TasksView'),
   calendar: L(() => import('../views/CalendarView'), 'CalendarView'),

@@ -3265,5 +3265,212 @@ ok((await fails(`select public.update_billing_profile($1,'a@b.org')`, [delta])) 
   await db.exec('reset role');
 }
 
+/* ── Connect: collaboration between any number of organisations and individuals ── */
+{
+  await db.exec('reset role');
+  const u = async (email, verified = true) => { await db.exec('reset role'); const id = (await q(`select gen_random_uuid() id`))[0].id; await q(`insert into auth.users (id, email, email_confirmed_at) values ($1,$2,${verified ? 'now()' : 'null'})`, [id, email]); return id; };
+  const hip = await u('director@hipcity.test'), mis = await u('officer@misereor.test'), gov = await u('desk@ministry.test');
+  const con = await u('consultant@freelance.test'), out = await u('nosy@other.test'), clerk = await u('clerk@hipcity.test'), unv = await u('unverified@freelance.test', false);
+  const mkorg = async (uid, name, type) => { await as(uid); return (await q(`select public.create_organisation($1,$2) id`, [name, type]))[0].id; };
+  const O = await mkorg(hip, 'HipCity Initiative', 'ngo'), M = await mkorg(mis, 'Misereor Desk', 'ngo'), G = await mkorg(gov, 'Ministry of Women Affairs', 'government'), X = await mkorg(out, 'Other Org', 'business');
+  await as(hip); await q(`select public.invite_staff($1,'clerk@hipcity.test','staff')`, [O]); await as(clerk); await q(`select public.accept_invitations()`);
+
+  await as(hip);
+  ok(String(await fails(`select public.connect_create($1,'Donor reporting')`, [O])).includes('plan'), 'Connect: opening a workspace needs a plan with external collaboration');
+  ok((await q(`select public.connect_home($1) j`, [O]))[0].j.needs_plan === true, 'the screen is told why it is locked');
+  await q(`select public.start_trial($1,'professional')`, [O]);
+  await as(clerk);
+  ok((await fails(`select public.connect_create($1,'Clerk space')`, [O])) !== null, 'staff without external sharing rights cannot open a workspace');
+  await as(out);
+  ok((await fails(`select public.connect_create($1,'Intruder')`, [O])) !== null, 'an outsider cannot open a workspace in another organisation');
+  await as(hip);
+  const lead = (await q(`select public.connect_create($1,'GBV project: quarterly reporting','Reports, reviews and actions') s`, [O]))[0].s;
+  let w = (await q(`select public.connect_workspace($1) j`, [lead]))[0].j;
+  const wsId = w.workspace.id;
+  ok(/\/CXN\/\d{4}\/0001$/.test(w.workspace.ref) && w.me.can_manage, 'the server mints the reference and the creator leads');
+
+  const inv = async (kind, email, name, role = 'participant') => (await q(`select public.connect_invite($1,$2,$3,$4,$5) id`, [lead, kind, email, name, role]))[0].id;
+  const iM = await inv('organisation', 'officer@misereor.test', 'Misereor');
+  const iG = await inv('organisation', 'desk@ministry.test', 'Ministry', 'observer');
+  const iC = await inv('individual', 'consultant@freelance.test', 'M&E consultant');
+  await inv('individual', 'unverified@freelance.test', 'Unverified person');
+  ok((await fails(`select public.connect_invite($1,'organisation','officer@misereor.test','Misereor')`, [lead])) !== null, 'the same address cannot be invited twice');
+  ok((await fails(`select public.connect_invite($1,'organisation','a@b.test','Another lead','lead')`, [lead])) !== null, 'there is only one lead');
+
+  await as(out);
+  ok((await q(`select public.connect_home($1) j`, [X]))[0].j.invitations.length === 0, 'an outsider sees no invitation');
+  ok((await fails(`select public.connect_respond($1,true,$2)`, [iM, X])) !== null, 'and cannot accept one meant for someone else');
+  await as(unv);
+  ok((await fails(`select public.connect_respond($1,true,null)`, [iC])) !== null, 'an unconfirmed email cannot accept');
+  await as(mis);
+  const home = (await q(`select public.connect_home($1) j`, [M]))[0].j;
+  ok(home.invitations.length === 1 && home.invitations[0].from === 'HipCity Initiative', 'the invited officer sees who is inviting');
+  ok((await fails(`select public.connect_respond($1,true,$2)`, [iM, O])) !== null, 'an invitee cannot join in the name of an organisation they are not in');
+  const sM = (await q(`select public.connect_respond($1,true,$2) s`, [iM, M]))[0].s;
+  ok(!!sM, 'a partner organisation joins (joining needs no paid plan)');
+  await as(gov); const sG = (await q(`select public.connect_respond($1,true,$2) s`, [iG, G]))[0].s;
+  await as(con); const sC = (await q(`select public.connect_respond($1,true,null) s`, [iC]))[0].s;
+  ok((await q(`select public.connect_home(null) j`))[0].j.workspaces.length === 1, 'an individual with no organisation has their workspace');
+  await as(hip);
+  w = (await q(`select public.connect_workspace($1) j`, [lead]))[0].j;
+  ok(w.participants.filter((p) => p.status === 'active').length === 4, 'three organisations and one individual share one workspace');
+
+  // isolation
+  await as(out);
+  ok((await fails(`select public.connect_workspace($1)`, [lead])) !== null && (await fails(`select public.connect_workspace($1)`, [sC])) !== null, 'nobody can act from a seat that is not theirs');
+  await as(clerk);
+  ok((await fails(`select public.connect_workspace($1)`, [lead])) !== null, 'a colleague who is not a representative has no access');
+  await as(null);
+  ok((await fails(`select public.connect_workspace($1)`, [lead])) !== null, 'anon cannot call Connect');
+  await as(mis);
+  for (const t of ['connect_workspaces', 'connect_participants', 'connect_versions', 'connect_entries']) ok((await fails(`select * from public.${t}`)) !== null, `${t} cannot be read directly`);
+  const mw = (await q(`select public.connect_workspace($1) j`, [sM]))[0].j;
+  ok(mw.participants.every((p) => p.email === null), 'partners do not see invitation email addresses');
+  ok((await q(`select id from public.organisations`)).length === 1 && (await q(`select id from public.documents where org_id=$1`, [O])).length === 0, 'joining opens nothing inside the lead organisation');
+  ok((await fails(`select public.connect_invite($1,'individual','friend@x.test','Friend')`, [sM])) !== null, 'only the lead invites');
+
+  // submit, review, revise
+  await as(hip);
+  const doc = (await q(`select * from public.create_document($1,'Q3 narrative report','Report',null,'Internal',null,null,0,false,'internal text')`, [O]))[0];
+  const secret = (await q(`select * from public.create_document($1,'Board minutes','Minutes',null,'Highly Confidential',null,null,0,false,'x')`, [O]))[0];
+  const before = (await q(`select status, security from public.documents where id=$1`, [doc.document_id]))[0];
+  ok((await fails(`select * from public.connect_new_version($1,null,'Leak','m.pdf','application/pdf',10,'',$2)`, [lead, secret.document_id])) !== null, 'a highly confidential document cannot be shared out');
+  ok((await fails(`select * from public.connect_new_version($1,null,'Draft','d.cxw.json','application/vnd.cortexa.word+json',10)`, [lead])) !== null, 'editor working files are refused (partners could not open them)');
+  const put = async (seat, item, title, size, source = null) => {
+    const r = (await q(`select * from public.connect_new_version($1,$2,$3,'report.pdf','application/pdf',$4,'',$5)`, [seat, item, title, size, source]))[0];
+    await q(`insert into storage.objects (bucket_id,name,metadata) values ('connect-files',$1,$2::jsonb)`, [r.storage_path, JSON.stringify({ size })]);
+    return r;
+  };
+  const v1 = await put(lead, null, 'Q3 narrative report', 100, doc.document_id);
+  ok((await fails(`select public.connect_confirm_version($1,99,$2)`, [v1.version_id, 'a'.repeat(64)])) !== null, 'the uploaded size must match');
+  await as(mis);
+  ok((await q(`select public.connect_workspace($1) j`, [sM]))[0].j.items.length === 0, 'an upload is invisible until confirmed');
+  await as(hip);
+  ok((await q(`select public.connect_confirm_version($1,100,$2) n`, [v1.version_id, 'a'.repeat(64)]))[0].n === 1, 'version 1 is confirmed');
+  ok((await fails(`select public.connect_review($1,$2,'accepted')`, [lead, v1.version_id])) !== null, 'nobody reviews their own submission');
+  await as(gov);
+  ok((await fails(`select public.connect_review($1,$2,'accepted')`, [sG, v1.version_id])) !== null && (await fails(`select public.connect_post($1,'comment','hello')`, [sG])) !== null, 'an observer reads but changes nothing');
+  ok((await q(`select public.connect_workspace($1) j`, [sG]))[0].j.items[0].versions.length === 1, 'the observer does see the shared document');
+  await as(mis);
+  const seen = (await q(`select public.connect_workspace($1) j`, [sM]))[0].j;
+  ok(!JSON.stringify(seen).includes(doc.document_id), 'the internal document identifier is never disclosed');
+  ok((await fails(`select public.connect_review($1,$2,'changes_requested','')`, [sM, v1.version_id])) !== null, 'asking for changes needs a reason');
+  await q(`select public.connect_review($1,$2,'changes_requested','Indicator 2 has no evidence')`, [sM, v1.version_id]);
+  ok((await fails(`select * from public.connect_new_version($1,$2,null,'r.pdf','application/pdf',5)`, [sM, v1.item_id])) !== null, 'only the submitter may revise their document');
+
+  // visibility scopes
+  const note = (await q(`select public.connect_post($1,'observation','PRIVATE-DONOR-NOTE',$2,null,'',null,'own') id`, [sM, v1.item_id]))[0].id;
+  const corr = (await q(`select public.connect_post($1,'correction','Please attach the attendance sheets',null,$2,'page 3, para 2',null,'named',$3) id`, [sM, v1.version_id, [lead]]))[0].id;
+  await q(`select public.connect_post($1,'comment','Thank you all',$2)`, [sM, v1.item_id]);
+  const reads = async (who, seat) => { await as(who); return JSON.stringify((await q(`select public.connect_workspace($1) j`, [seat]))[0].j); };
+  let h = await reads(hip, lead), c = await reads(con, sC), mm = await reads(mis, sM);
+  ok(mm.includes('PRIVATE-DONOR-NOTE') && !h.includes('PRIVATE-DONOR-NOTE') && !c.includes('PRIVATE-DONOR-NOTE') && !h.includes(note), 'a private note stays with its own organisation');
+  ok(h.includes('attendance sheets') && !c.includes('attendance sheets') && !c.includes(corr), 'a restricted correction reaches only the participants named');
+  ok(c.includes('Thank you all') && !h.includes('entry.observation') && !c.includes('entry.correction'), 'the shared history does not reveal private entries');
+  await as(con);
+  ok((await fails(`select public.connect_post($1,'comment','reply',null,null,'',$2)`, [sC, note])) !== null, 'nobody can reply into a comment they cannot see');
+  await as(hip);
+  await q(`select public.connect_post($1,'comment','Attendance sheets coming',null,null,'',$2,'everyone')`, [lead, corr]);
+  c = await reads(con, sC); mm = await reads(mis, sM);
+  ok(mm.includes('sheets coming') && !c.includes('sheets coming'), 'a reply keeps the visibility of what it answers');
+
+  // revision keeps history; acceptance is external only
+  await as(hip);
+  const v2 = await put(lead, v1.item_id, null, 140);
+  ok((await q(`select public.connect_confirm_version($1,140,$2) n`, [v2.version_id, 'b'.repeat(64)]))[0].n === 2, 'the revision is version 2');
+  await as(con); await q(`select public.connect_review($1,$2,'accepted')`, [sC, v2.version_id]);
+  await as(mis); await q(`select public.connect_review($1,$2,'accepted')`, [sM, v2.version_id]);
+  const after = (await q(`select public.connect_workspace($1) j`, [sM]))[0].j.items[0].versions;
+  ok(after.length === 2 && after[1].reviews[0].decision === 'changes_requested' && after[0].reviews.length === 2, 'both versions and every decision are kept');
+  await as(hip);
+  const now_ = (await q(`select status, security from public.documents where id=$1`, [doc.document_id]))[0];
+  ok(now_.status === before.status && now_.security === before.security, 'an external acceptance changes nothing about the internal document');
+  await db.exec('reset role');
+  ok((await q(`select private.org_storage_bytes($1)::int n`, [O]))[0].n === 240, 'shared copies count against the submitting organisation\'s storage');
+  ok((await fails(`update public.connect_reviews set decision='rejected'`)) !== null && (await fails(`update public.connect_entries set body='x'`)) !== null, 'reviews and comments cannot be rewritten');
+
+  // actions
+  await as(mis);
+  const act = (await q(`select public.connect_add_action($1,'Submit signed attendance sheets',$2,current_date - 1,'High',$3) id`, [sM, lead, v1.item_id]))[0].id;
+  ok((await fails(`select public.connect_add_action($1,'Watch this',$2)`, [sM, sG])) !== null, 'an observer cannot be made responsible');
+  const upd = (seat, st, note_ = '') => fails(`select public.connect_update_action($1,$2,$3,$4)`, [seat, act, st, note_]);
+  await as(hip);
+  ok((await upd(lead, 'resolved')) !== null, 'the responsible side cannot mark its own action resolved');
+  ok((await upd(lead, 'acknowledged')) === null && (await upd(lead, 'awaiting_response', 'Sheets attached')) === null, 'the responsible side reports progress');
+  await as(con); ok((await upd(sC, 'resolved')) !== null, 'a third participant cannot close it');
+  await as(mis);
+  ok((await upd(sM, 'rejected')) !== null && (await upd(sM, 'rejected', 'Two pages are missing')) === null, 'the raiser rejects with a reason');
+  await as(hip); ok((await upd(lead, 'awaiting_response', 'All pages now')) === null, 'and it can be answered again');
+  await as(mis); ok((await upd(sM, 'resolved')) === null && (await upd(sM, 'reopened', 'Signature missing')) === null, 'resolve and reopen belong to the raiser');
+  const a0 = (await q(`select public.connect_workspace($1) j`, [sM]))[0].j.actions[0];
+  ok(a0.status === 'reopened' && a0.overdue && a0.log.length === 7, 'the action keeps its history and shows as overdue');
+  await as(hip);
+  ok((await fails(`select public.connect_assign_action($1,$2,$3)`, [lead, act, clerk])) !== null, 'only a representative can be assigned');
+  await q(`select public.connect_set_representative($1,$2,true)`, [lead, clerk]);
+  await q(`select public.connect_assign_action($1,$2,$3)`, [lead, act, clerk]);
+  await as(clerk);
+  ok((await q(`select public.connect_workspace($1) j`, [lead]))[0].j.me.can_submit === false, 'a representative without sharing rights can read but not submit');
+  ok((await fails(`select public.connect_invite($1,'individual','z@z.test','Z')`, [lead])) !== null, 'nor manage the workspace');
+  ok((await fails(`select * from public.connect_new_version($1,null,'T','r.pdf','application/pdf',5)`, [lead])) !== null, 'nor share files');
+
+  const boss = await u('admin@hipcity.test');
+  await as(hip); await q(`select public.invite_staff($1,'admin@hipcity.test','admin')`, [O]); await as(boss); await q(`select public.accept_invitations()`);
+  ok((await q(`select public.connect_workspace($1) j`, [lead]))[0].j.me.seat === lead, 'an administrator can always act for their organisation, so it is never locked out');
+  ok((await fails(`select public.connect_workspace($1)`, [sM])) !== null, 'but never for anybody else\'s');
+
+  // notifications stay contentless
+  await db.exec('reset role');
+  const notes = JSON.stringify(await q(`select title, body from public.notifications where org_id in ($1,$2) and body like 'CORTEXA Connect%'`, [O, M]));
+  ok(notes.includes('CXN') && !notes.includes('attendance') && !notes.includes('PRIVATE'), 'notices carry the reference, never the content');
+
+  // files, removal, expiry, closure
+  const path = v2.storage_path;
+  const canRead = async (who) => { await as(who); return (await q(`select private.connect_can_read($1) v`, [path]))[0].v; };
+  ok((await canRead(mis)) && (await canRead(con)) && !(await canRead(out)), 'only participants can fetch a shared file');
+  await as(hip);
+  await q(`select public.connect_remove($1,$2)`, [lead, sC]);
+  ok(!(await canRead(con)), 'a removed participant loses the files at once');
+  ok((await fails(`select public.connect_workspace($1)`, [sC])) !== null, 'and the workspace');
+  await as(hip);
+  ok((await q(`select public.connect_workspace($1) j`, [lead]))[0].j.items[0].versions[0].reviews.length === 2, 'their recorded decisions remain');
+  ok((await fails(`select public.connect_remove($1,$2)`, [lead, lead])) !== null, 'the lead cannot be removed');
+  await db.exec('reset role');
+  await q(`update public.connect_participants set expires_at = now() - interval '1 minute' where id=$1`, [sM]);
+  ok(!(await canRead(mis)), 'access ends on its end date');
+  await db.exec('reset role'); await q(`update public.connect_participants set expires_at = null where id=$1`, [sM]);
+  await as(mis); ok((await fails(`select public.connect_set_status($1,'completed')`, [sM])) !== null, 'a partner cannot close the workspace');
+  await as(gov); await q(`select public.connect_remove($1,$1)`, [sG]);
+  ok((await q(`select public.connect_home($1) j`, [G]))[0].j.workspaces.length === 0, 'a participant can leave');
+  await as(hip); await q(`select public.connect_set_status($1,'completed')`, [lead]);
+  ok((await fails(`select public.connect_post($1,'comment','late')`, [lead])) !== null, 'a completed workspace takes no new entries');
+  ok((await q(`select public.connect_workspace($1) j`, [lead]))[0].j.events.length > 8, 'the record stays readable with its history');
+  await db.exec('reset role');
+  ok(await canRead(clerk), 'a representative can fetch shared files');
+  await db.exec('reset role');
+  await q(`update public.memberships set status='suspended' where org_id=$1 and user_id=$2`, [O, clerk]);
+  ok(!(await canRead(clerk)), 'someone suspended by their own organisation loses access');
+  await db.exec('reset role');
+}
+
+/* ── Connect: deleting an account ───────────────────────────────────── */
+{
+  await db.exec('reset role');
+  const u = async (email) => { await db.exec('reset role'); const id = (await q(`select gen_random_uuid() id`))[0].id; await q(`insert into auth.users (id, email, email_confirmed_at) values ($1,$2,now())`, [id, email]); return id; };
+  const boss = await u('lead@forget.test'), guest = await u('gone@forget.test');
+  await as(boss);
+  const o = (await q(`select public.create_organisation('Forget Org','ngo') id`))[0].id;
+  await q(`select public.start_trial($1,'professional')`, [o]);
+  const lead = (await q(`select public.connect_create($1,'Forgetting') s`, [o]))[0].s;
+  const inv = (await q(`select public.connect_invite($1,'individual','gone@forget.test','Gone Person') id`, [lead]))[0].id;
+  const lead2 = (await q(`select public.connect_create($1,'Second space') s`, [o]))[0].s;
+  await q(`select public.connect_invite($1,'individual','gone@forget.test','Gone Person')`, [lead2]);
+  await as(guest); await q(`select public.connect_respond($1,true)`, [inv]);
+  await db.exec('reset role');
+  await q(`update public.profiles set account_status = 'deleted', email = 'deleted-x@deleted.invalid' where id = $1`, [guest]);
+  const left = await q(`select display_name, invited_email, status from public.connect_participants where user_id = $1 or display_name = 'Gone Person' or invited_email = 'gone@forget.test'`, [guest]);
+  ok(left.filter((r) => r.invited_email !== '').length === 0 && left.some((r) => r.display_name === 'Former user'), 'a deleted account leaves no name or address on the participant record');
+  ok((await q(`select count(*)::int n from public.connect_participants p join public.connect_workspaces w on w.id=p.workspace_id where w.owner_org_id=$1 and p.status='invited'`, [o]))[0].n === 0, 'and its waiting invitations are withdrawn');
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

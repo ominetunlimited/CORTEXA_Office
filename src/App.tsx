@@ -7,6 +7,7 @@ import { NewPassword } from './views/NewPassword';
 import { recoveryState } from './lib/recovery';
 import { Welcome } from './views/Welcome';
 import { NoWorkspace } from './views/NoWorkspace';
+import { GuestSignup } from './views/GuestSignup';
 import { ToastHost } from './components/ui';
 import { AccountHold } from './views/AccountHold';
 import { DeviceLimit } from './views/DeviceLimit';
@@ -88,9 +89,12 @@ function PublicGate() {
     try { window.history.replaceState(null, '', '/'); } catch { /* ignore */ }
     return t;
   });
-  const [mode, setMode] = React.useState<'join' | 'welcome' | 'signin' | 'register'>(token ? 'join' : 'welcome');
+  /* /?guest=1 is where a person invited to a Connect workspace creates an account without registering an organisation. */
+  const [guest] = React.useState(() => backend && new URLSearchParams(window.location.search).has('guest'));
+  const [mode, setMode] = React.useState<'join' | 'guest' | 'welcome' | 'signin' | 'register'>(token ? 'join' : guest ? 'guest' : 'welcome');
   const [invite, setInvite] = React.useState<JoinInvite | undefined>();
   if (mode === 'join' && token) return <Join token={token} onHome={() => setMode('welcome')} onSignIn={() => setMode('signin')} onCreate={(i) => { setInvite(i); setMode('register'); }} />;
+  if (mode === 'guest') return <><GuestSignup onSignIn={() => setMode('signin')} onHome={() => setMode('welcome')} /><ToastHost /></>;
   if (mode === 'welcome') return <Welcome onSignIn={() => setMode('signin')} onGetStarted={() => setMode('register')} />;
   return <Login key={mode} initialScreen={mode === 'register' ? 'register' : 'signin'} invite={invite} onHome={() => setMode('welcome')} />;
 }
@@ -141,6 +145,7 @@ function Router() {
     case 'workflows': view = <View.workflows />; break;
     case 'notes': view = <View.notes />; break;
     case 'scan': view = <View.scan />; break;
+    case 'connect': view = <View.connect />; break;
     case 'tasks': view = <View.tasks />; break;
     case 'calendar': view = <View.calendar />; break;
     case 'contacts': view = <View.contacts />; break;
