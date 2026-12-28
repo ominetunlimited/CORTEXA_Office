@@ -3452,6 +3452,85 @@ ok((await fails(`select public.update_billing_profile($1,'a@b.org')`, [delta])) 
   await db.exec('reset role');
 }
 
+/* ── Connect 2A-1: invitation email, limits, expiry, notices to individuals ── */
+{
+  await db.exec('reset role');
+  const u = async (email) => { await db.exec('reset role'); const id = (await q(`select gen_random_uuid() id`))[0].id; await q(`insert into auth.users (id, email, email_confirmed_at) values ($1,$2,now())`, [id, email]); return id; };
+  const boss = await u('lead@mail.test'), guest = await u('guest@mail.test'), peer = await u('peer@mail.test');
+  const sql = async (s, p) => { await db.exec('reset role'); return q(s, p); };
+  const box = (pid) => sql(`select kind, status, last_error from public.connect_outbox where participant_id=$1 order by created_at, (status='suppressed')`, [pid]);
+  const claim = async () => (await sql(`select public.claim_connect_emails(200) j`))[0].j;
+  const done = (id, okk, extra = 'false') => sql(`select public.complete_connect_email($1,$2,$3,${extra}) s`, [id, okk, okk ? null : 'mail server said no']);
+  await sql(`delete from public.connect_outbox`);
+  await as(boss);
+  const o = (await q(`select public.create_organisation('Acme www.evil.com Trust','ngo') id`))[0].id;
+  await q(`select public.start_trial($1,'professional')`, [o]);
+  const lead = (await q(`select public.connect_create($1,'Secret grant title') s`, [o]))[0].s;
+  const invite = async (email, kind = 'individual') => { await as(boss); return (await q(`select public.connect_invite($1,$2,$3,'Person') id`, [lead, kind, email]))[0].id; };
+  const status = async () => { await as(boss); return (await q(`select public.connect_invitation_status($1) j`, [lead]))[0].j; };
+
+  const g = await invite('guest@mail.test');
+  ok((await box(g))[0]?.status === 'pending', 'mail: inviting queues an email');
+  ok((await status())[g].state === 'pending', 'mail: the lead sees it is waiting');
+  await as(peer); ok((await fails(`select public.connect_invitation_status($1)`, [lead])) !== null, 'mail: nobody else can read delivery status');
+  ok((await fails(`select public.claim_connect_emails(5)`)) !== null && (await fails(`select * from public.connect_outbox`)) !== null, 'mail: the queue is closed to signed-in users');
+  let c = await claim();
+  ok(c.length === 1 && c[0].email === 'guest@mail.test' && c[0].has_account === true && c[0].from_name === 'Acme Trust', 'mail: claimed with the address and a link-free organisation name');
+  ok(!JSON.stringify(c).includes('Secret grant'), 'mail: the workspace title never leaves');
+  ok((await claim()).length === 0, 'mail: a claimed email is not claimed twice');
+  ok((await done(c[0].id, false))[0].s === 'pending', 'mail: a failure is retried');
+  ok((await claim()).length === 0, 'mail: after a pause');
+  await sql(`update public.connect_outbox set next_attempt_at = now() where id=$1`, [c[0].id]);
+  c = await claim();
+  ok((await done(c[0].id, true))[0].s === 'sent' && (await status())[g].state === 'sent', 'mail: success is recorded');
+  await as(boss);
+  ok(String(await fails(`select public.connect_resend_invitation($1,$2)`, [lead, g])).includes('wait an hour'), 'mail: no resend within the hour');
+  await sql(`update public.connect_outbox set created_at = created_at - interval '2 hours' where participant_id=$1`, [g]);
+  await as(boss); await q(`select public.connect_resend_invitation($1,$2)`, [lead, g]);
+  ok((await box(g)).length === 2, 'mail: a resend queues a second email');
+
+  // expiry
+  await sql(`update public.connect_participants set invite_expires_at = now() - interval '1 minute' where id=$1`, [g]);
+  ok((await claim()).length === 0, 'mail: an expired invitation is not sent');
+  await as(guest);
+  ok((await q(`select public.connect_home(null) j`))[0].j.invitations.length === 0, 'an expired invitation is no longer offered');
+  ok(String(await fails(`select public.connect_respond($1,true)`, [g])).includes('expired'), 'and cannot be accepted');
+  await sql(`update public.connect_outbox set created_at = created_at - interval '2 days' where participant_id=$1`, [g]);
+  await as(boss); await q(`select public.connect_resend_invitation($1,$2)`, [lead, g]);
+  await as(guest); const sg = (await q(`select public.connect_respond($1,true) s`, [g]))[0].s;
+  ok(!!sg, 'resending renews an expired invitation');
+  ok((await claim()).length === 0, 'mail: nothing is sent for an invitation already accepted');
+
+  // limits
+  await as(boss);
+  for (let i = 0; i < 3; i++) { const id = await invite('spam@mail.test'); await as(boss); await q(`select public.connect_remove($1,$2)`, [lead, id]); await sql(`update public.connect_outbox set status='sent' where participant_id=$1 and kind='invitation'`, [id]); }
+  const fourth = await invite('spam@mail.test');
+  ok((await box(fourth))[0].status === 'suppressed' && (await status())[fourth].reason.includes('3 invitation emails'), 'mail: a fourth email to one address in a day is held back, and says why');
+  await sql(`insert into public.connect_outbox (workspace_id, participant_id, kind, status) select workspace_id, id, 'invitation', 'sent' from public.connect_participants, generate_series(1,30) where id=$1`, [fourth]);
+  const many = await invite('other@mail.test');
+  ok((await box(many))[0].last_error.includes('30 invitation emails'), 'mail: and 30 a day for one organisation');
+  await sql(`delete from public.connect_outbox`);
+
+  // notices to an individual
+  await as(boss); await q(`select public.connect_post($1,'comment','PRIVATE-TEXT')`, [lead]);
+  await as(boss); await q(`select public.connect_post($1,'comment','second')`, [lead]);
+  ok((await box(g)).filter((r) => r.kind === 'activity').length === 1, 'mail: an individual gets one waiting activity email, not one per event');
+  c = await claim();
+  ok(c.length === 1 && c[0].kind === 'activity' && !JSON.stringify(c).includes('PRIVATE-TEXT'), 'mail: carrying no content');
+  await done(c[0].id, true);
+  await as(boss); await q(`select public.connect_post($1,'comment','third')`, [lead]);
+  ok((await claim()).length === 0, 'mail: and no more than one an hour');
+  await as(boss); await q(`select public.connect_post($1,'minute','own side','own')`, [lead]).catch(() => {});
+  await as(boss); await q(`select public.connect_remove($1,$2)`, [lead, g]);
+  c = await claim();
+  ok(c.some((r) => r.kind === 'removed') && !c.some((r) => r.kind === 'activity'), 'mail: removal is announced and queued activity is dropped');
+  for (const r of c) await done(r.id, true);
+  const w1 = await invite('later@mail.test'); c = await claim(); for (const r of c) await done(r.id, true);
+  await as(boss); await q(`select public.connect_remove($1,$2)`, [lead, w1]);
+  ok((await claim()).some((r) => r.kind === 'withdrawn'), 'mail: a withdrawn invitation is announced to someone who received it');
+  await db.exec('reset role');
+}
+
 /* ── Connect: deleting an account ───────────────────────────────────── */
 {
   await db.exec('reset role');
