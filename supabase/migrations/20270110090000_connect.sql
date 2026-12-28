@@ -629,7 +629,8 @@ begin
           'participants', (select count(*) from public.connect_participants x where x.workspace_id = w.id and x.status = 'active'))
         order by w.updated_at desc)
         from public.connect_participants p join public.connect_workspaces w on w.id = p.workspace_id
-       where private.holds_seat(p.id) and (p.kind = 'individual' or p.org_id = p_org)), '[]'::jsonb),
+       where p.status = 'active' and ((p.kind = 'organisation' and p.org_id = p_org) or (p.kind = 'individual' and p.user_id = auth.uid()))
+         and private.holds_seat(p.id)), '[]'::jsonb),
     'invitations', coalesce((
       select jsonb_agg(jsonb_build_object('id', p.id, 'kind', p.kind, 'role', p.role, 'title', w.title, 'ref', w.ref, 'purpose', w.purpose,
           'from', (select l.display_name from public.connect_participants l where l.workspace_id = w.id and l.role = 'lead'),

@@ -4,10 +4,15 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { useStore } from '../lib/store';
 import { Confirm, EmptyState, Field, Modal, PageHead, Tabs, ToastHost } from '../components/ui';
 import { IcLink } from '../components/icons';
-import { cx, triggerDownload } from '../lib/utils';
+import { cx } from '../lib/utils';
 import * as cn from '../lib/connect-service';
 import type { Action, ActionStatus, Decision, EntryKind, Home, Item, Visibility, Workspace } from '../lib/connect-service';
 import type { Result } from '../lib/identity';
+
+function openDownload(url: string, name: string) {
+  const a = document.createElement('a');
+  a.href = url; a.download = name; a.rel = 'noopener'; document.body.appendChild(a); a.click(); a.remove();
+}
 
 const when = (s: string) => new Date(s).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' });
 const day = (s: string) => new Date(s).toLocaleDateString('en-GB', { dateStyle: 'medium' });
@@ -193,7 +198,7 @@ function Documents({ ws, busy, act }: ViewProps) {
   const { toast } = useStore();
   const download = async (v: { path: string; file_name: string }) => {
     const r = await cn.fileUrl(v);
-    if (r.ok && r.data) triggerDownload(r.data, v.file_name); else toast(r.error ?? 'Could not download the file.', 'error');
+    if (r.ok && r.data) openDownload(r.data, v.file_name); else toast(r.error ?? 'Could not download the file.', 'error');
   };
   return (
     <div className="space-y-3">
@@ -204,7 +209,7 @@ function Documents({ ws, busy, act }: ViewProps) {
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div>
               <h2 className="font-display font-bold text-[15px] text-ink">{it.title}</h2>
-              <p className="text-[11.5px] text-ink-faint">Submitted by {nameOf(ws, it.participant)}</p>
+              <p className="text-[11.5px] text-ink-faint">Submitted by {it.participant === ws.me.seat ? 'your side' : nameOf(ws, it.participant)}</p>
             </div>
             {it.participant === ws.me.seat && ws.me.can_submit && <button className="btn-ghost btn-sm" onClick={() => setUpload({ item: it })}>Upload revision</button>}
           </div>
@@ -433,7 +438,7 @@ function Participants({ ws, busy, act }: ViewProps) {
     try { await navigator.clipboard.writeText(message(name, email, personal)); toast('Invitation message copied. Send it by email or chat.', 'success'); }
     catch { toast('Could not copy. Send them the address of this site and ask them to use the invited email.', 'error'); }
   };
-  const spare = backend ? users.filter((u) => u.status !== 'Suspended' && !ws.representatives.some((r) => r.user === u.id)) : [];
+  const spare = backend ? users.filter((u) => u.active && !ws.representatives.some((r) => r.user === u.id)) : [];
   return (
     <div className="space-y-3">
       <div className="card divide-y divide-line-soft">
