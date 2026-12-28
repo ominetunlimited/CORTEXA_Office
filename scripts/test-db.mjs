@@ -3452,5 +3452,25 @@ ok((await fails(`select public.update_billing_profile($1,'a@b.org')`, [delta])) 
   await db.exec('reset role');
 }
 
+/* ── Connect: deleting an account ───────────────────────────────────── */
+{
+  await db.exec('reset role');
+  const u = async (email) => { await db.exec('reset role'); const id = (await q(`select gen_random_uuid() id`))[0].id; await q(`insert into auth.users (id, email, email_confirmed_at) values ($1,$2,now())`, [id, email]); return id; };
+  const boss = await u('lead@forget.test'), guest = await u('gone@forget.test');
+  await as(boss);
+  const o = (await q(`select public.create_organisation('Forget Org','ngo') id`))[0].id;
+  await q(`select public.start_trial($1,'professional')`, [o]);
+  const lead = (await q(`select public.connect_create($1,'Forgetting') s`, [o]))[0].s;
+  const inv = (await q(`select public.connect_invite($1,'individual','gone@forget.test','Gone Person') id`, [lead]))[0].id;
+  const lead2 = (await q(`select public.connect_create($1,'Second space') s`, [o]))[0].s;
+  await q(`select public.connect_invite($1,'individual','gone@forget.test','Gone Person')`, [lead2]);
+  await as(guest); await q(`select public.connect_respond($1,true)`, [inv]);
+  await db.exec('reset role');
+  await q(`update public.profiles set account_status = 'deleted', email = 'deleted-x@deleted.invalid' where id = $1`, [guest]);
+  const left = await q(`select display_name, invited_email, status from public.connect_participants where user_id = $1 or display_name = 'Gone Person' or invited_email = 'gone@forget.test'`, [guest]);
+  ok(left.filter((r) => r.invited_email !== '').length === 0 && left.some((r) => r.display_name === 'Former user'), 'a deleted account leaves no name or address on the participant record');
+  ok((await q(`select count(*)::int n from public.connect_participants p join public.connect_workspaces w on w.id=p.workspace_id where w.owner_org_id=$1 and p.status='invited'`, [o]))[0].n === 0, 'and its waiting invitations are withdrawn');
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
