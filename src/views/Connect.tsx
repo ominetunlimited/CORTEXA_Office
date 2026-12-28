@@ -426,12 +426,28 @@ function Actions({ ws, busy, act }: ViewProps) {
   );
 }
 
+const mailWords = (m: cn.MailState) => {
+  if (m.expired) return 'Invitation expired';
+  if (m.state === 'sent') return `Email sent ${m.sent_at ? when(m.sent_at) : ''}`;
+  if (m.state === 'failed') return 'Email could not be delivered';
+  if (m.state === 'suppressed') return `Email not sent: ${m.reason ?? 'no longer applies'}`;
+  if (m.state === 'none') return 'No email sent';
+  return 'Email waiting to be sent';
+};
+
 function Participants({ ws, busy, act }: ViewProps) {
   const { users, toast, backend } = useStore();
   const [f, setF] = useState({ kind: 'organisation' as 'organisation' | 'individual', name: '', email: '', role: 'participant', ends: '' });
   const [removing, setRemoving] = useState<{ id: string; name: string } | null>(null);
   const [rep, setRep] = useState('');
   const seat = ws.me.seat;
+  const [mail, setMail] = useState<Record<string, cn.MailState>>({});
+  const waiting = ws.participants.filter((p) => p.status === 'invited').map((p) => p.id).join();
+  useEffect(() => {
+    let live = true;
+    if (ws.me.can_manage && waiting) void cn.invitationStatus(seat).then((r) => { if (live && r.ok) setMail(r.data ?? {}); });
+    return () => { live = false; };
+  }, [seat, waiting, ws]);
   const message = (name: string, email: string, personal: boolean) =>
     `Hello ${name},\n\nYou are invited to the CORTEXA Connect workspace "${ws.workspace.title}" (${ws.workspace.ref}).\n\n1. Go to ${window.location.origin}${personal ? '/?guest=1' : ''}\n2. ${personal ? 'Create a personal account, or sign in,' : 'Sign in to your organisation, or register it,'} using this email address: ${email}\n3. Open Connect and accept the invitation.\n`;
   const copy = async (name: string, email: string, personal: boolean) => {
@@ -449,6 +465,8 @@ function Participants({ ws, busy, act }: ViewProps) {
               <span className="block text-[11.5px] text-ink-faint">{p.kind === 'organisation' ? 'Organisation' : 'Individual'} · {p.role}{p.email ? ` · ${p.email}` : ''}{p.expires_at ? ` · access ${p.expired ? 'ended' : 'ends'} ${day(p.expires_at)}` : ''}</span>
             </span>
             {p.status !== 'active' && <Tag v={p.status} />}
+            {p.status === 'invited' && mail[p.id] && <span className="text-[11.5px] text-ink-faint">{mailWords(mail[p.id])}</span>}
+            {p.status === 'invited' && ws.me.can_manage && ws.workspace.status === 'open' && <button className="btn-ghost btn-sm" disabled={busy} onClick={() => void act(() => cn.resendInvitation(seat, p.id), 'Invitation queued again.')}>Send again</button>}
             {p.status === 'invited' && ws.me.can_manage && p.email && <button className="btn-ghost btn-sm" onClick={() => void copy(p.name, p.email!, p.kind === 'individual')}>Copy invitation message</button>}
             {ws.me.can_manage && p.role !== 'lead' && ['active', 'invited'].includes(p.status) && <button className="btn-ghost btn-sm" onClick={() => setRemoving(p)}>{p.status === 'invited' ? 'Withdraw' : 'Remove'}</button>}
           </div>
@@ -458,7 +476,7 @@ function Participants({ ws, busy, act }: ViewProps) {
         <form className="card p-4 space-y-3" aria-label="Invite a participant" onSubmit={async (ev) => {
           ev.preventDefault();
           const ends = f.ends ? new Date(`${f.ends}T23:59:59`).toISOString() : null;
-          if (await act(() => cn.invite(seat, f.kind, f.email, f.name, f.role, ends), 'Invitation recorded. No email is sent automatically: copy the message and send it.')) setF({ ...f, name: '', email: '' });
+          if (await act(() => cn.invite(seat, f.kind, f.email, f.name, f.role, ends), 'Invitation recorded. Its email is queued; the list above shows when it has gone.')) setF({ ...f, name: '', email: '' });
         }}>
           <p className="text-[13px] font-semibold text-ink">Invite an organisation or a person</p>
           <div className="grid sm:grid-cols-2 gap-3">

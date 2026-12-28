@@ -446,8 +446,8 @@ export function Shell({ children }: { children: React.ReactNode }) {
         )}
         <main id="main-content" tabIndex={-1} className="flex-1 px-4 sm:px-6 py-5 pb-24 lg:pb-5 max-w-[1440px] w-full mx-auto outline-none">{children}</main>
         <footer className="px-6 py-3 border-t border-line text-[10.5px] text-ink-faint flex flex-wrap items-center gap-x-4 gap-y-1">
-          <span className="font-mono">CORTEXA Office · demonstration workspace</span>
-          <span className="ml-auto">Records in this build are stored only in this browser</span>
+          <span className="font-mono">CORTEXA Office{backend ? '' : ' · demonstration workspace'}</span>
+          <span className="ml-auto" hidden={backend}>Records in this build are stored only in this browser</span>
         </footer>
       </div>
 

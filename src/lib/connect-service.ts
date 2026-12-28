@@ -56,6 +56,8 @@ export const create = (orgId: string, title: string, purpose: string) => rpc<str
 export const invite = (seat: string, kind: 'organisation' | 'individual', email: string, name: string, role: string, expires: string | null) =>
   rpc<string>('connect_invite', { p_seat: seat, p_kind: kind, p_email: email, p_name: name, p_role: role, p_expires: expires });
 export const respond = (id: string, accept: boolean, orgId: string | null) => rpc<string>('connect_respond', { p_participant: id, p_accept: accept, p_org: orgId });
+export const invitationStatus = (seat: string) => rpc<Record<string, MailState>>('connect_invitation_status', { p_seat: seat });
+export const resendInvitation = (seat: string, participant: string) => rpc('connect_resend_invitation', { p_seat: seat, p_participant: participant });
 export const remove = (seat: string, participant: string) => rpc('connect_remove', { p_seat: seat, p_participant: participant });
 export const setRepresentative = (seat: string, user: string, on: boolean) => rpc('connect_set_representative', { p_seat: seat, p_user: user, p_on: on });
 export const setStatus = (seat: string, status: string) => rpc('connect_set_status', { p_seat: seat, p_status: status });
@@ -88,3 +90,5 @@ export async function fileUrl(v: { path: string; file_name: string }): Promise<R
   const { data, error } = await supabase().storage.from(BUCKET).createSignedUrl(v.path, 60, { download: v.file_name });
   return error || !data ? { ok: false, error: 'That file is no longer available to you.' } : { ok: true, data: data.signedUrl };
 }
+
+export interface MailState { state: 'none' | 'pending' | 'sending' | 'sent' | 'failed' | 'suppressed'; sent_at: string | null; reason: string | null; expires_at: string; expired: boolean }

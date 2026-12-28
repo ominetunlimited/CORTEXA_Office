@@ -128,6 +128,9 @@ const ok = (c, m) => { c ? pass++ : fail++; console.log(`${c ? 'PASS' : 'FAIL'} 
   await invite('organisation', 'Donor Foundation', 'eva@donor.test');
   await invite('individual', 'Chi Eze', 'chi@freelance.test');
   ok(true, 'an organisation and an individual are invited to the same workspace');
+  ok(await see(a, 'Email waiting to be sent'), 'the lead sees that the invitation email is queued');
+  await a.getByRole('button', { name: 'Send again' }).first().click();
+  ok(await see(a, 'wait an hour'), 'sending again within the hour is refused with the reason');
   await shot(a, '1-participants');
 
   // ---- partner organisation accepts ----
