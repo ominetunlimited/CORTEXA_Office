@@ -8,10 +8,10 @@ import { runAdvancedOcr } from './lib/ocrEngine';
 
 const SCALE = 2.5; // about 180 dpi: sharp on screen and on paper
 const FONTS = { serif: 'Tinos, "Times New Roman", serif', sans: 'Arimo, Arial, sans-serif', mono: 'Cousine, "Courier New", monospace' };
-interface Line { x: number; y: number; w: number; h: number; text: string; was: string; font: keyof typeof FONTS; bold: boolean; zoom?: number }
+export interface Line { x: number; y: number; w: number; h: number; text: string; was: string; font: keyof typeof FONTS; bold: boolean; zoom?: number }
 const changed = (l: Line) => l.text !== l.was;
 
-async function textLines(bytes: Uint8Array, n: number): Promise<Line[]> {
+export async function textLines(bytes: Uint8Array, n: number): Promise<Line[]> {
   const task = pdfjs.getDocument({ data: bytes.slice() });
   const page = await (await task.promise).getPage(n);
   const view = page.getViewport({ scale: SCALE });
@@ -34,7 +34,7 @@ async function textLines(bytes: Uint8Array, n: number): Promise<Line[]> {
   return out;
 }
 
-async function ocrLines(canvas: HTMLCanvasElement, n: number): Promise<Line[]> {
+export async function ocrLines(canvas: HTMLCanvasElement, n: number): Promise<Line[]> {
   const r = await runAdvancedOcr(canvas, { pageNumber: n, preprocess: { preset: 'original', rotation: 0, autoCrop: false, upscale: false } });
   const k = canvas.width / (r.imageWidth || canvas.width);
   return r.lines.filter((l) => l.text.trim()).map((l) => ({ x: l.bbox.x0 * k, y: l.bbox.y0 * k, w: (l.bbox.x1 - l.bbox.x0) * k, h: (l.bbox.y1 - l.bbox.y0) * k, text: l.text.trim(), was: l.text.trim(), font: 'serif' as const, bold: false }));
