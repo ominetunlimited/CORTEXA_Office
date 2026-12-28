@@ -10,6 +10,9 @@ import DocxView from './DocxView';
 import PdfView from './PdfView';
 import PdfTextEditor from './PdfTextEditor';
 import PdfStudio from './pdf/PdfStudio';
+import MinutesPanel from './MinutesPanel';
+import Shortcuts from './Shortcuts';
+import { ProofMenu, WordFinder } from './proofing/Proofing';
 import { setThemeChoice } from '../lib/theme';
 import { editorHost } from './services/host';
 import OcrPanel from './OcrPanel';
@@ -85,6 +88,19 @@ export default function OfficeEditor({ docId, onClose, onOpen, startEditing }: {
   const [dark, setDark] = useState(() => document.documentElement.getAttribute('data-theme') === 'dark');
   const toggleTheme = () => { setThemeChoice(dark ? 'light' : 'dark'); setDark(!dark); };
   const [textEdit, setTextEdit] = useState(false);
+  const [side, setSide] = useState<'minutes' | 'words' | null>(null);
+  const [help, setHelp] = useState(false);
+  const [picked, setPicked] = useState('');
+  const openWords = () => { setPicked(window.getSelection()?.toString().trim().split(/\s+/)[0]?.replace(/[^A-Za-z'-]/g, '') ?? ''); setSide('words'); };
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key === '/') { e.preventDefault(); setHelp((v) => !v); }
+      else if (e.shiftKey && e.key === 'F7') { e.preventDefault(); openWords(); }
+      else if (e.key === 'Escape') setHelp(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const [classic, setClassic] = useState(false); // the earlier tool set: redaction, stamps, forms, compare
   // Decoded once per version: a new array on every render would restart the viewer and lose the selection.
   const pdfBytes = useMemo(() => (doc?.kind === 'pdf' ? fromBase64(JSON.parse(doc.bodyContent).inlinePdfBase64) : null), [doc?.kind, doc?.bodyContent]);
@@ -194,13 +210,17 @@ export default function OfficeEditor({ docId, onClose, onOpen, startEditing }: {
         </div>
         {kind === 'pdf' && doc && isEditing && classic && <button className="btn-primary btn-sm whitespace-nowrap" onClick={() => { if (window.confirm('Unsaved marks on this screen will be lost. Continue?')) setClassic(false); }}>Markup and sign</button>}
         {kind === 'pdf' && doc && <button className="btn-ghost btn-sm" onClick={() => setOcrOpen(true)}>OCR</button>}
+        <button className={`btn-sm whitespace-nowrap ${side === 'minutes' ? 'btn-primary' : 'btn-ghost'}`} aria-pressed={side === 'minutes'} onClick={() => setSide(side === 'minutes' ? null : 'minutes')}>Minutes</button>
+        {kind === 'word' && <button className={`btn-sm ${side === 'words' ? 'btn-primary' : 'btn-ghost'}`} aria-label="Dictionary and thesaurus" title="Dictionary and thesaurus (Shift+F7)" onMouseDown={(e) => e.preventDefault()} onClick={() => (side === 'words' ? setSide(null) : openWords())}>Aa</button>}
+        <button className="btn-ghost btn-sm hidden sm:inline-flex" aria-label="Keyboard shortcuts" title="Keyboard shortcuts (Ctrl+/)" onClick={() => setHelp(true)}>⌨</button>
         <button className="btn-ghost btn-sm" aria-pressed={dark} aria-label="Dark mode" title={dark ? 'Light mode' : 'Dark mode'} onClick={toggleTheme}>🔆</button>
         <button className="btn-ghost btn-sm" onClick={() => { if (!isEditing || window.confirm('Close the editor? Unsaved changes will be lost.')) onClose(); }}>Close</button>
       </div>
       {ocrOpen && doc && pdfBytes && <OcrPanel bytes={pdfBytes!} canCreate={canUser('create')} onClose={() => setOcrOpen(false)}
         onWord={(text) => void createFrom('word', `${doc.title} (text)`, wordBody(text.split(/\n{2,}/).map((p) => `<p>${p.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/\n/g, '<br>')}</p>`).join('')))}
         onSearchable={(bytes, text) => void createFrom('pdf', `${doc.title} (searchable)`, JSON.stringify({ inlinePdfBase64: toBase64(bytes), annotations: [], extractedTextPreview: text }))} />}
-      <div className="flex-1 min-h-0 overflow-auto">
+      <div className="relative flex min-h-0 flex-1">
+      <div className="min-h-0 min-w-0 flex-1 overflow-auto">
         {error ? <p role="alert" className="p-6 text-sm text-red-700">{error}</p>
           : original ? (
             <div className="flex h-full flex-col">
@@ -231,6 +251,15 @@ export default function OfficeEditor({ docId, onClose, onOpen, startEditing }: {
               onDocCreated={(next: OfficeDocument) => { if (next.id !== docId) onOpen(next.id); }} />;
           })()}
       </div>
+      {side && doc !== undefined && (
+        <section aria-label={side === 'minutes' ? 'Minutes and comments' : 'Dictionary and thesaurus'} className="absolute inset-y-0 right-0 z-30 w-[min(22rem,90vw)] overflow-auto border-l border-line bg-card p-3 shadow-xl md:static md:shrink-0 md:shadow-none">
+          <div className="mb-2 flex items-center justify-between"><h2 className="font-bold text-sm">{side === 'minutes' ? 'Minutes and comments' : 'Dictionary and thesaurus'}</h2><button className="btn-ghost btn-sm" onClick={() => setSide(null)}>Hide</button></div>
+          {side === 'minutes' ? <MinutesPanel docId={docId} /> : <WordFinder key={picked} initial={picked} />}
+        </section>
+      )}
+      </div>
+      <ProofMenu />
+      {help && <Shortcuts kind={kind} onClose={() => setHelp(false)} />}
     </div>,
     document.body,
   );

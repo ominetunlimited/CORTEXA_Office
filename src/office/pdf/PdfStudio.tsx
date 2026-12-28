@@ -1,5 +1,6 @@
 /* The PDF workbench: markup, signatures, images, form fields and page assembly, with undo. */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { printPdfBytes } from '../print';
 import SignaturePad from './SignaturePad';
 import ExportPanel from './ExportPanel';
 import { drawItem, loadImage, readMarkup, writeMarkup, type Item, type Tool } from './markup';
@@ -168,6 +169,11 @@ export default function PdfStudio({ bytes, title, onSave, onClose, onEditText, o
       if (mod && k === 's') { e.preventDefault(); void save(); }
       else if (!typing && mod && k === 'z') { e.preventDefault(); if (e.shiftKey) redo(); else undo(); }
       else if (!typing && mod && k === 'y') { e.preventDefault(); redo(); }
+      else if (mod && k === 'p') { e.preventDefault(); void build(true).then(printPdfBytes); }
+      else if (mod && (e.key === '+' || e.key === '=')) { e.preventDefault(); setZoom((z) => Math.min(240, z + 20)); }
+      else if (mod && e.key === '-') { e.preventDefault(); setZoom((z) => Math.max(40, z - 20)); }
+      else if (!typing && e.key === 'PageDown') { e.preventDefault(); setPage((p) => Math.min(count, p + 1)); setSelected(null); }
+      else if (!typing && e.key === 'PageUp') { e.preventDefault(); setPage((p) => Math.max(1, p - 1)); setSelected(null); }
       else if (!typing && (e.key === 'Delete' || e.key === 'Backspace')) remove();
     };
     window.addEventListener('keydown', onKey);

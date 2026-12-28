@@ -252,6 +252,12 @@
 .office-editor .cortexa-word-shell { background: #fff !important; }
 .office-editor .cortexa-word-shell, .office-editor .cortexa-word-shell .cortexa-prose { color: #111; }
 :root[data-theme='dark'] .office-editor :is(.cortexa-word-shell, section.docx, .office-pdf-page, canvas:not(.office-pdf-page canvas)) { filter: brightness(0.86) sepia(0.06); }
+.cortexa-misspelt { text-decoration: underline wavy #d11a2a 1px; text-underline-offset: 2px; }
+.office-reading .cortexa-misspelt { text-decoration: none; }
+/* A narrower page (side panel open) wraps the buttons below the title instead of over it. */
+.office-editor .office-titlebar { flex-wrap: wrap; }
+.office-editor .office-titlebar > :first-child { min-width: 0; }
+@media (min-width: 768px) { .office-editor .office-titlebar > .office-actions, .office-editor .office-titlebar .office-actions { flex-shrink: 0; max-width: 100%; margin-left: auto; } }
 #office-print { display: none; }
 @media print {
   body.printing-office > :not(#office-print) { display: none !important; }

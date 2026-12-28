@@ -69,6 +69,7 @@ function spacing(el: HTMLElement) {
   const lh = Math.round((s.lineHeight === 'normal' ? 1 : parseFloat(s.lineHeight) / parseFloat(s.fontSize)) * 117) / 100;
   const indent = parseFloat(s.textIndent) || 0, right = parseFloat(s.marginRight) || 0;
   return [`margin-top: ${parseFloat(s.marginTop) || 0}px`, `margin-bottom: ${parseFloat(s.marginBottom) || 0}px`, `line-height: ${lh}`, `font-size: ${pt(size)}`, `font-family: ${fontStack(getComputedStyle(el.querySelector('span') ?? el).fontFamily).replace(/"/g, '')}`,
+    parseFloat(s.borderBottomWidth) > 0 && `border-bottom: ${s.borderBottomWidth} solid ${s.borderBottomColor}`,
     indent && `text-indent: ${Math.round(indent)}px`, right && `margin-right: ${Math.round(right)}px`].filter(Boolean).join('; ');
 }
 
@@ -113,7 +114,13 @@ function blocks(parent: Element): string {
       if (open.length === depth && open[depth - 1] !== kind) closeTo(depth - 1); // a numbered list straight after bullets is a new list
       if (open.length === depth) out += '</li><li>';
       while (open.length < depth) { out += `<${kind}><li>`; open.push(kind); }
-      out += `<p style="${spacing(el)}">${runs(el)}</p>`;
+      // Word does not add its paragraph gap between items of one list.
+      const next = el.nextElementSibling ? numbering(el.nextElementSibling) : null;
+      const prev = el.previousElementSibling ? numbering(el.previousElementSibling) : null;
+      let style = spacing(el);
+      if (next?.[1] === num[1]) style = style.replace(/margin-bottom: [^;]+/, 'margin-bottom: 0px');
+      if (prev?.[1] === num[1]) style = style.replace(/margin-top: [^;]+/, 'margin-top: 0px');
+      out += `<p style="${style}">${runs(el)}</p>`;
       continue;
     }
     closeTo(0);

@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Proofing } from '../../proofing/extension';
 import { OcrCaptureModal } from '../shared/OcrCaptureModal';
 import { EditorContent, useEditor } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
@@ -289,6 +290,7 @@ export function CortexaWord({ actor, org, doc, onDocUpdated, onDocCreated, onToa
 
   const editor = useEditor({
     extensions: [
+      Proofing,
       StarterKit.configure({
         heading: { levels: [1, 2, 3, 4] },
       }),
@@ -321,6 +323,8 @@ export function CortexaWord({ actor, org, doc, onDocUpdated, onDocCreated, onToa
     editable: !readOnly,
     editorProps: {
       attributes: {
+        spellcheck: 'false',
+        lang: 'en-GB',
         class: 'cortexa-prose min-h-[560px]',
       },
     },
@@ -343,7 +347,7 @@ export function CortexaWord({ actor, org, doc, onDocUpdated, onDocCreated, onToa
               try {
                 activeEditor
                   .chain()
-                  .insertContentAt({ from: wordStart, to: wordEnd }, check.corrected.to)
+                  .command(({ tr }) => { tr.insertText(check.corrected!.to, wordStart, wordEnd); return true; })
                   .run();
                 setLastAutocorrect({
                   from: check.corrected.from,
@@ -650,9 +654,22 @@ export function CortexaWord({ actor, org, doc, onDocUpdated, onDocCreated, onToa
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
         e.preventDefault();
         void handleSave();
-      } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'f') {
+      } else if ((e.metaKey || e.ctrlKey) && (e.key.toLowerCase() === 'f' || e.key.toLowerCase() === 'h')) {
         e.preventDefault();
         setShowFind(true);
+      } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'p' && editor) {
+        e.preventDefault();
+        printDocument(editor.getHTML(), { header: pageSetup.headerHtml ?? textToHtml(pageSetup.headerText), footer: pageSetup.footerHtml ?? textToHtml(pageSetup.footerText) });
+      } else if (e.key === 'F12') {
+        e.preventDefault(); setShowSaveAs(true);
+      } else if ((e.metaKey || e.ctrlKey) && editor && !readOnly && !/^(INPUT|TEXTAREA|SELECT)$/.test((e.target as HTMLElement).tagName)) {
+        // The shortcuts people already know from Word.
+        const align = ({ l: 'left', e: 'center', r: 'right', j: 'justify' } as const)[e.key.toLowerCase() as 'l'];
+        const step = e.key === '>' || e.key === ']' ? 1 : e.key === '<' || e.key === '[' ? -1 : 0;
+        if (align && !e.shiftKey && !e.altKey) { e.preventDefault(); editor.chain().focus().setTextAlign(align).run(); }
+        else if (e.key.toLowerCase() === 'k') { e.preventDefault(); const url = window.prompt('Link address (https://...)'); if (url && /^(https?:|mailto:)/i.test(url)) editor.chain().focus().setLink({ href: url }).run(); }
+        else if (e.key === 'Enter') { e.preventDefault(); editor.chain().focus().insertContent('<div data-page-break="true"></div><p></p>').run(); }
+        else if (step) { e.preventDefault(); const now = parseFloat(editor.getAttributes('textStyle').fontSize) || 11; editor.chain().focus().setFontSize(`${Math.max(6, now + step)}pt`).run(); }
       }
     };
     window.addEventListener('keydown', onKey);
