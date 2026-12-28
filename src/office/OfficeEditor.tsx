@@ -9,6 +9,7 @@ import { importWordFile, triggerDownload } from './lib/wordInterop';
 import DocxView from './DocxView';
 import PdfView from './PdfView';
 import PdfTextEditor from './PdfTextEditor';
+import PdfStudio from './pdf/PdfStudio';
 import { setThemeChoice } from '../lib/theme';
 import { editorHost } from './services/host';
 import OcrPanel from './OcrPanel';
@@ -84,10 +85,11 @@ export default function OfficeEditor({ docId, onClose, onOpen, startEditing }: {
   const [dark, setDark] = useState(() => document.documentElement.getAttribute('data-theme') === 'dark');
   const toggleTheme = () => { setThemeChoice(dark ? 'light' : 'dark'); setDark(!dark); };
   const [textEdit, setTextEdit] = useState(false);
+  const [classic, setClassic] = useState(false); // the earlier tool set: redaction, stamps, forms, compare
   // Decoded once per version: a new array on every render would restart the viewer and lose the selection.
   const pdfBytes = useMemo(() => (doc?.kind === 'pdf' ? fromBase64(JSON.parse(doc.bodyContent).inlinePdfBase64) : null), [doc?.kind, doc?.bodyContent]);
   const first = useRef(docId);
-  useEffect(() => { if (first.current !== docId) { first.current = docId; setEditing(false); setTextEdit(false); } }, [docId]);
+  useEffect(() => { if (first.current !== docId) { first.current = docId; setEditing(false); setTextEdit(false); setClassic(false); } }, [docId]);
   const mayEdit = canUser('create') && !!record && !record.archived && !db.approvals.some((a) => a.recordId === docId && a.overall === 'Pending') && !(record.lock && record.lock.userId !== me?.id);
   const isEditing = editing && mayEdit;
   const [ocrOpen, setOcrOpen] = useState(false);
@@ -147,7 +149,7 @@ export default function OfficeEditor({ docId, onClose, onOpen, startEditing }: {
     if (edit === isEditing) return;
     if (edit) { if (original) await editCopy(); else setEditing(true); return; }
     if (!window.confirm('Switch to Read? Unsaved changes will be lost.')) return;
-    setEditing(false); setTextEdit(false); setReload((n) => n + 1); // show what is actually stored
+    setEditing(false); setTextEdit(false); setClassic(false); setReload((n) => n + 1); // show what is actually stored
   }
 
   setEditorHost({
@@ -190,7 +192,7 @@ export default function OfficeEditor({ docId, onClose, onOpen, startEditing }: {
           <button aria-pressed={!isEditing} className={`btn-sm ${!isEditing ? 'btn-primary' : 'btn-ghost'}`} onClick={() => void setMode(false)}>Read</button>
           <button aria-pressed={isEditing} disabled={!mayEdit} title={mayEdit ? '' : 'You cannot edit this record at the moment'} className={`btn-sm ${isEditing ? 'btn-primary' : 'btn-ghost'}`} onClick={() => void setMode(true)}>Edit</button>
         </div>
-        {kind === 'pdf' && doc && mayEdit && !textEdit && <button className="btn-primary btn-sm whitespace-nowrap" onClick={() => { if (!isEditing || window.confirm('Unsaved marks on this PDF will be lost. Continue?')) { setEditing(true); setTextEdit(true); } }}>Edit text</button>}
+        {kind === 'pdf' && doc && isEditing && classic && <button className="btn-primary btn-sm whitespace-nowrap" onClick={() => { if (window.confirm('Unsaved marks on this screen will be lost. Continue?')) setClassic(false); }}>Markup and sign</button>}
         {kind === 'pdf' && doc && <button className="btn-ghost btn-sm" onClick={() => setOcrOpen(true)}>OCR</button>}
         <button className="btn-ghost btn-sm" aria-pressed={dark} aria-label="Dark mode" title={dark ? 'Light mode' : 'Dark mode'} onClick={toggleTheme}>🔆</button>
         <button className="btn-ghost btn-sm" onClick={() => { if (!isEditing || window.confirm('Close the editor? Unsaved changes will be lost.')) onClose(); }}>Close</button>
@@ -214,6 +216,12 @@ export default function OfficeEditor({ docId, onClose, onOpen, startEditing }: {
                 const body = JSON.stringify({ ...JSON.parse(doc.bodyContent), inlinePdfBase64: toBase64(bytes), annotations: [], extractedTextPreview: text });
                 setDoc(await editorHost().save(doc, doc.title, body, 'Text edited'));
                 setTextEdit(false); toast('Saved as a new version. Earlier versions keep the old text.', 'info');
+              }} />
+          : doc && kind === 'pdf' && isEditing && !classic ? <PdfStudio bytes={pdfBytes!} title={doc.title} onClose={() => setEditing(false)} onEditText={() => setTextEdit(true)} onClassic={() => setClassic(true)}
+              onSave={async (bytes) => {
+                const body = JSON.stringify({ ...JSON.parse(doc.bodyContent), inlinePdfBase64: toBase64(bytes), annotations: [] });
+                setDoc(await editorHost().save(doc, doc.title, body, 'Edited in CORTEXA PDF'));
+                toast('Saved as a new version.', 'info');
               }} />
           : doc && kind === 'pdf' && !isEditing ? <PdfView bytes={pdfBytes!} />
           : !doc ? <p className="p-6 text-sm text-ink-soft">Opening document…</p>
