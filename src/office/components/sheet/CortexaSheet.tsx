@@ -614,6 +614,28 @@ export function CortexaSheet({ actor, org, doc, onDocUpdated, onDocCreated, onTo
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement;
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); if (!editing) void handleSave(); return; }
+      const mod = e.ctrlKey || e.metaKey, k = e.key.toLowerCase();
+      if (mod && k === 'p') { e.preventDefault(); void handlePrint(); return; }
+      if (!editing && !/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) {
+        const sheet = workbook.sheets.find((x) => x.id === workbook.activeSheetId)!;
+        if (mod && !readOnly && (k === 'z' || k === 'y')) { e.preventDefault(); if (k === 'y' || e.shiftKey) handleRedo(); else handleUndo(); return; }
+        if (mod && !readOnly && (k === 'b' || k === 'i' || k === 'u')) { e.preventDefault(); const p = k === 'b' ? 'bold' : k === 'i' ? 'italic' : 'underline'; updateStyle({ [p]: !sheet.styles[selectedRef]?.[p] }); return; }
+        if (e.key === 'F2' && !readOnly) { e.preventDefault(); setFormulaInput(sheet.cells[selectedRef] ?? ''); setEditing(true); return; }
+        if (e.key === 'Home') { e.preventDefault(); setSelected((c) => ({ col: 0, row: mod ? 0 : c.row })); return; }
+        if (mod && e.key.startsWith('Arrow')) {
+          e.preventDefault();
+          const [dc, dr] = ({ ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] } as Record<string, number[]>)[e.key];
+          setSelected((c) => {
+            let { col, row } = c;
+            const filled = (x: number, y: number) => !!sheet.cells[cellKey(x, y)];
+            const inside = (x: number, y: number) => x >= 0 && y >= 0 && x < DEFAULT_COLS && y < DEFAULT_ROWS;
+            const run = filled(col, row) && inside(col + dc, row + dr) && filled(col + dc, row + dr);
+            while (inside(col + dc, row + dr)) { if (run && !filled(col + dc, row + dr)) break; col += dc; row += dr; if (!run && filled(col, row)) break; }
+            return { col, row };
+          });
+          return;
+        }
+      }
       if (e.ctrlKey || e.metaKey || e.altKey || editing || /^(INPUT|TEXTAREA|SELECT|BUTTON)$/.test(t.tagName) || t.isContentEditable) return;
       const move = (dc: number, dr: number) => setSelected((c) => ({ col: Math.max(0, Math.min(DEFAULT_COLS - 1, c.col + dc)), row: Math.max(0, Math.min(DEFAULT_ROWS - 1, c.row + dr)) }));
       const moves: Record<string, [number, number]> = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0], Enter: [0, 1], Tab: [e.shiftKey ? -1 : 1, 0] };
@@ -622,8 +644,30 @@ export function CortexaSheet({ actor, org, doc, onDocUpdated, onDocCreated, onTo
       else if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); commitCell(selectedRef, ''); setFormulaInput(''); }
       else if (e.key.length === 1) { e.preventDefault(); setFormulaInput(e.key); setEditing(true); }
     };
+    // Clipboard in the tab-separated form Excel, Google Sheets and WPS all use.
+    const onClip = (e: ClipboardEvent) => {
+      if (editing || /^(INPUT|TEXTAREA|SELECT)$/.test((e.target as HTMLElement).tagName) || !e.clipboardData) return;
+      const sheet = workbook.sheets.find((x) => x.id === workbook.activeSheetId)!;
+      if (e.type !== 'paste') {
+        e.preventDefault(); e.clipboardData.setData('text/plain', sheet.cells[selectedRef] ?? '');
+        if (e.type === 'cut' && !readOnly) commitCell(selectedRef, '');
+        return;
+      }
+      const text = e.clipboardData.getData('text/plain');
+      if (!text || readOnly) return;
+      e.preventDefault();
+      const rows = text.replace(/\r/g, '').replace(/\n$/, '').split('\n').map((r) => r.split('\t'));
+      // One change, so one Undo takes the whole paste back. Protected cells are left as they are.
+      mutateWorkbook((prev) => ({ ...prev, sheets: prev.sheets.map((x) => {
+        if (x.id !== sheet.id) return x;
+        const cells = { ...x.cells };
+        rows.slice(0, 2000).forEach((r, i) => r.slice(0, 60).forEach((v, j) => { const ref = cellKey(selected.col + j, selected.row + i); if (!x.styles[ref]?.locked) cells[ref] = v; }));
+        return { ...x, cells };
+      }) }));
+    };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    (['copy', 'cut', 'paste'] as const).forEach((n) => window.addEventListener(n, onClip));
+    return () => { window.removeEventListener('keydown', onKey); (['copy', 'cut', 'paste'] as const).forEach((n) => window.removeEventListener(n, onClip)); };
   });
 
   const handlePrint = async () => printPdfBytes(new Uint8Array(await exportWorkbookToPdfBytes(workbook, title)));

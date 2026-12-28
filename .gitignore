@@ -15,3 +15,4 @@ shells/capacitor/android/app/google-services.json
 # CORTEXA Scan Bridge program output
 bridge/out/
 public/ocr/
+public/lexicon/

@@ -239,6 +239,7 @@ function DocDetail({ d, onClose }: { d: DocumentRecord; onClose: () => void }) {
       footer={
         <div className="flex flex-wrap gap-2">
           {editorFor(d.mime, d.fileName) && !d.archived && ((backend ? d.storageKey : d.editorContent) || editorFor(d.mime, d.fileName) === 'word') && <button className="btn-primary btn-sm" onClick={() => setEditorId(d.id)}><IcEdit size={13} /> Open in {EDITOR_NAME[editorFor(d.mime, d.fileName)!]}</button>}
+          {isNative(d.mime) && <button className="btn-ghost btn-sm" onClick={() => void import('../office/download').then((m) => m.downloadAsOffice(d)).catch((e) => window.alert((e as Error).message))}><IcDownload size={13} /> Download as {editorFor(d.mime, d.fileName) === 'sheet' ? 'Excel' : 'Word'}</button>}
           {!isNative(d.mime) && <button className="btn-primary btn-sm" onClick={doDownload}><IcDownload size={13} /> Download</button>}
           <button className="btn-ghost btn-sm" hidden={isNative(d.mime)} onClick={doPrint} title="Print this record"><IcPrinter size={13} /> Print</button>
           <button className={cx('btn-sm', offline ? 'btn-brass' : 'btn-ghost')} onClick={toggleOffline} disabled={offlineBusy || (offlineBlocked && !offline)}

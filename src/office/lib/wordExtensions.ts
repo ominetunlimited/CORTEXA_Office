@@ -39,7 +39,7 @@ export const ParagraphFormat = Extension.create({
           layout: {
             default: null,
             parseHTML: (element) => {
-              const keep = ['margin-top', 'margin-bottom', 'margin-right', 'line-height', 'font-size', 'font-family', 'text-indent'];
+              const keep = ['margin-top', 'margin-bottom', 'margin-right', 'line-height', 'font-size', 'font-family', 'text-indent', 'border-bottom'];
               const ml = parseFloat(element.style.marginLeft || '0');
               if (ml && !(ml > 0 && ml % 28 === 0)) keep.push('margin-left');
               return keep.map((k) => (element.style.getPropertyValue(k) ? `${k}: ${element.style.getPropertyValue(k)}` : '')).filter(Boolean).join('; ') || null;

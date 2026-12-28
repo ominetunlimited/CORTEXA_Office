@@ -55,6 +55,7 @@ function para(el: HTMLElement, extra: Record<string, unknown> = {}) {
     heading: level ? HEADING[Number(level[1]) - 1] : undefined,
     indent: indent ? { left: Math.round(indent * 15) } : undefined,
     shading: fill(el.style.backgroundColor),
+    border: el.style.borderBottomWidth ? { bottom: { style: BorderStyle.SINGLE, size: Math.max(2, Math.round(points(el.style.borderBottomWidth) * 8)), space: 4, color: hex(el.style.borderBottomColor) ?? '000000' } } : undefined,
     spacing: el.style.marginTop || el.style.marginBottom || el.style.lineHeight
       ? { before: Math.round((parseFloat(el.style.marginTop) || 0) * 15), after: Math.round((parseFloat(el.style.marginBottom) || 0) * 15), line: el.style.lineHeight ? Math.round((parseFloat(el.style.lineHeight) / 1.18) * 240) : undefined }
       : undefined,
