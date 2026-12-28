@@ -1,20 +1,23 @@
 /* CORTEXA Connect. Self-contained, with its own internal navigation, so the same screen serves a member inside the
    workspace shell and an invited individual who belongs to no organisation. */
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { useStore } from '../lib/store';
 import { Confirm, EmptyState, Field, Modal, PageHead, Tabs, ToastHost } from '../components/ui';
 import { IcLink } from '../components/icons';
 import { cx } from '../lib/utils';
 import * as cn from '../lib/connect-service';
-import type { Action, ActionStatus, Decision, EntryKind, Home, Item, Visibility, Workspace } from '../lib/connect-service';
+import type { Action, ActionStatus, Decision, EntryKind, Home, Item, Marks, Visibility, Workspace } from '../lib/connect-service';
 import type { Result } from '../lib/identity';
+import { KINDS, KIND_LABEL, Thread, VisibilityFields, nameOf, when, type ViewProps } from './ConnectThread';
+
+/* The viewer brings the PDF and Word renderers with it, so it is fetched only when a file is opened. */
+const ConnectViewer = lazy(() => import('./ConnectViewer'));
 
 function openDownload(url: string, name: string) {
   const a = document.createElement('a');
   a.href = url; a.download = name; a.rel = 'noopener'; document.body.appendChild(a); a.click(); a.remove();
 }
 
-const when = (s: string) => new Date(s).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' });
 const day = (s: string) => new Date(s).toLocaleDateString('en-GB', { dateStyle: 'medium' });
 const words = (s: string) => s.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase());
 const DECISION: Record<Decision, string> = { accepted: 'Accepted', changes_requested: 'Changes requested', rejected: 'Rejected' };
@@ -32,6 +35,7 @@ const EVENT: Record<string, string> = {
   'action.resolved': 'resolved:', 'action.rejected': 'did not accept the response on:', 'action.reopened': 'reopened:',
   'entry.comment': 'added a comment', 'entry.observation': 'added an observation', 'entry.minute': 'added a minute',
   'entry.correction': 'asked for a correction', 'entry.clarification': 'asked for clarification',
+  'thread.resolved': 'resolved a comment thread', 'thread.reopened': 'reopened a comment thread',
 };
 
 export function Connect({ standalone = false }: { standalone?: boolean }) {
@@ -148,12 +152,19 @@ function CreateModal({ open, onClose, onCreate }: { open: boolean; onClose: () =
   );
 }
 
-type Act = (run: () => Promise<Result<unknown>>, done: string) => Promise<boolean>;
-interface ViewProps { ws: Workspace; busy: boolean; act: Act }
-const nameOf = (ws: Workspace, id: string | null) => (id === ws.me.seat ? 'Your side' : ws.participants.find((p) => p.id === id)?.name ?? 'A participant');
-
 function WorkspaceView({ ws, busy, act, onBack, onRefresh }: ViewProps & { onBack: () => void; onRefresh: () => void }) {
   const [tab, setTab] = useState('documents');
+  const [marks, setMarks] = useState<Marks>(cn.noMarks);
+  const [viewing, setViewing] = useState<{ version: string; focus: string | null } | null>(null);
+  const { toast } = useStore();
+  /* Read again whenever the workspace is, so a mark just added or resolved shows at once. */
+  useEffect(() => {
+    let live = true;
+    void cn.marks(ws.me.seat).then((r) => { if (!live) return; if (r.ok && r.data) setMarks(r.data); else toast(r.error ?? 'Page marks could not be loaded.', 'error'); });
+    return () => { live = false; };
+  }, [ws, toast]);
+  const view = useCallback((version: string, focus?: string) => setViewing({ version, focus: focus ?? null }), []);
+  const close = useCallback(() => setViewing(null), []);
   const w = ws.workspace;
   const active = ws.participants.filter((p) => p.status === 'active' && !p.expired).length;
   return (
@@ -172,8 +183,8 @@ function WorkspaceView({ ws, busy, act, onBack, onRefresh }: ViewProps & { onBac
         { id: 'history', label: 'History' },
       ]} />
       <div className="mt-4">
-        {tab === 'documents' && <Documents ws={ws} busy={busy} act={act} />}
-        {tab === 'discussion' && <Discussion ws={ws} busy={busy} act={act} />}
+        {tab === 'documents' && <Documents ws={ws} busy={busy} act={act} marks={marks} view={view} />}
+        {tab === 'discussion' && <Discussion ws={ws} busy={busy} act={act} marks={marks} view={view} />}
         {tab === 'actions' && <Actions ws={ws} busy={busy} act={act} />}
         {tab === 'participants' && <Participants ws={ws} busy={busy} act={act} />}
         {tab === 'history' && (
@@ -187,11 +198,18 @@ function WorkspaceView({ ws, busy, act, onBack, onRefresh }: ViewProps & { onBac
           </ul>
         )}
       </div>
+      {viewing && (
+        <Suspense fallback={<p role="status" className="text-[13px] text-ink-faint">Opening…</p>}>
+          <ConnectViewer ws={ws} busy={busy} act={act} marks={marks} versionId={viewing.version} focus={viewing.focus} onClose={close} onVersion={view} />
+        </Suspense>
+      )}
     </>
   );
 }
 
-function Documents({ ws, busy, act }: ViewProps) {
+type Reading = ViewProps & { marks: Marks; view: (version: string, focus?: string) => void };
+
+function Documents({ ws, busy, act, marks, view }: Reading) {
   const [upload, setUpload] = useState<{ item?: Item } | null>(null);
   const [deciding, setDeciding] = useState<{ version: string; decision: Decision; label: string } | null>(null);
   const [reason, setReason] = useState('');
@@ -218,9 +236,14 @@ function Documents({ ws, busy, act }: ViewProps) {
               <li key={v.id} className="py-2.5">
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                   <span className="text-[13px] font-semibold text-ink">Version {v.no}{i === 0 && it.versions.length > 1 ? ' (latest)' : ''}</span>
-                  <button className="text-[13px] text-pine-600 hover:underline cursor-pointer break-all text-left" onClick={() => void download(v)}>{v.file_name}</button>
+                  <button className="text-[13px] text-pine-600 hover:underline cursor-pointer break-all text-left" aria-label={`Open ${v.file_name}`} onClick={() => view(v.id)}>{v.file_name}</button>
                   <span className="text-[11.5px] text-ink-faint">{Math.max(1, Math.round(v.size / 1024)).toLocaleString('en-GB')} KB · {v.by} · {when(v.at)}</span>
+                  <button className="btn-ghost btn-sm" aria-label={`Download ${v.file_name}`} onClick={() => void download(v)}>Download</button>
                 </div>
+                {(() => {
+                  const open = ws.entries.filter((e) => !e.parent && e.item === it.id && e.version_no === v.no && !marks.resolved[e.id]).length;
+                  return open ? <button className="text-[12px] text-brass-600 hover:underline cursor-pointer mt-0.5" onClick={() => view(v.id)}>{open} open comment{open === 1 ? '' : 's'}</button> : null;
+                })()}
                 {v.note && <p className="text-[12.5px] text-ink-soft mt-0.5">{v.note}</p>}
                 {v.reviews.map((r, n) => (
                   <p key={n} className="text-[12px] text-ink-soft mt-1"><Tag v={r.decision} label={DECISION[r.decision]} /> {nameOf(ws, r.participant)} ({r.by}, {when(r.at)}){r.reason ? `: ${r.reason}` : ''}</p>
@@ -272,32 +295,13 @@ function UploadModal({ ws, target, onClose, act, busy }: ViewProps & { target: {
   );
 }
 
-const KINDS: EntryKind[] = ['comment', 'observation', 'minute', 'correction', 'clarification'];
-const KIND_LABEL: Record<EntryKind, string> = { comment: 'Comment', observation: 'Observation', minute: 'Minute', correction: 'Correction request', clarification: 'Clarification request' };
-
-function Discussion({ ws, busy, act }: ViewProps) {
+function Discussion({ ws, busy, act, marks, view }: Reading) {
   const [kind, setKind] = useState<EntryKind>('comment');
   const [body, setBody] = useState('');
   const [item, setItem] = useState('');
   const [locator, setLocator] = useState('');
   const [vis, setVis] = useState<Visibility>('everyone');
   const [named, setNamed] = useState<string[]>([]);
-  const [reply, setReply] = useState<{ id: string; text: string } | null>(null);
-  const others = ws.participants.filter((p) => p.status === 'active' && p.id !== ws.me.seat);
-  const itemTitle = (id: string | null) => ws.items.find((i) => i.id === id)?.title;
-  const seenBy = (e: Workspace['entries'][number]) =>
-    e.visibility === 'everyone' ? '' : e.visibility === 'own' ? `Private to ${e.participant === ws.me.seat ? 'your side' : nameOf(ws, e.participant)}`
-      : `Restricted${e.visible_to.length ? `: ${e.visible_to.map((x) => nameOf(ws, x)).join(', ')}` : ' to selected participants'}`;
-  const Card = ({ e }: { e: Workspace['entries'][number] }) => (
-    <div>
-      <p className="text-[12px] text-ink-faint">
-        <strong className="text-ink">{e.by}</strong> ({nameOf(ws, e.participant)}) · {KIND_LABEL[e.kind]}
-        {e.item && <> · {itemTitle(e.item)}{e.version_no ? ` v${e.version_no}` : ''}</>}{e.locator && <> · {e.locator}</>} · {when(e.at)}
-      </p>
-      {seenBy(e) && <p className="text-[11.5px] font-semibold text-brass-600">{seenBy(e)}</p>}
-      <p className="text-[13.5px] text-ink-soft whitespace-pre-wrap break-words mt-0.5">{e.body}</p>
-    </div>
-  );
   return (
     <div className="space-y-3">
       {ws.me.can_write && (
@@ -311,40 +315,15 @@ function Discussion({ ws, busy, act }: ViewProps) {
             <Field label="Page or section"><input className="input" maxLength={200} value={locator} onChange={(e) => setLocator(e.target.value)} placeholder="e.g. page 3, para 2" /></Field>
           </div>
           <Field label="Text" req><textarea className="textarea" rows={3} maxLength={5000} value={body} onChange={(e) => setBody(e.target.value)} /></Field>
-          <Field label="Who can see this">
-            <select className="input" value={vis} onChange={(e) => setVis(e.target.value as Visibility)}>
-              <option value="everyone">Everyone in the workspace</option>
-              <option value="own">Only my side (private)</option>
-              <option value="named">My side and the participants I choose</option>
-            </select>
-          </Field>
-          {vis === 'named' && (
-            <fieldset className="flex flex-wrap gap-x-4 gap-y-1">
-              <legend className="sr-only">Participants who can see this</legend>
-              {others.map((p) => (
-                <label key={p.id} className="flex items-center gap-1.5 text-[13px]"><input type="checkbox" checked={named.includes(p.id)} onChange={(e) => setNamed(e.target.checked ? [...named, p.id] : named.filter((x) => x !== p.id))} />{p.name}</label>
-              ))}
-              {others.length === 0 && <span className="text-[12px] text-ink-faint">Nobody else has joined yet.</span>}
-            </fieldset>
-          )}
+          <VisibilityFields ws={ws} vis={vis} setVis={setVis} named={named} setNamed={setNamed} />
           <button className="btn-primary" disabled={busy || !body.trim() || (vis === 'named' && named.length === 0)}>Add</button>
         </form>
       )}
       {ws.entries.length === 0 && <p className="text-[13px] text-ink-faint">No comments or minutes yet.</p>}
-      {ws.entries.filter((e) => !e.parent).map((e) => (
-        <article key={e.id} className="card p-4">
-          <Card e={e} />
-          <div className="mt-2 space-y-2 border-l-2 border-line pl-3">
-            {ws.entries.filter((r) => r.parent === e.id).map((r) => <Card key={r.id} e={r} />)}
-          </div>
-          {ws.me.can_write && (reply?.id === e.id ? (
-            <form className="mt-2 flex gap-2" onSubmit={async (ev) => { ev.preventDefault(); if (await act(() => cn.post(ws.me.seat, { kind: 'comment', body: reply.text, parent: e.id }), 'Reply added.')) setReply(null); }}>
-              <input autoFocus aria-label="Your reply" className="input flex-1" maxLength={5000} value={reply.text} onChange={(ev) => setReply({ id: e.id, text: ev.target.value })} />
-              <button className="btn-primary" disabled={busy || !reply.text.trim()}>Send</button>
-            </form>
-          ) : <button className="btn-ghost btn-sm mt-2" onClick={() => setReply({ id: e.id, text: '' })}>Reply</button>)}
-        </article>
-      ))}
+      {ws.entries.filter((e) => !e.parent).map((e) => {
+        const version = marks.anchors[e.id]?.version ?? ws.items.find((i) => i.id === e.item)?.versions.find((v) => v.no === e.version_no)?.id;
+        return <Thread key={e.id} ws={ws} busy={busy} act={act} marks={marks} e={e} onShow={version ? () => view(version, e.id) : undefined} />;
+      })}
     </div>
   );
 }

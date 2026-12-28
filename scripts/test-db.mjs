@@ -3531,6 +3531,47 @@ ok((await fails(`select public.update_billing_profile($1,'a@b.org')`, [delta])) 
   await db.exec('reset role');
 }
 
+/* ── Connect 2B: marks on PDF pages, and threads that can be resolved ── */
+{
+  await db.exec('reset role');
+  const u = async (email) => { await db.exec('reset role'); const id = (await q(`select gen_random_uuid() id`))[0].id; await q(`insert into auth.users (id, email, email_confirmed_at) values ($1,$2,now())`, [id, email]); return id; };
+  const boss = await u('lead@mark.test'), partner = await u('partner@mark.test'), other = await u('other@mark.test'), viewer = await u('viewer@mark.test');
+  await as(boss);
+  const o = (await q(`select public.create_organisation('Mark Org','ngo') id`))[0].id;
+  await q(`select public.start_trial($1,'professional')`, [o]);
+  const lead = (await q(`select public.connect_create($1,'Marking') s`, [o]))[0].s;
+  const join = async (email, who, role = 'participant') => { await as(boss); const i = (await q(`select public.connect_invite($1,'individual',$2,'P',$3) id`, [lead, email, role]))[0].id; await as(who); return (await q(`select public.connect_respond($1,true) s`, [i]))[0].s; };
+  const sp = await join('partner@mark.test', partner), so = await join('other@mark.test', other), sv = await join('viewer@mark.test', viewer, 'observer');
+  const stored = async (name, mime) => {
+    await as(boss); const j = (await q(`select * from public.connect_new_version($1,null,$2,$3,$4,100)`, [lead, name, name, mime]))[0];
+    await db.exec('reset role'); await q(`update public.connect_versions set state='stored', version_no=1, sha256=$2 where id=$1`, [j.version_id, 'a'.repeat(64)]);
+    return j.version_id;
+  };
+  const pdf = await stored('report.pdf', 'application/pdf'), txt = await stored('note.txt', 'text/plain');
+  const mark = (seat, v, x = 0.1, w = 0.5, vis = 'everyone', named = []) => q(`select public.connect_annotate($1,$2,2,$3,0.2,$4,0.1,'quoted words','correction','Please fix this',$5,$6) id`, [seat, v, x, w, vis, named]);
+  const marks = async (seat, who) => { await as(who); return (await q(`select public.connect_marks($1) j`, [seat]))[0].j; };
+  await as(partner);
+  const e = (await mark(sp, pdf))[0].id;
+  ok((await marks(lead, boss)).anchors[e]?.page === 2, 'marks: the other side sees the mark and its page');
+  await as(partner);
+  ok((await fails(`select public.connect_annotate($1,$2,1,0.8,0.1,0.5,0.1,'','comment','x')`, [sp, pdf])) !== null, 'marks: a box off the page is refused');
+  ok((await fails(`select public.connect_annotate($1,$2,1,0.1,0.1,0.1,0.1,'','comment','x')`, [sp, txt]))?.includes('only PDF'), 'marks: only PDF files take marks');
+  await as(viewer); ok((await fails(`select public.connect_annotate($1,$2,1,0.1,0.1,0.1,0.1,'','comment','x')`, [sv, pdf])) !== null, 'marks: an observer cannot mark');
+  await as(partner); const priv = (await mark(sp, pdf, 0.1, 0.5, 'own'))[0].id;
+  ok(!(await marks(lead, boss)).anchors[priv] && !!(await marks(sp, partner)).anchors[priv], 'marks: a private mark stays private, quote and all');
+  await as(other); ok((await fails(`select public.connect_marks($1)`, [sp])) !== null, 'marks: nobody reads from another seat');
+  for (const t of ['connect_anchors', 'connect_resolutions']) ok((await fails(`select * from public.${t}`)) !== null, `${t} cannot be read directly`);
+  await as(boss); ok((await fails(`select public.connect_resolve($1,$2,true)`, [lead, e]))?.includes('only the side that opened'), 'threads: the other side cannot close it');
+  await as(partner); await q(`select public.connect_resolve($1,$2,true)`, [sp, e]);
+  ok(!!(await marks(lead, boss)).resolved[e], 'threads: resolved by the side that opened it, and everyone sees');
+  await as(partner); ok((await fails(`select public.connect_resolve($1,$2,true)`, [sp, e])) !== null, 'threads: not resolved twice');
+  await q(`select public.connect_resolve($1,$2,false)`, [sp, e]);
+  ok(!(await marks(lead, boss)).resolved[e], 'threads: and reopened');
+  await db.exec('reset role'); ok((await q(`select count(*)::int n from public.connect_resolutions where entry_id=$1`, [e]))[0].n === 2, 'threads: both changes are kept');
+  await as(boss); ok((await fails(`select public.connect_resolve($1,$2,true)`, [lead, priv])) !== null, 'threads: a private thread is invisible to the other side');
+  await db.exec('reset role');
+}
+
 /* ── Connect: deleting an account ───────────────────────────────────── */
 {
   await db.exec('reset role');
