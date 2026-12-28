@@ -1,10 +1,12 @@
-import React, { useState } from 'react';
+import React, { lazy, Suspense, useState } from 'react';
 import { useStore } from '../lib/store';
 import { BrandHorizontalAuto } from '../components/brand';
 import { Field } from '../components/ui';
 import { CountrySelect, Spinner, Alert } from '../components/authbits';
 import { ORG_TYPE_LIST } from '../lib/security';
 import type { OrgType } from '../lib/types';
+
+const GuestConnect = lazy(() => import('./Connect').then((m) => ({ default: () => <m.Connect standalone /> })));
 
 /* Shown to a verified person who belongs to no organisation and has no
    pending invitation. They can check again (an administrator may have just
@@ -32,12 +34,14 @@ export function NoWorkspace() {
   };
 
   return (
-    <div className="min-h-screen bg-paper flex items-center justify-center p-5">
+    <div className="min-h-screen bg-paper flex flex-col items-center justify-center gap-6 p-5">
+      {/* invited individuals have no organisation: their shared workspaces appear here */}
+      <Suspense fallback={null}><div className="w-full max-w-5xl empty:hidden"><GuestConnect /></div></Suspense>
       <main id="main-content" tabIndex={-1} className="w-full max-w-[520px] bg-card border border-line rounded-3xl shadow-xl p-7 md:p-9 outline-none">
         <BrandHorizontalAuto height={30} />
         <h1 className="font-display font-extrabold text-[24px] tracking-[-0.03em] mt-6 mb-1.5">You are verified, but not in an organisation yet.</h1>
         <p className="text-[13px] text-ink-soft mb-5">
-          {authState.email ?? 'This account'} has no workspace and no pending invitation. If an administrator has invited you, ask them to use exactly this email address, then check again.
+          {authState.email ?? 'This account'} is not a member of any organisation. Any Connect invitation made to you personally appears at the top of this page. If an administrator has invited you into their organisation, ask them to use exactly this email address, then check again.
         </p>
         {note && <div className="mb-3"><Alert>{note}</Alert></div>}
         <button className="btn-ghost w-full" onClick={check} disabled={busy !== ''}>{busy === 'check' ? <><Spinner /> Checking…</> : 'Check for an invitation'}</button>
