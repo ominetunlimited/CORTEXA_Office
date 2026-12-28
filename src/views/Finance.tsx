@@ -1,3 +1,4 @@
+import { TemplateLauncher } from '../components/TemplateLauncher';
 import React, { useMemo, useState } from 'react';
 import { useStore } from '../lib/store';
 import { PageHead, Stat, Chip, EmptyState, Tabs, Modal, Field, Seg, Avatar, Reveal } from '../components/ui';
@@ -65,6 +66,7 @@ export function FinanceView() {
     <div>
       <PageHead kicker="Finance & bookkeeping" title="Institutional finance"
         sub={`Income, expenditure, budgets and procurement for ${org?.name ?? 'the organisation'} — every transaction traceable to an officer and an audit entry.`}>
+        <TemplateLauncher module="Finance" category="Financial" />
         <span className="chip bg-pine-100 text-pine-700 !text-[12px]">Currency · {org?.currency?.code} ({org?.currency?.symbol})</span>
       </PageHead>
 

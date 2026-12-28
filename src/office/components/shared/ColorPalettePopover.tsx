@@ -48,17 +48,17 @@ export function ColorPalettePopover({
         onClick={() => setOpen((v) => !v)}
         title={title}
         aria-label={title}
-        className="flex items-center gap-0.5 p-1 rounded hover:bg-slate-200/80 dark:hover:bg-slate-700"
+        className="flex items-center gap-0.5 p-1 rounded hover:bg-slate-200/80 dark:hover:bg-line-soft"
       >
         {trigger}
       </button>
 
       {open && (
         <div
-          className={`absolute ${align === 'right' ? 'right-0' : 'left-0'} mt-1.5 z-40 w-[236px] rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#170F42] shadow-xl p-2.5 space-y-2 text-[11px]`}
+          className={`absolute ${align === 'right' ? 'right-0' : 'left-0'} mt-1.5 z-40 w-[236px] rounded-md border border-slate-200 dark:border-line bg-white dark:bg-card shadow-xl p-2.5 space-y-2 text-[11px]`}
         >
           <div className="flex items-center justify-between">
-            <span className="font-semibold text-[#170F42] dark:text-[#F4F1E8]">{title}</span>
+            <span className="font-semibold text-[#170F42] dark:text-ink">{title}</span>
             {allowClear && (
               <button
                 type="button"
@@ -74,7 +74,7 @@ export function ColorPalettePopover({
           </div>
 
           {quickSwatches && quickSwatches.length > 0 && (
-            <div className="flex items-center gap-1 pb-1.5 border-b border-slate-200 dark:border-slate-700">
+            <div className="flex items-center gap-1 pb-1.5 border-b border-slate-200 dark:border-line">
               {quickSwatches.map((s) => (
                 <button
                   key={s.color}
@@ -88,7 +88,7 @@ export function ColorPalettePopover({
                   className={`w-5 h-5 rounded border ${
                     currentColor?.toLowerCase() === s.color.toLowerCase()
                       ? 'border-[#0B8CD0] ring-1 ring-[#0B8CD0]'
-                      : 'border-slate-300 dark:border-slate-600'
+                      : 'border-slate-300 dark:border-line'
                   }`}
                 />
               ))}
@@ -111,7 +111,7 @@ export function ColorPalettePopover({
                     className={`w-4 h-4 rounded-sm border transition-transform hover:scale-110 ${
                       currentColor?.toLowerCase() === hex.toLowerCase()
                         ? 'border-[#0B8CD0] ring-1 ring-[#0B8CD0]'
-                        : 'border-slate-300/80 dark:border-slate-600'
+                        : 'border-slate-300/80 dark:border-line'
                     }`}
                   />
                 ))}
@@ -119,7 +119,7 @@ export function ColorPalettePopover({
             ))}
           </div>
 
-          <div className="pt-1.5 border-t border-slate-200 dark:border-slate-700 flex items-center gap-1.5">
+          <div className="pt-1.5 border-t border-slate-200 dark:border-line flex items-center gap-1.5">
             <input
               type="color"
               aria-label={`Custom ${title}`}
@@ -128,14 +128,14 @@ export function ColorPalettePopover({
                 setCustomHex(e.target.value);
                 onSelect(e.target.value);
               }}
-              className="w-6 h-6 cursor-pointer rounded border border-slate-300 dark:border-slate-600 p-0 bg-transparent"
+              className="w-6 h-6 cursor-pointer rounded border border-slate-300 dark:border-line p-0 bg-transparent"
             />
             <input
               type="text"
               value={customHex}
               onChange={(e) => setCustomHex(e.target.value)}
               placeholder="#170F42"
-              className="flex-1 min-w-0 font-mono text-[11px] px-1.5 py-1 rounded border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#120C34] text-[#170F42] dark:text-[#F4F1E8]"
+              className="flex-1 min-w-0 font-mono text-[11px] px-1.5 py-1 rounded border border-slate-300 dark:border-line bg-white dark:bg-card text-[#170F42] dark:text-ink"
             />
             <button
               type="button"

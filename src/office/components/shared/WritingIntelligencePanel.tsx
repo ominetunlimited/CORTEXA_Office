@@ -104,11 +104,11 @@ export function WritingIntelligencePanel({
   };
 
   return (
-    <aside className="no-print w-80 shrink-0 border-l border-slate-200 dark:border-slate-800 bg-white dark:bg-[#120C34] flex flex-col h-full">
+    <aside className="no-print w-80 shrink-0 border-l border-slate-200 dark:border-line bg-white dark:bg-card flex flex-col h-full">
       {/* Header */}
-      <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex items-start justify-between gap-2">
+      <div className="px-4 py-3 border-b border-slate-200 dark:border-line flex items-start justify-between gap-2">
         <div>
-          <div className="flex items-center gap-1.5 text-xs font-semibold text-[#170F42] dark:text-[#F4F1E8]">
+          <div className="flex items-center gap-1.5 text-xs font-semibold text-[#170F42] dark:text-ink">
             <Sparkles className="w-3.5 h-3.5 text-[#0B8CD0]" /> Writing Intelligence
           </div>
           <p className="text-[11px] text-slate-500 mt-0.5">
@@ -121,14 +121,14 @@ export function WritingIntelligencePanel({
       </div>
 
       {/* Controls Bar */}
-      <div className="px-4 py-2.5 border-b border-slate-200 dark:border-slate-800 space-y-2 text-[11px] bg-[#FAF9F5] dark:bg-[#170F42]/60">
+      <div className="px-4 py-2.5 border-b border-slate-200 dark:border-line space-y-2 text-[11px] bg-white dark:bg-card/60">
         <div className="grid grid-cols-2 gap-2">
           <label className="space-y-0.5">
             <span className="text-slate-500 font-medium">Variant</span>
             <select
               value={prefs.language}
               onChange={(e) => onPrefsChange({ ...prefs, language: e.target.value as LanguageVariant })}
-              className="w-full px-2 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#120C34] text-[#170F42] dark:text-[#F4F1E8]"
+              className="w-full px-2 py-1 rounded border border-slate-300 dark:border-line bg-white dark:bg-card text-[#170F42] dark:text-ink"
             >
               <option value="en-GB">English (UK)</option>
               <option value="en-US">English (US)</option>
@@ -139,7 +139,7 @@ export function WritingIntelligencePanel({
             <select
               value={prefs.style}
               onChange={(e) => onPrefsChange({ ...prefs, style: e.target.value as WritingStyle })}
-              className="w-full px-2 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#120C34] text-[#170F42] dark:text-[#F4F1E8]"
+              className="w-full px-2 py-1 rounded border border-slate-300 dark:border-line bg-white dark:bg-card text-[#170F42] dark:text-ink"
             >
               <option value="formal">Formal Institutional</option>
               <option value="administrative">Administrative</option>
@@ -150,7 +150,7 @@ export function WritingIntelligencePanel({
         </div>
 
         <div className="flex items-center justify-between gap-2">
-          <label className="flex items-center gap-1.5 text-slate-700 dark:text-slate-200 cursor-pointer">
+          <label className="flex items-center gap-1.5 text-slate-700 dark:text-ink cursor-pointer">
             <input
               type="checkbox"
               checked={prefs.autocorrectEnabled}
@@ -170,7 +170,7 @@ export function WritingIntelligencePanel({
       </div>
 
       {/* Tabs */}
-      <div className="grid grid-cols-3 border-b border-slate-200 dark:border-slate-800 text-[11px] font-medium">
+      <div className="grid grid-cols-3 border-b border-slate-200 dark:border-line text-[11px] font-medium">
         {(
           [
             ['issues', `Issues (${report.summaryCounts.total})`],
@@ -195,8 +195,8 @@ export function WritingIntelligencePanel({
         {tab === 'issues' && (
           <>
             {safeFixes.length > 0 && (
-              <div className="flex items-center justify-between p-2 rounded border border-slate-200 dark:border-slate-700 bg-[#FAF9F5] dark:bg-[#170F42]/50">
-                <span className="text-[11px] text-slate-600 dark:text-slate-300 tabular-nums">
+              <div className="flex items-center justify-between p-2 rounded border border-slate-200 dark:border-line bg-white dark:bg-card/50">
+                <span className="text-[11px] text-slate-600 dark:text-ink-soft tabular-nums">
                   {safeFixes.length} safe fix{safeFixes.length > 1 ? 'es' : ''} available
                 </span>
                 <button
@@ -210,7 +210,7 @@ export function WritingIntelligencePanel({
 
             {report.issues.length === 0 ? (
               <div className="p-6 text-center text-slate-500 space-y-1">
-                <p className="font-medium text-[#170F42] dark:text-[#F4F1E8]">No local rule findings</p>
+                <p className="font-medium text-[#170F42] dark:text-ink">No local rule findings</p>
                 <p className="text-[11px]">
                   Spelling, grammar, style, consistency, and readability checks passed under {prefs.language} / {prefs.style}.
                 </p>
@@ -219,7 +219,7 @@ export function WritingIntelligencePanel({
               report.issues.map((issue) => (
                 <div
                   key={issue.id}
-                  className="p-2.5 rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0B081F]/60 space-y-1.5"
+                  className="p-2.5 rounded border border-slate-200 dark:border-line bg-white dark:bg-paper/60 space-y-1.5"
                 >
                   <div className="flex items-center justify-between gap-2 text-[10px] font-semibold uppercase tracking-wide">
                     <span
@@ -235,7 +235,7 @@ export function WritingIntelligencePanel({
                     </span>
                     <span className="text-slate-400 font-normal normal-case">local rule</span>
                   </div>
-                  <div className="text-[11px] font-mono text-slate-700 dark:text-slate-200">
+                  <div className="text-[11px] font-mono text-slate-700 dark:text-ink">
                     <span className="line-through text-rose-700 dark:text-rose-400">{issue.original}</span>
                     {issue.suggestion && issue.suggestion !== issue.original && (
                       <>
@@ -244,7 +244,7 @@ export function WritingIntelligencePanel({
                       </>
                     )}
                   </div>
-                  <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-snug">{issue.message}</p>
+                  <p className="text-[11px] text-slate-600 dark:text-ink-soft leading-snug">{issue.message}</p>
                   <div className="flex items-center gap-1.5 pt-0.5 text-[11px]">
                     {issue.suggestion && issue.suggestion !== issue.original && (
                       <button
@@ -256,7 +256,7 @@ export function WritingIntelligencePanel({
                     )}
                     <button
                       onClick={() => handleIgnore(issue)}
-                      className="px-2 py-0.5 rounded border border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300"
+                      className="px-2 py-0.5 rounded border border-slate-300 dark:border-line text-slate-600 dark:text-ink-soft"
                     >
                       Ignore
                     </button>
@@ -279,18 +279,18 @@ export function WritingIntelligencePanel({
         {tab === 'dictionaries' && (
           <div className="space-y-4 text-[11px]">
             <div className="space-y-1.5">
-              <div className="font-semibold text-[#170F42] dark:text-[#F4F1E8]">Add Protected Term</div>
+              <div className="font-semibold text-[#170F42] dark:text-ink">Add Protected Term</div>
               <div className="flex gap-1.5">
                 <input
                   value={newWord}
                   onChange={(e) => setNewWord(e.target.value)}
                   placeholder="Term or acronym..."
-                  className="flex-1 px-2 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#170F42]"
+                  className="flex-1 px-2 py-1 rounded border border-slate-300 dark:border-line bg-white dark:bg-card"
                 />
                 <select
                   value={dictTarget}
                   onChange={(e) => setDictTarget(e.target.value as 'personal' | 'org')}
-                  className="px-1.5 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#170F42]"
+                  className="px-1.5 py-1 rounded border border-slate-300 dark:border-line bg-white dark:bg-card"
                 >
                   <option value="personal">Personal</option>
                   <option value="org">Org</option>
@@ -309,13 +309,13 @@ export function WritingIntelligencePanel({
             </div>
 
             <div className="space-y-1">
-              <div className="font-semibold text-[#170F42] dark:text-[#F4F1E8]">Organisation Dictionary ({prefs.orgDictionary.length})</div>
+              <div className="font-semibold text-[#170F42] dark:text-ink">Organisation Dictionary ({prefs.orgDictionary.length})</div>
               <div className="flex flex-wrap gap-1">
                 {prefs.orgDictionary.map((w) => (
                   <button
                     key={w}
                     onClick={() => handleRemoveFromDict(w, 'org')}
-                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-rose-400"
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-slate-200 dark:border-line text-slate-700 dark:text-ink hover:border-rose-400"
                     title="Click to remove"
                   >
                     {w} <Trash2 className="w-2.5 h-2.5 text-slate-400" />
@@ -325,7 +325,7 @@ export function WritingIntelligencePanel({
             </div>
 
             <div className="space-y-1">
-              <div className="font-semibold text-[#170F42] dark:text-[#F4F1E8]">Personal Dictionary ({prefs.personalDictionary.length})</div>
+              <div className="font-semibold text-[#170F42] dark:text-ink">Personal Dictionary ({prefs.personalDictionary.length})</div>
               {prefs.personalDictionary.length === 0 ? (
                 <p className="text-slate-500">No personal entries yet.</p>
               ) : (
@@ -334,7 +334,7 @@ export function WritingIntelligencePanel({
                     <button
                       key={w}
                       onClick={() => handleRemoveFromDict(w, 'personal')}
-                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-rose-400"
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-slate-200 dark:border-line text-slate-700 dark:text-ink hover:border-rose-400"
                     >
                       {w} <Trash2 className="w-2.5 h-2.5 text-slate-400" />
                     </button>
@@ -343,17 +343,17 @@ export function WritingIntelligencePanel({
               )}
             </div>
 
-            <div className="pt-2 border-t border-slate-200 dark:border-slate-800 space-y-1.5">
-              <div className="font-semibold text-[#170F42] dark:text-[#F4F1E8]">Custom Autocorrect Rules</div>
+            <div className="pt-2 border-t border-slate-200 dark:border-line space-y-1.5">
+              <div className="font-semibold text-[#170F42] dark:text-ink">Custom Autocorrect Rules</div>
               <div className="grid grid-cols-2 gap-1.5">
-                <input value={ruleFrom} onChange={(e) => setRuleFrom(e.target.value)} placeholder="Replace (e.g. omnt)" className="px-2 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#170F42]" />
-                <input value={ruleTo} onChange={(e) => setRuleTo(e.target.value)} placeholder="With (e.g. Ominet)" className="px-2 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#170F42]" />
+                <input value={ruleFrom} onChange={(e) => setRuleFrom(e.target.value)} placeholder="Replace (e.g. omnt)" className="px-2 py-1 rounded border border-slate-300 dark:border-line bg-white dark:bg-card" />
+                <input value={ruleTo} onChange={(e) => setRuleTo(e.target.value)} placeholder="With (e.g. Ominet)" className="px-2 py-1 rounded border border-slate-300 dark:border-line bg-white dark:bg-card" />
               </div>
               <button onClick={handleAddAutocorrectRule} className="w-full py-1.5 rounded bg-[#170F42] text-[#F4F1E8] font-medium">
                 Add Autocorrect Rule
               </button>
               {prefs.customAutocorrect.map((r, i) => (
-                <div key={i} className="flex items-center justify-between px-2 py-1 rounded border border-slate-200 dark:border-slate-700 font-mono">
+                <div key={i} className="flex items-center justify-between px-2 py-1 rounded border border-slate-200 dark:border-line font-mono">
                   <span>{r.from} → {r.to}</span>
                   <button
                     onClick={() => onPrefsChange({ ...prefs, customAutocorrect: prefs.customAutocorrect.filter((_, idx) => idx !== i) })}
@@ -366,7 +366,7 @@ export function WritingIntelligencePanel({
             </div>
 
             {prefs.ignoredIssues.length > 0 && (
-              <div className="pt-2 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between">
+              <div className="pt-2 border-t border-slate-200 dark:border-line flex items-center justify-between">
                 <span className="text-slate-500">{prefs.ignoredIssues.length} ignored rule(s)</span>
                 <button
                   onClick={() => onPrefsChange({ ...prefs, ignoredIssues: [] })}
@@ -388,14 +388,14 @@ export function WritingIntelligencePanel({
               <MetricBox label="Lexical Diversity" value={`${Math.round(report.readability.lexicalDiversity * 100)}%`} sub={`${report.readability.complexWords} complex words`} />
             </div>
 
-            <div className="p-2.5 rounded border border-slate-200 dark:border-slate-700 space-y-1">
-              <div className="font-semibold text-[#170F42] dark:text-[#F4F1E8]">Consistency Audit</div>
-              <div className="text-slate-600 dark:text-slate-300">UK spellings: {report.mixedVariantHits.gb.length} · US spellings: {report.mixedVariantHits.us.length}</div>
-              <div className="text-slate-600 dark:text-slate-300">Date formats: {report.dateFormatsDetected.join(', ') || 'None detected'}</div>
-              <div className="text-slate-600 dark:text-slate-300">Undefined acronyms: {report.undefinedAcronyms.join(', ') || 'None'}</div>
+            <div className="p-2.5 rounded border border-slate-200 dark:border-line space-y-1">
+              <div className="font-semibold text-[#170F42] dark:text-ink">Consistency Audit</div>
+              <div className="text-slate-600 dark:text-ink-soft">UK spellings: {report.mixedVariantHits.gb.length} · US spellings: {report.mixedVariantHits.us.length}</div>
+              <div className="text-slate-600 dark:text-ink-soft">Date formats: {report.dateFormatsDetected.join(', ') || 'None detected'}</div>
+              <div className="text-slate-600 dark:text-ink-soft">Undefined acronyms: {report.undefinedAcronyms.join(', ') || 'None'}</div>
             </div>
 
-            <div className="p-2.5 rounded border border-slate-200 dark:border-slate-700 bg-[#FAF9F5] dark:bg-[#170F42]/60 text-slate-600 dark:text-slate-300 leading-relaxed">
+            <div className="p-2.5 rounded border border-slate-200 dark:border-line bg-white dark:bg-card/60 text-slate-600 dark:text-ink-soft leading-relaxed">
               <strong>Disclosure:</strong> All checks above execute locally using deterministic dictionaries and linguistic rules. No document content is transmitted externally. Optional AI paragraph rewriting requires a server-side model endpoint and organisational opt-in.
             </div>
 
@@ -414,9 +414,9 @@ export function WritingIntelligencePanel({
 
 function MetricBox({ label, value, sub }: { label: string; value: string; sub: string }) {
   return (
-    <div className="p-2.5 rounded border border-slate-200 dark:border-slate-700 bg-[#FAF9F5] dark:bg-[#170F42]/40">
+    <div className="p-2.5 rounded border border-slate-200 dark:border-line bg-white dark:bg-card/40">
       <div className="text-slate-500">{label}</div>
-      <div className="text-base font-bold text-[#170F42] dark:text-[#F4F1E8] tabular-nums">{value}</div>
+      <div className="text-base font-bold text-[#170F42] dark:text-ink tabular-nums">{value}</div>
       <div className="text-[10px] text-slate-500 truncate">{sub}</div>
     </div>
   );

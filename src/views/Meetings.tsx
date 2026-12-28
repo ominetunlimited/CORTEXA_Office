@@ -1,3 +1,4 @@
+import { TemplateLauncher } from '../components/TemplateLauncher';
 import React, { useMemo, useState } from 'react';
 import { useStore } from '../lib/store';
 import { PageHead, Chip, EmptyState, Drawer, KV, Avatar, Field, Modal, Seg, Confirm, DayBox } from '../components/ui';
@@ -34,6 +35,7 @@ export function Meetings() {
     <div>
       <PageHead kicker="Meetings & invitation registry" title="Institutional calendar of meetings"
         sub="Invitations are registered, executives are notified, responses are tracked and minutes become records.">
+        <TemplateLauncher module="Meetings" category="Minutes" />
         {canUser('create') && <button className="btn-primary" onClick={() => setQa(true)}><IcPlus size={15} /> Schedule meeting</button>}
       </PageHead>
 

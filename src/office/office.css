@@ -248,8 +248,10 @@
 .cortexa-band[contenteditable='true']:empty:not(:hover, :focus)::before { opacity: 0.6; }
 /* Read mode: nothing that changes the document is on screen. */
 .office-reading .office-ribbon, .office-reading .office-titlebar, .office-reading .cortexa-ruler, .office-reading [role='slider'] { display: none !important; }
-/* Screen tone: an ash-white page that is easier on the eyes. Display only; files and print are untouched. */
-.office-ash :is(.cortexa-word-shell, section.docx, .office-pdf-page, canvas, table) { filter: brightness(0.9) sepia(0.08); }
+/* Theme: the surroundings use the app's white or ash. Pages stay true to the document, softened in dark mode. */
+.office-editor .cortexa-word-shell { background: #fff !important; }
+.office-editor .cortexa-word-shell, .office-editor .cortexa-word-shell .cortexa-prose { color: #111; }
+:root[data-theme='dark'] .office-editor :is(.cortexa-word-shell, section.docx, .office-pdf-page, canvas:not(.office-pdf-page canvas)) { filter: brightness(0.86) sepia(0.06); }
 #office-print { display: none; }
 @media print {
   body.printing-office > :not(#office-print) { display: none !important; }

@@ -1,3 +1,4 @@
+import { TemplateLauncher } from '../components/TemplateLauncher';
 import React, { useMemo, useState } from 'react';
 import { useStore, canSee } from '../lib/store';
 import { PageHead, Chip, Drawer, Field, Modal, EmptyState, KV, Tabs, Seg, Avatar, Confirm, Hi } from '../components/ui';
@@ -49,6 +50,7 @@ export function Correspondence() {
     <div>
       <PageHead kicker="Registry · incoming & outgoing" title="Correspondence register"
         sub="Every letter, invitation, memo and notice — registered, assigned, deadline-tracked and threaded into matters.">
+        <TemplateLauncher module="Correspondence" category="Communication" />
         <Seg value={tab} onChange={(t) => { setTab(t); setLimit(30); }} options={[
           { v: 'incoming', label: `Incoming` }, { v: 'outgoing', label: `Outgoing` }, { v: 'email', label: `Email` },
         ]} />

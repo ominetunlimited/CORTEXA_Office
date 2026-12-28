@@ -461,24 +461,24 @@ export function CortexaPdf({ actor, org, doc, onDocUpdated, onDocCreated, onToas
   const docStats = computeDocStats(pageTexts.join('\n'));
 
   return (
-    <div className="flex flex-col h-full bg-[#F4F1E8] dark:bg-[#0B081F]">
+    <div className="flex flex-col h-full bg-white dark:bg-paper">
       {/* Header Toolbar */}
-      <div className="office-titlebar flex flex-wrap items-center justify-between gap-2 px-4 py-2 bg-white dark:bg-[#120C34] border-b border-slate-200 dark:border-slate-800">
+      <div className="office-titlebar flex flex-wrap items-center justify-between gap-2 px-4 py-2 bg-white dark:bg-card border-b border-slate-200 dark:border-line">
         <div className="flex items-center gap-3 min-w-0 flex-1">
           <div className="min-w-0">
-            <div className="text-sm font-semibold text-[#170F42] dark:text-[#F4F1E8] truncate">{doc.title}</div>
-            <div className="text-xs text-slate-500 dark:text-slate-400 tabular-nums truncate">
+            <div className="text-sm font-semibold text-[#170F42] dark:text-ink truncate">{doc.title}</div>
+            <div className="text-xs text-slate-500 dark:text-ink-soft tabular-nums truncate">
               {doc.referenceNumber} · {payload.sourceName} · {pageCount} page(s) · {doc.status}
             </div>
           </div>
-          <span className="hidden xl:inline text-[11px] font-mono text-slate-500 dark:text-slate-400 whitespace-nowrap tabular-nums">
+          <span className="hidden xl:inline text-[11px] font-mono text-slate-500 dark:text-ink-soft whitespace-nowrap tabular-nums">
             {paperSize} · {pageDims.widthMm}×{pageDims.heightMm} mm
           </span>
           <button
             type="button"
             onClick={handleToggleOrientation}
             title="Switch Portrait / Landscape"
-            className="hidden sm:inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium rounded border border-slate-300 dark:border-slate-700 text-[#170F42] dark:text-[#F4F1E8] hover:border-[#0B8CD0] hover:text-[#0B8CD0] whitespace-nowrap"
+            className="hidden sm:inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium rounded border border-slate-300 dark:border-line text-[#170F42] dark:text-ink hover:border-[#0B8CD0] hover:text-[#0B8CD0] whitespace-nowrap"
           >
             {orientation === 'portrait' ? <RectangleVertical className="w-3.5 h-3.5" /> : <RectangleHorizontal className="w-3.5 h-3.5" />}
             {orientation === 'portrait' ? 'Portrait' : 'Landscape'}
@@ -489,13 +489,13 @@ export function CortexaPdf({ actor, org, doc, onDocUpdated, onDocCreated, onToas
           <input ref={mergeRef} type="file" accept=".pdf" multiple className="hidden" onChange={handleMerge} />
           <input ref={compareRef} type="file" accept=".pdf" className="hidden" onChange={handleCompare} />
 
-          <button onClick={() => uploadRef.current?.click()} className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded border border-slate-300 dark:border-slate-700 whitespace-nowrap">
+          <button onClick={() => uploadRef.current?.click()} className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded border border-slate-300 dark:border-line whitespace-nowrap">
             <FileUp className="w-3.5 h-3.5" /> Open PDF
           </button>
-          <button onClick={handleExportPdf} className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded border border-slate-300 dark:border-slate-700 whitespace-nowrap">
+          <button onClick={handleExportPdf} className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded border border-slate-300 dark:border-line whitespace-nowrap">
             <Download className="w-3.5 h-3.5" /> Export PDF
           </button>
-          <button onClick={() => setShowSaveAs(true)} className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded border border-slate-300 dark:border-slate-700 whitespace-nowrap">
+          <button onClick={() => setShowSaveAs(true)} className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded border border-slate-300 dark:border-line whitespace-nowrap">
             <Copy className="w-3.5 h-3.5" /> Save As...
           </button>
           <button onClick={() => handleSaveRecord()} className="office-save flex items-center gap-1 px-3 py-1.5 text-xs font-semibold rounded bg-[#0B8CD0] text-white whitespace-nowrap">
@@ -506,7 +506,7 @@ export function CortexaPdf({ actor, org, doc, onDocUpdated, onDocCreated, onToas
       </div>
 
       {/* WPS-style Ribbon Tab Strip */}
-      <div className="flex items-center gap-1 px-3 bg-white dark:bg-[#120C34] border-b border-slate-200 dark:border-slate-800 overflow-x-auto text-xs">
+      <div className="flex items-center gap-1 px-3 bg-white dark:bg-card border-b border-slate-200 dark:border-line overflow-x-auto text-xs">
         {([
           ['home', 'Home'],
           ['insert', 'Insert'],
@@ -523,7 +523,7 @@ export function CortexaPdf({ actor, org, doc, onDocUpdated, onDocCreated, onToas
             className={`px-3 py-2 font-medium border-b-2 transition-colors whitespace-nowrap ${
               ribbonTab === id
                 ? 'border-[#0B8CD0] text-[#0B8CD0] dark:text-[#05E1F7]'
-                : 'border-transparent text-slate-600 dark:text-slate-300 hover:text-[#170F42] dark:hover:text-white'
+                : 'border-transparent text-slate-600 dark:text-ink-soft hover:text-[#170F42] dark:hover:text-ink'
             }`}
           >
             {label}
@@ -537,60 +537,60 @@ export function CortexaPdf({ actor, org, doc, onDocUpdated, onDocCreated, onToas
       </div>
 
       {/* Active Ribbon Content */}
-      <div className="office-ribbon flex items-center gap-1.5 flex-wrap px-3 py-1.5 bg-[#FAF9F5] dark:bg-[#170F42] border-b border-slate-200 dark:border-slate-800 text-xs min-h-[40px]">
+      <div className="office-ribbon flex items-center gap-1.5 flex-wrap px-3 py-1.5 bg-white dark:bg-card border-b border-slate-200 dark:border-line text-xs min-h-[40px]">
         {ribbonTab === 'home' && (
           <>
-            <button onClick={() => uploadRef.current?.click()} className="flex items-center gap-1 px-2 py-1 rounded hover:bg-slate-200 dark:hover:bg-slate-700">
+            <button onClick={() => uploadRef.current?.click()} className="flex items-center gap-1 px-2 py-1 rounded hover:bg-slate-200 dark:hover:bg-line-soft">
               <FileUp className="w-3.5 h-3.5" /> Open PDF
             </button>
-            <span className="h-4 w-px bg-slate-300 dark:bg-slate-700 mx-0.5" />
-            <button onClick={() => setPageNum((p) => Math.max(1, p - 1))} disabled={pageNum <= 1} className="p-1.5 rounded hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-30" title="Previous Page"><ChevronLeft className="w-3.5 h-3.5" /></button>
+            <span className="h-4 w-px bg-slate-300 dark:bg-line-soft mx-0.5" />
+            <button onClick={() => setPageNum((p) => Math.max(1, p - 1))} disabled={pageNum <= 1} className="p-1.5 rounded hover:bg-slate-200 dark:hover:bg-line-soft disabled:opacity-30" title="Previous Page"><ChevronLeft className="w-3.5 h-3.5" /></button>
             <span className="font-mono tabular-nums px-1">{pageNum} / {pageCount}</span>
-            <button onClick={() => setPageNum((p) => Math.min(pageCount, p + 1))} disabled={pageNum >= pageCount} className="p-1.5 rounded hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-30" title="Next Page"><ChevronRight className="w-3.5 h-3.5" /></button>
-            <span className="h-4 w-px bg-slate-300 dark:bg-slate-700 mx-0.5" />
-            <button onClick={async () => { if (!pdfBytes) return; await loadBytes(await rotatePdfPage(pdfBytes, pageNum, 90)); }} className="flex items-center gap-1 px-2 py-1 rounded hover:bg-slate-200 dark:hover:bg-slate-700" title="Rotate 90°"><RotateCw className="w-3.5 h-3.5" /> Rotate</button>
-            <button onClick={async () => { if (!pdfBytes || pageNum <= 1) return; await loadBytes(await reorderPdfPage(pdfBytes, pageNum, pageNum - 1)); setPageNum((p) => p - 1); }} className="p-1.5 rounded hover:bg-slate-200 dark:hover:bg-slate-700" title="Move Page Up"><ArrowUp className="w-3.5 h-3.5" /></button>
-            <button onClick={async () => { if (!pdfBytes || pageNum >= pageCount) return; await loadBytes(await reorderPdfPage(pdfBytes, pageNum, pageNum + 1)); setPageNum((p) => p + 1); }} className="p-1.5 rounded hover:bg-slate-200 dark:hover:bg-slate-700" title="Move Page Down"><ArrowDown className="w-3.5 h-3.5" /></button>
+            <button onClick={() => setPageNum((p) => Math.min(pageCount, p + 1))} disabled={pageNum >= pageCount} className="p-1.5 rounded hover:bg-slate-200 dark:hover:bg-line-soft disabled:opacity-30" title="Next Page"><ChevronRight className="w-3.5 h-3.5" /></button>
+            <span className="h-4 w-px bg-slate-300 dark:bg-line-soft mx-0.5" />
+            <button onClick={async () => { if (!pdfBytes) return; await loadBytes(await rotatePdfPage(pdfBytes, pageNum, 90)); }} className="flex items-center gap-1 px-2 py-1 rounded hover:bg-slate-200 dark:hover:bg-line-soft" title="Rotate 90°"><RotateCw className="w-3.5 h-3.5" /> Rotate</button>
+            <button onClick={async () => { if (!pdfBytes || pageNum <= 1) return; await loadBytes(await reorderPdfPage(pdfBytes, pageNum, pageNum - 1)); setPageNum((p) => p - 1); }} className="p-1.5 rounded hover:bg-slate-200 dark:hover:bg-line-soft" title="Move Page Up"><ArrowUp className="w-3.5 h-3.5" /></button>
+            <button onClick={async () => { if (!pdfBytes || pageNum >= pageCount) return; await loadBytes(await reorderPdfPage(pdfBytes, pageNum, pageNum + 1)); setPageNum((p) => p + 1); }} className="p-1.5 rounded hover:bg-slate-200 dark:hover:bg-line-soft" title="Move Page Down"><ArrowDown className="w-3.5 h-3.5" /></button>
             <button onClick={async () => { if (!pdfBytes) return; try { await loadBytes(await deletePdfPage(pdfBytes, pageNum)); } catch (err) { onToast(err instanceof Error ? err.message : 'Cannot delete page.'); } }} className="p-1.5 rounded hover:bg-rose-100 text-slate-600 hover:text-rose-700" title="Delete Page"><Trash2 className="w-3.5 h-3.5" /></button>
-            <span className="h-4 w-px bg-slate-300 dark:bg-slate-700 mx-0.5" />
-            <button onClick={() => setScale((s) => Math.max(0.7, Number((s - 0.1).toFixed(2))))} className="p-1.5 rounded hover:bg-slate-200 dark:hover:bg-slate-700" title="Zoom Out"><ZoomOut className="w-3.5 h-3.5" /></button>
+            <span className="h-4 w-px bg-slate-300 dark:bg-line-soft mx-0.5" />
+            <button onClick={() => setScale((s) => Math.max(0.7, Number((s - 0.1).toFixed(2))))} className="p-1.5 rounded hover:bg-slate-200 dark:hover:bg-line-soft" title="Zoom Out"><ZoomOut className="w-3.5 h-3.5" /></button>
             <span className="font-mono tabular-nums w-10 text-center">{Math.round(scale * 100)}%</span>
-            <button onClick={() => setScale((s) => Math.min(2.0, Number((s + 0.1).toFixed(2))))} className="p-1.5 rounded hover:bg-slate-200 dark:hover:bg-slate-700" title="Zoom In"><ZoomIn className="w-3.5 h-3.5" /></button>
-            <button onClick={() => void handlePrint()} className="ml-auto flex items-center gap-1 px-2.5 py-1 rounded border border-slate-300 dark:border-slate-700 hover:bg-slate-200 dark:hover:bg-slate-700"><Printer className="w-3.5 h-3.5" /> Print</button>
+            <button onClick={() => setScale((s) => Math.min(2.0, Number((s + 0.1).toFixed(2))))} className="p-1.5 rounded hover:bg-slate-200 dark:hover:bg-line-soft" title="Zoom In"><ZoomIn className="w-3.5 h-3.5" /></button>
+            <button onClick={() => void handlePrint()} className="ml-auto flex items-center gap-1 px-2.5 py-1 rounded border border-slate-300 dark:border-line hover:bg-slate-200 dark:hover:bg-line-soft"><Printer className="w-3.5 h-3.5" /> Print</button>
           </>
         )}
 
         {ribbonTab === 'insert' && (
           <>
-            <button onClick={() => handleRegenerateBlankPage()} className="flex items-center gap-1 px-2 py-1 rounded hover:bg-slate-200 dark:hover:bg-slate-700">
+            <button onClick={() => handleRegenerateBlankPage()} className="flex items-center gap-1 px-2 py-1 rounded hover:bg-slate-200 dark:hover:bg-line-soft">
               <FilePlus2 className="w-3.5 h-3.5" /> Blank Page
             </button>
-            <button onClick={() => mergeRef.current?.click()} className="flex items-center gap-1 px-2 py-1 rounded hover:bg-slate-200 dark:hover:bg-slate-700">
+            <button onClick={() => mergeRef.current?.click()} className="flex items-center gap-1 px-2 py-1 rounded hover:bg-slate-200 dark:hover:bg-line-soft">
               <Layers className="w-3.5 h-3.5" /> Merge PDFs
             </button>
-            <button onClick={() => setActiveTool('note')} className={`flex items-center gap-1 px-2 py-1 rounded ${activeTool === 'note' ? 'bg-[#0B8CD0] text-white font-semibold' : 'hover:bg-slate-200 dark:hover:bg-slate-700'}`}>
+            <button onClick={() => setActiveTool('note')} className={`flex items-center gap-1 px-2 py-1 rounded ${activeTool === 'note' ? 'bg-[#0B8CD0] text-white font-semibold' : 'hover:bg-slate-200 dark:hover:bg-line-soft'}`}>
               <Type className="w-3.5 h-3.5" /> Text Note
             </button>
-            <span className="h-4 w-px bg-slate-300 dark:bg-slate-700 mx-0.5" />
+            <span className="h-4 w-px bg-slate-300 dark:bg-line-soft mx-0.5" />
             <select
               aria-label="Visual stamp preset"
               value={stampPresetIdx}
               onChange={(e) => setStampPresetIdx(Number(e.target.value))}
-              className="px-1.5 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#120C34]"
+              className="px-1.5 py-1 rounded border border-slate-300 dark:border-line bg-white dark:bg-card"
             >
               {PDF_QUICK_STAMPS.map((st, idx) => (
                 <option key={st.label} value={idx}>{st.label}</option>
               ))}
             </select>
-            <button onClick={() => setActiveTool('stamp')} className={`flex items-center gap-1 px-2 py-1 rounded ${activeTool === 'stamp' ? 'bg-[#0B8CD0] text-white font-semibold' : 'hover:bg-slate-200 dark:hover:bg-slate-700'}`}>
+            <button onClick={() => setActiveTool('stamp')} className={`flex items-center gap-1 px-2 py-1 rounded ${activeTool === 'stamp' ? 'bg-[#0B8CD0] text-white font-semibold' : 'hover:bg-slate-200 dark:hover:bg-line-soft'}`}>
               <Stamp className="w-3.5 h-3.5" /> Place Stamp
             </button>
-            <span className="h-4 w-px bg-slate-300 dark:bg-slate-700 mx-0.5" />
+            <span className="h-4 w-px bg-slate-300 dark:bg-line-soft mx-0.5" />
             <input
               value={watermarkText}
               onChange={(e) => setWatermarkText(e.target.value)}
               placeholder="Watermark text"
-              className="w-28 px-1.5 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#120C34]"
+              className="w-28 px-1.5 py-1 rounded border border-slate-300 dark:border-line bg-white dark:bg-card"
             />
             <ColorPalettePopover
               title="Watermark Color"
@@ -607,13 +607,13 @@ export function CortexaPdf({ actor, org, doc, onDocUpdated, onDocCreated, onToas
 
         {ribbonTab === 'layout' && (
           <>
-            <div className="inline-flex rounded border border-slate-300 dark:border-slate-700 overflow-hidden">
+            <div className="inline-flex rounded border border-slate-300 dark:border-line overflow-hidden">
               <button
                 onClick={() => {
                   setOrientation('portrait');
                   if (!payload.inlinePdfBase64) void handleRegenerateBlankPage(paperSize, 'portrait');
                 }}
-                className={`flex items-center gap-1 px-2.5 py-1 ${orientation === 'portrait' ? 'bg-[#0B8CD0] text-white font-semibold' : 'bg-white dark:bg-[#120C34]'}`}
+                className={`flex items-center gap-1 px-2.5 py-1 ${orientation === 'portrait' ? 'bg-[#0B8CD0] text-white font-semibold' : 'bg-white dark:bg-card'}`}
               >
                 <RectangleVertical className="w-3.5 h-3.5" /> Portrait
               </button>
@@ -622,7 +622,7 @@ export function CortexaPdf({ actor, org, doc, onDocUpdated, onDocCreated, onToas
                   setOrientation('landscape');
                   if (!payload.inlinePdfBase64) void handleRegenerateBlankPage(paperSize, 'landscape');
                 }}
-                className={`flex items-center gap-1 px-2.5 py-1 ${orientation === 'landscape' ? 'bg-[#0B8CD0] text-white font-semibold' : 'bg-white dark:bg-[#120C34]'}`}
+                className={`flex items-center gap-1 px-2.5 py-1 ${orientation === 'landscape' ? 'bg-[#0B8CD0] text-white font-semibold' : 'bg-white dark:bg-card'}`}
               >
                 <RectangleHorizontal className="w-3.5 h-3.5" /> Landscape
               </button>
@@ -635,26 +635,26 @@ export function CortexaPdf({ actor, org, doc, onDocUpdated, onDocCreated, onToas
                 setPaperSize(next);
                 if (!payload.inlinePdfBase64) void handleRegenerateBlankPage(next, orientation);
               }}
-              className="px-1.5 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#120C34]"
+              className="px-1.5 py-1 rounded border border-slate-300 dark:border-line bg-white dark:bg-card"
             >
               {PAPER_SIZE_LIST.map((p) => (
                 <option key={p.id} value={p.id}>{p.label}</option>
               ))}
             </select>
-            <span className="h-4 w-px bg-slate-300 dark:bg-slate-700 mx-0.5" />
+            <span className="h-4 w-px bg-slate-300 dark:bg-line-soft mx-0.5" />
             <select
               aria-label="Ruler unit ribbon"
               value={rulerUnit}
               onChange={(e) => setRulerUnit(e.target.value as 'cm' | 'in')}
-              className="px-1.5 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#120C34]"
+              className="px-1.5 py-1 rounded border border-slate-300 dark:border-line bg-white dark:bg-card"
             >
               <option value="cm">Ruler: cm</option>
               <option value="in">Ruler: in</option>
             </select>
-            <button onClick={() => setShowRuler((v) => !v)} className={`flex items-center gap-1 px-2 py-1 rounded ${showRuler ? 'bg-[#0B8CD0]/20 text-[#0B8CD0] font-semibold' : 'hover:bg-slate-200 dark:hover:bg-slate-700'}`}>
+            <button onClick={() => setShowRuler((v) => !v)} className={`flex items-center gap-1 px-2 py-1 rounded ${showRuler ? 'bg-[#0B8CD0]/20 text-[#0B8CD0] font-semibold' : 'hover:bg-slate-200 dark:hover:bg-line-soft'}`}>
               <Ruler className="w-3.5 h-3.5" /> Rulers
             </button>
-            <button onClick={() => handleRegenerateBlankPage()} className="px-2.5 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#120C34] hover:border-[#0B8CD0]">
+            <button onClick={() => handleRegenerateBlankPage()} className="px-2.5 py-1 rounded border border-slate-300 dark:border-line bg-white dark:bg-card hover:border-[#0B8CD0]">
               Regenerate Blank Page
             </button>
           </>
@@ -666,7 +666,7 @@ export function CortexaPdf({ actor, org, doc, onDocUpdated, onDocCreated, onToas
               aria-label="Annotation font"
               value={annotFont}
               onChange={(e) => setAnnotFont(e.target.value)}
-              className="px-1.5 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#120C34] max-w-[138px]"
+              className="px-1.5 py-1 rounded border border-slate-300 dark:border-line bg-white dark:bg-card max-w-[138px]"
             >
               {(['Classic Serif', 'Modern Sans-Serif', 'Monospace'] as const).map((cat) => (
                 <optgroup key={cat} label={cat}>
@@ -680,7 +680,7 @@ export function CortexaPdf({ actor, org, doc, onDocUpdated, onDocCreated, onToas
               aria-label="Annotation size"
               value={annotSize}
               onChange={(e) => setAnnotSize(Number(e.target.value))}
-              className="px-1.5 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#120C34] w-16 tabular-nums"
+              className="px-1.5 py-1 rounded border border-slate-300 dark:border-line bg-white dark:bg-card w-16 tabular-nums"
             >
               {[8, 9, 10, 11, 12, 14, 16, 18, 20, 24].map((sz) => (
                 <option key={sz} value={sz}>{sz}pt</option>
@@ -711,11 +711,11 @@ export function CortexaPdf({ actor, org, doc, onDocUpdated, onDocCreated, onToas
                 </span>
               }
             />
-            <span className="h-4 w-px bg-slate-300 dark:bg-slate-700 mx-0.5" />
-            <button onClick={() => setActiveTool('highlight')} className={`flex items-center gap-1 px-2 py-1 rounded ${activeTool === 'highlight' ? 'bg-amber-200 text-amber-950 font-semibold' : 'hover:bg-slate-200 dark:hover:bg-slate-700'}`}><Highlighter className="w-3.5 h-3.5" /> Highlight</button>
-            <button onClick={() => setActiveTool('note')} className={`px-2 py-1 rounded ${activeTool === 'note' ? 'bg-[#0B8CD0] text-white font-semibold' : 'hover:bg-slate-200 dark:hover:bg-slate-700'}`}>Text Note</button>
-            <button onClick={() => setActiveTool('stamp')} className={`flex items-center gap-1 px-2 py-1 rounded ${activeTool === 'stamp' ? 'bg-[#0B8CD0] text-white font-semibold' : 'hover:bg-slate-200 dark:hover:bg-slate-700'}`}><Stamp className="w-3.5 h-3.5" /> Stamp</button>
-            <button onClick={() => setActiveTool('redact')} className={`flex items-center gap-1 px-2 py-1 rounded ${activeTool === 'redact' ? 'bg-slate-900 text-white font-semibold' : 'hover:bg-slate-200 dark:hover:bg-slate-700'}`}><Eraser className="w-3.5 h-3.5" /> True Redact</button>
+            <span className="h-4 w-px bg-slate-300 dark:bg-line-soft mx-0.5" />
+            <button onClick={() => setActiveTool('highlight')} className={`flex items-center gap-1 px-2 py-1 rounded ${activeTool === 'highlight' ? 'bg-amber-200 text-amber-950 font-semibold' : 'hover:bg-slate-200 dark:hover:bg-line-soft'}`}><Highlighter className="w-3.5 h-3.5" /> Highlight</button>
+            <button onClick={() => setActiveTool('note')} className={`px-2 py-1 rounded ${activeTool === 'note' ? 'bg-[#0B8CD0] text-white font-semibold' : 'hover:bg-slate-200 dark:hover:bg-line-soft'}`}>Text Note</button>
+            <button onClick={() => setActiveTool('stamp')} className={`flex items-center gap-1 px-2 py-1 rounded ${activeTool === 'stamp' ? 'bg-[#0B8CD0] text-white font-semibold' : 'hover:bg-slate-200 dark:hover:bg-line-soft'}`}><Stamp className="w-3.5 h-3.5" /> Stamp</button>
+            <button onClick={() => setActiveTool('redact')} className={`flex items-center gap-1 px-2 py-1 rounded ${activeTool === 'redact' ? 'bg-slate-900 text-white font-semibold' : 'hover:bg-slate-200 dark:hover:bg-line-soft'}`}><Eraser className="w-3.5 h-3.5" /> True Redact</button>
             {redactionRects.length > 0 && (
               <button onClick={handleApplyTrueRedaction} className="px-2.5 py-1 rounded bg-rose-700 text-white font-semibold">
                 Apply {redactionRects.length} Redaction(s)
@@ -726,56 +726,56 @@ export function CortexaPdf({ actor, org, doc, onDocUpdated, onDocCreated, onToas
 
         {ribbonTab === 'review' && (
           <>
-            <button onClick={() => compareRef.current?.click()} className="flex items-center gap-1 px-2.5 py-1 rounded hover:bg-slate-200 dark:hover:bg-slate-700">
+            <button onClick={() => compareRef.current?.click()} className="flex items-center gap-1 px-2.5 py-1 rounded hover:bg-slate-200 dark:hover:bg-line-soft">
               <GitCompare className="w-3.5 h-3.5" /> Compare PDF
             </button>
-            <button onClick={handleToggleReadAloud} className={`flex items-center gap-1 px-2.5 py-1 rounded ${isSpeaking ? 'bg-rose-600 text-white font-semibold' : 'hover:bg-slate-200 dark:hover:bg-slate-700'}`}>
+            <button onClick={handleToggleReadAloud} className={`flex items-center gap-1 px-2.5 py-1 rounded ${isSpeaking ? 'bg-rose-600 text-white font-semibold' : 'hover:bg-slate-200 dark:hover:bg-line-soft'}`}>
               {isSpeaking ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
               {isSpeaking ? 'Stop Reading' : 'Read Aloud'}
             </button>
-            <button onClick={() => setShowStatsModal(true)} className="flex items-center gap-1 px-2.5 py-1 rounded hover:bg-slate-200 dark:hover:bg-slate-700">
+            <button onClick={() => setShowStatsModal(true)} className="flex items-center gap-1 px-2.5 py-1 rounded hover:bg-slate-200 dark:hover:bg-line-soft">
               <FileText className="w-3.5 h-3.5" /> Word Count
             </button>
-            <button onClick={() => setRightTab('search')} className="flex items-center gap-1 px-2.5 py-1 rounded hover:bg-slate-200 dark:hover:bg-slate-700">
+            <button onClick={() => setRightTab('search')} className="flex items-center gap-1 px-2.5 py-1 rounded hover:bg-slate-200 dark:hover:bg-line-soft">
               <Search className="w-3.5 h-3.5" /> Search Text
             </button>
-            <span className="h-4 w-px bg-slate-300 dark:bg-slate-700 mx-0.5" />
+            <span className="h-4 w-px bg-slate-300 dark:bg-line-soft mx-0.5" />
             
           </>
         )}
 
         {ribbonTab === 'view' && (
           <>
-            <button onClick={() => setShowRuler((v) => !v)} className={`flex items-center gap-1 px-2.5 py-1 rounded ${showRuler ? 'bg-[#0B8CD0]/20 text-[#0B8CD0] font-semibold' : 'hover:bg-slate-200 dark:hover:bg-slate-700'}`}>
+            <button onClick={() => setShowRuler((v) => !v)} className={`flex items-center gap-1 px-2.5 py-1 rounded ${showRuler ? 'bg-[#0B8CD0]/20 text-[#0B8CD0] font-semibold' : 'hover:bg-slate-200 dark:hover:bg-line-soft'}`}>
               <Ruler className="w-3.5 h-3.5" /> Rulers
             </button>
             <select
               aria-label="View ruler unit"
               value={rulerUnit}
               onChange={(e) => setRulerUnit(e.target.value as 'cm' | 'in')}
-              className="px-1.5 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#120C34]"
+              className="px-1.5 py-1 rounded border border-slate-300 dark:border-line bg-white dark:bg-card"
             >
               <option value="cm">cm</option>
               <option value="in">in</option>
             </select>
-            <span className="h-4 w-px bg-slate-300 dark:bg-slate-700 mx-0.5" />
+            <span className="h-4 w-px bg-slate-300 dark:bg-line-soft mx-0.5" />
             <span className="text-[11px] text-slate-500">Zoom:</span>
             {[75, 100, 125, 150].map((pct) => (
               <button
                 key={pct}
                 onClick={() => setScale(pct / 100)}
-                className={`px-2 py-1 rounded tabular-nums ${Math.round(scale * 100) === pct ? 'bg-[#0B8CD0] text-white font-semibold' : 'hover:bg-slate-200 dark:hover:bg-slate-700'}`}
+                className={`px-2 py-1 rounded tabular-nums ${Math.round(scale * 100) === pct ? 'bg-[#0B8CD0] text-white font-semibold' : 'hover:bg-slate-200 dark:hover:bg-line-soft'}`}
               >
                 {pct}%
               </button>
             ))}
-            <span className="h-4 w-px bg-slate-300 dark:bg-slate-700 mx-0.5" />
+            <span className="h-4 w-px bg-slate-300 dark:bg-line-soft mx-0.5" />
             <span className="text-[11px] text-slate-500">Sidebar:</span>
             {([['tools', 'Tools'], ['search', 'Search'], ['forms', 'Forms']] as const).map(([k, lbl]) => (
               <button
                 key={k}
                 onClick={() => setRightTab(k)}
-                className={`px-2 py-1 rounded ${rightTab === k ? 'bg-[#0B8CD0]/15 text-[#0B8CD0] font-semibold' : 'hover:bg-slate-200 dark:hover:bg-slate-700'}`}
+                className={`px-2 py-1 rounded ${rightTab === k ? 'bg-[#0B8CD0]/15 text-[#0B8CD0] font-semibold' : 'hover:bg-slate-200 dark:hover:bg-line-soft'}`}
               >
                 {lbl}
               </button>
@@ -785,24 +785,24 @@ export function CortexaPdf({ actor, org, doc, onDocUpdated, onDocCreated, onToas
 
         {ribbonTab === 'tools' && (
           <>
-            <button onClick={() => setRightTab('tools')} className="flex items-center gap-1 px-2.5 py-1 rounded hover:bg-slate-200 dark:hover:bg-slate-700">
+            <button onClick={() => setRightTab('tools')} className="flex items-center gap-1 px-2.5 py-1 rounded hover:bg-slate-200 dark:hover:bg-line-soft">
               <Scissors className="w-3.5 h-3.5" /> Split &amp; Extract
             </button>
-            <button onClick={() => mergeRef.current?.click()} className="flex items-center gap-1 px-2.5 py-1 rounded hover:bg-slate-200 dark:hover:bg-slate-700">
+            <button onClick={() => mergeRef.current?.click()} className="flex items-center gap-1 px-2.5 py-1 rounded hover:bg-slate-200 dark:hover:bg-line-soft">
               <FilePlus2 className="w-3.5 h-3.5" /> Merge PDFs
             </button>
             
-            <button onClick={() => setRightTab('forms')} className="flex items-center gap-1 px-2.5 py-1 rounded hover:bg-slate-200 dark:hover:bg-slate-700">
+            <button onClick={() => setRightTab('forms')} className="flex items-center gap-1 px-2.5 py-1 rounded hover:bg-slate-200 dark:hover:bg-line-soft">
               Fillable Forms ({formFields.length})
             </button>
-            <span className="h-4 w-px bg-slate-300 dark:bg-slate-700 mx-0.5" />
-            <button onClick={handleExportPdf} className="flex items-center gap-1 px-2.5 py-1 rounded hover:bg-slate-200 dark:hover:bg-slate-700">
+            <span className="h-4 w-px bg-slate-300 dark:bg-line-soft mx-0.5" />
+            <button onClick={handleExportPdf} className="flex items-center gap-1 px-2.5 py-1 rounded hover:bg-slate-200 dark:hover:bg-line-soft">
               <Download className="w-3.5 h-3.5" /> Export PDF
             </button>
-            <button onClick={handleExportPng} className="flex items-center gap-1 px-2.5 py-1 rounded hover:bg-slate-200 dark:hover:bg-slate-700">
+            <button onClick={handleExportPng} className="flex items-center gap-1 px-2.5 py-1 rounded hover:bg-slate-200 dark:hover:bg-line-soft">
               <ImageIcon className="w-3.5 h-3.5" /> Export PNG
             </button>
-            <button onClick={() => setShowSaveAs(true)} className="flex items-center gap-1 px-2.5 py-1 rounded hover:bg-slate-200 dark:hover:bg-slate-700">
+            <button onClick={() => setShowSaveAs(true)} className="flex items-center gap-1 px-2.5 py-1 rounded hover:bg-slate-200 dark:hover:bg-line-soft">
               <Copy className="w-3.5 h-3.5" /> Save As...
             </button>
           </>
@@ -834,7 +834,7 @@ export function CortexaPdf({ actor, org, doc, onDocUpdated, onDocCreated, onToas
                 />
               )}
               <div className="flex-1 p-6 flex flex-col items-center gap-4">
-                <div className="text-[11px] font-mono text-slate-500 dark:text-slate-400">
+                <div className="text-[11px] font-mono text-slate-500 dark:text-ink-soft">
                   {paperSize} · {orientation} · {dims.widthMm} × {dims.heightMm} mm · {dims.widthIn} × {dims.heightIn} in · {Math.round(scale * 100)}%
                 </div>
                 <div className="flex items-start">
@@ -852,7 +852,7 @@ export function CortexaPdf({ actor, org, doc, onDocUpdated, onDocCreated, onToas
                     onMouseDown={handleCanvasPointerDown}
                     onMouseMove={handleCanvasPointerMove}
                     onMouseUp={handleCanvasPointerUp}
-                    className={`relative shadow-sm border border-slate-300 dark:border-slate-700 bg-white select-none ${
+                    className={`relative shadow-sm border border-slate-300 dark:border-line bg-white select-none ${
                       activeTool === 'redact' ? 'cursor-crosshair' : activeTool !== 'view' ? 'cursor-pointer' : ''
                     }`}
                   >
@@ -918,7 +918,7 @@ export function CortexaPdf({ actor, org, doc, onDocUpdated, onDocCreated, onToas
                 </div>
 
           {compareDiff && (
-            <div className="max-w-3xl w-full bg-white dark:bg-[#120C34] border border-slate-200 dark:border-slate-700 rounded-lg p-4 space-y-2">
+            <div className="max-w-3xl w-full bg-white dark:bg-card border border-slate-200 dark:border-line rounded-lg p-4 space-y-2">
               <div className="flex items-center justify-between text-xs font-semibold">
                 <span>PDF Text Comparison</span>
                 <button onClick={() => setCompareDiff(null)}><X className="w-3.5 h-3.5" /></button>
@@ -938,8 +938,8 @@ export function CortexaPdf({ actor, org, doc, onDocUpdated, onDocCreated, onToas
         })()}
 
         {/* Right PDF Utility Sidebar */}
-        <aside className="hidden md:flex flex-col w-72 shrink-0 border-l border-slate-200 dark:border-slate-800 bg-white dark:bg-[#120C34]">
-          <div className="grid grid-cols-4 border-b border-slate-200 dark:border-slate-800 text-[11px] font-medium">
+        <aside className="hidden md:flex flex-col w-72 shrink-0 border-l border-slate-200 dark:border-line bg-white dark:bg-card">
+          <div className="grid grid-cols-4 border-b border-slate-200 dark:border-line text-[11px] font-medium">
             {([['tools', 'Tools'], ['search', 'Search'], ['forms', 'Forms']] as const).map(([k, lbl]) => (
               <button
                 key={k}
@@ -954,12 +954,12 @@ export function CortexaPdf({ actor, org, doc, onDocUpdated, onDocCreated, onToas
             {rightTab === 'tools' && (
               <>
                 <div className="space-y-2">
-                  <div className="font-semibold text-[#170F42] dark:text-[#F4F1E8]">Page Setup &amp; Ruler</div>
+                  <div className="font-semibold text-[#170F42] dark:text-ink">Page Setup &amp; Ruler</div>
                   <select
                     aria-label="PDF paper size"
                     value={paperSize}
                     onChange={(e) => setPaperSize(e.target.value as PaperSizeId)}
-                    className="w-full px-2 py-1.5 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#170F42]"
+                    className="w-full px-2 py-1.5 rounded border border-slate-300 dark:border-line bg-white dark:bg-card"
                   >
                     {PAPER_SIZE_LIST.map((p) => (
                       <option key={p.id} value={p.id}>{p.label}</option>
@@ -970,7 +970,7 @@ export function CortexaPdf({ actor, org, doc, onDocUpdated, onDocCreated, onToas
                       aria-label="PDF orientation"
                       value={orientation}
                       onChange={(e) => setOrientation(e.target.value as 'portrait' | 'landscape')}
-                      className="px-2 py-1.5 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#170F42]"
+                      className="px-2 py-1.5 rounded border border-slate-300 dark:border-line bg-white dark:bg-card"
                     >
                       <option value="portrait">Portrait</option>
                       <option value="landscape">Landscape</option>
@@ -979,7 +979,7 @@ export function CortexaPdf({ actor, org, doc, onDocUpdated, onDocCreated, onToas
                       aria-label="Ruler unit"
                       value={rulerUnit}
                       onChange={(e) => setRulerUnit(e.target.value as 'cm' | 'in')}
-                      className="px-2 py-1.5 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#170F42]"
+                      className="px-2 py-1.5 rounded border border-slate-300 dark:border-line bg-white dark:bg-card"
                     >
                       <option value="cm">Ruler: cm</option>
                       <option value="in">Ruler: in</option>
@@ -1001,14 +1001,14 @@ export function CortexaPdf({ actor, org, doc, onDocUpdated, onDocCreated, onToas
                       await loadBytes(starter);
                       onToast(`Generated ${paperSize} ${orientation} page using ${annotFont}.`);
                     }}
-                    className="w-full py-1.5 rounded border border-slate-300 dark:border-slate-700 font-medium hover:bg-slate-50 dark:hover:bg-slate-800"
+                    className="w-full py-1.5 rounded border border-slate-300 dark:border-line font-medium hover:bg-slate-50 dark:hover:bg-line-soft"
                   >
                     Regenerate Blank Page
                   </button>
                 </div>
 
-                <div className="space-y-2 pt-3 border-t border-slate-200 dark:border-slate-800">
-                  <div className="font-semibold flex items-center gap-1.5 text-[#170F42] dark:text-[#F4F1E8]"><Stamp className="w-3.5 h-3.5 text-[#0B8CD0]" /> Quick Visual Stamps</div>
+                <div className="space-y-2 pt-3 border-t border-slate-200 dark:border-line">
+                  <div className="font-semibold flex items-center gap-1.5 text-[#170F42] dark:text-ink"><Stamp className="w-3.5 h-3.5 text-[#0B8CD0]" /> Quick Visual Stamps</div>
                   <div className="grid grid-cols-2 gap-1.5">
                     {PDF_QUICK_STAMPS.map((st, idx) => (
                       <button
@@ -1029,14 +1029,14 @@ export function CortexaPdf({ actor, org, doc, onDocUpdated, onDocCreated, onToas
                   </div>
                 </div>
 
-                <div className="space-y-2 pt-3 border-t border-slate-200 dark:border-slate-800">
-                  <div className="font-semibold flex items-center gap-1.5 text-[#170F42] dark:text-[#F4F1E8]"><Scissors className="w-3.5 h-3.5 text-[#0B8CD0]" /> Split &amp; Extract</div>
-                  <input value={splitSpec} onChange={(e) => setSplitSpec(e.target.value)} placeholder="e.g. 1-2, 4" className="w-full px-2.5 py-1.5 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#170F42]" />
+                <div className="space-y-2 pt-3 border-t border-slate-200 dark:border-line">
+                  <div className="font-semibold flex items-center gap-1.5 text-[#170F42] dark:text-ink"><Scissors className="w-3.5 h-3.5 text-[#0B8CD0]" /> Split &amp; Extract</div>
+                  <input value={splitSpec} onChange={(e) => setSplitSpec(e.target.value)} placeholder="e.g. 1-2, 4" className="w-full px-2.5 py-1.5 rounded border border-slate-300 dark:border-line bg-white dark:bg-card" />
                   <button onClick={handleSplitExtract} className="w-full py-1.5 rounded bg-[#170F42] text-[#F4F1E8] font-medium">Extract Pages</button>
                 </div>
 
-                <div className="space-y-2 pt-3 border-t border-slate-200 dark:border-slate-800">
-                  <div className="font-semibold flex items-center justify-between text-[#170F42] dark:text-[#F4F1E8]">
+                <div className="space-y-2 pt-3 border-t border-slate-200 dark:border-line">
+                  <div className="font-semibold flex items-center justify-between text-[#170F42] dark:text-ink">
                     <span className="flex items-center gap-1.5"><Layers className="w-3.5 h-3.5 text-[#0B8CD0]" /> Apply Watermark</span>
                     <ColorPalettePopover
                       title="Watermark Color"
@@ -1047,24 +1047,24 @@ export function CortexaPdf({ actor, org, doc, onDocUpdated, onDocCreated, onToas
                       trigger={<span className="w-4 h-4 rounded-sm border border-slate-400 block" style={{ backgroundColor: watermarkColor }} />}
                     />
                   </div>
-                  <input value={watermarkText} onChange={(e) => setWatermarkText(e.target.value)} className="w-full px-2.5 py-1.5 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#170F42]" />
+                  <input value={watermarkText} onChange={(e) => setWatermarkText(e.target.value)} className="w-full px-2.5 py-1.5 rounded border border-slate-300 dark:border-line bg-white dark:bg-card" />
                   <button
                     onClick={async () => {
                       if (!pdfBytes) return;
                       await loadBytes(await applyPdfWatermark(pdfBytes, watermarkText, watermarkColor));
                       onToast(`Watermark "${watermarkText}" applied.`);
                     }}
-                    className="w-full py-1.5 rounded border border-slate-300 dark:border-slate-700 font-medium"
+                    className="w-full py-1.5 rounded border border-slate-300 dark:border-line font-medium"
                   >
                     Stamp Watermark
                   </button>
                 </div>
 
-                <div className="space-y-1.5 pt-3 border-t border-slate-200 dark:border-slate-800">
+                <div className="space-y-1.5 pt-3 border-t border-slate-200 dark:border-line">
                   <div className="font-semibold">Zoom ({Math.round(scale * 100)}%)</div>
                   <input type="range" min={0.75} max={1.8} step={0.1} value={scale} onChange={(e) => setScale(Number(e.target.value))} className="w-full" />
                 </div>
-                <div className="p-2.5 rounded border border-slate-200 dark:border-slate-700 text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed">
+                <div className="p-2.5 rounded border border-slate-200 dark:border-line text-[11px] text-slate-600 dark:text-ink-soft leading-relaxed">
                   <strong>Signature Notice:</strong> Visual approval stamps record workflow approval metadata. Cryptographic X.509 certificate signing requires a dedicated HSM / PKI signing service.
                 </div>
               </>
@@ -1072,14 +1072,14 @@ export function CortexaPdf({ actor, org, doc, onDocUpdated, onDocCreated, onToas
 
             {rightTab === 'search' && (
               <div className="space-y-2">
-                <div className="flex items-center gap-1.5 border border-slate-300 dark:border-slate-700 rounded px-2 py-1">
+                <div className="flex items-center gap-1.5 border border-slate-300 dark:border-line rounded px-2 py-1">
                   <Search className="w-3.5 h-3.5 text-slate-400" />
                   <input value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} placeholder="Search PDF text..." className="flex-1 bg-transparent focus:outline-none" />
                 </div>
                 {searchHits.map((h, i) => (
-                  <button key={i} onClick={() => setPageNum(h.page)} className="w-full text-left p-2 rounded border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800">
+                  <button key={i} onClick={() => setPageNum(h.page)} className="w-full text-left p-2 rounded border border-slate-200 dark:border-line hover:bg-slate-50 dark:hover:bg-line-soft">
                     <div className="font-semibold text-[#0B8CD0]">Page {h.page}</div>
-                    <p className="text-[11px] text-slate-600 dark:text-slate-300 mt-0.5">{h.snippet}</p>
+                    <p className="text-[11px] text-slate-600 dark:text-ink-soft mt-0.5">{h.snippet}</p>
                   </button>
                 ))}
                 {searchQuery && !searchHits.length && <p className="text-slate-500">No text matches found.</p>}
@@ -1095,7 +1095,7 @@ export function CortexaPdf({ actor, org, doc, onDocUpdated, onDocCreated, onToas
                   <>
                     {formFields.map((f) => (
                       <label key={f.name} className="block space-y-1">
-                        <span className="font-medium text-slate-600 dark:text-slate-300">{f.name}</span>
+                        <span className="font-medium text-slate-600 dark:text-ink-soft">{f.name}</span>
                         {f.type === 'checkbox' ? (
                           <input
                             type="checkbox"
@@ -1106,7 +1106,7 @@ export function CortexaPdf({ actor, org, doc, onDocUpdated, onDocCreated, onToas
                           <input
                             value={formValues[f.name] || ''}
                             onChange={(e) => setFormValues((v) => ({ ...v, [f.name]: e.target.value }))}
-                            className="w-full px-2 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#170F42]"
+                            className="w-full px-2 py-1 rounded border border-slate-300 dark:border-line bg-white dark:bg-card"
                           />
                         )}
                       </label>
@@ -1132,36 +1132,36 @@ export function CortexaPdf({ actor, org, doc, onDocUpdated, onDocCreated, onToas
       </div>
 
       {/* Status Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-1.5 bg-[#F4F1E8] dark:bg-[#170F42] border-t border-slate-200 dark:border-slate-800 text-[11px] font-mono text-slate-600 dark:text-slate-300">
+      <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-1.5 bg-white dark:bg-card border-t border-slate-200 dark:border-line text-[11px] font-mono text-slate-600 dark:text-ink-soft">
         <div className="flex items-center gap-3 tabular-nums">
           <span>Page {pageNum} / {pageCount}</span>
           <span className="hidden sm:inline">· {paperSize} {pageDims.widthMm}×{pageDims.heightMm} mm ({orientation})</span>
           <span className="hidden md:inline">· {docStats.words} words</span>
         </div>
         <div className="flex items-center gap-2">
-          <button onClick={() => setScale((s) => Math.max(0.7, Number((s - 0.1).toFixed(2))))} title="Zoom Out" className="p-0.5 rounded hover:bg-slate-200 dark:hover:bg-slate-700"><ZoomOut className="w-3.5 h-3.5" /></button>
+          <button onClick={() => setScale((s) => Math.max(0.7, Number((s - 0.1).toFixed(2))))} title="Zoom Out" className="p-0.5 rounded hover:bg-slate-200 dark:hover:bg-line-soft"><ZoomOut className="w-3.5 h-3.5" /></button>
           <span className="tabular-nums w-10 text-center">{Math.round(scale * 100)}%</span>
-          <button onClick={() => setScale((s) => Math.min(2.0, Number((s + 0.1).toFixed(2))))} title="Zoom In" className="p-0.5 rounded hover:bg-slate-200 dark:hover:bg-slate-700"><ZoomIn className="w-3.5 h-3.5" /></button>
+          <button onClick={() => setScale((s) => Math.min(2.0, Number((s + 0.1).toFixed(2))))} title="Zoom In" className="p-0.5 rounded hover:bg-slate-200 dark:hover:bg-line-soft"><ZoomIn className="w-3.5 h-3.5" /></button>
         </div>
       </div>
 
       {/* Word Count / Document Stats Modal */}
       {showStatsModal && (
         <div className="fixed inset-0 z-50 bg-black/45 flex items-center justify-center p-4">
-          <div className="max-w-md w-full bg-white dark:bg-[#120C34] rounded-lg border border-slate-200 dark:border-slate-700 p-5 text-xs space-y-3">
+          <div className="max-w-md w-full bg-white dark:bg-card rounded-lg border border-slate-200 dark:border-line p-5 text-xs space-y-3">
             <div className="flex items-center justify-between">
-              <h3 className="text-sm font-semibold text-[#170F42] dark:text-[#F4F1E8]">PDF Word Count &amp; Statistics</h3>
+              <h3 className="text-sm font-semibold text-[#170F42] dark:text-ink">PDF Word Count &amp; Statistics</h3>
               <button onClick={() => setShowStatsModal(false)}><X className="w-4 h-4 text-slate-400" /></button>
             </div>
             <div className="grid grid-cols-2 gap-2.5 font-mono tabular-nums">
-              <div className="p-2.5 rounded border border-slate-200 dark:border-slate-700"><div className="text-[10px] text-slate-500">PAGES</div><div className="text-base font-semibold">{pageCount}</div></div>
-              <div className="p-2.5 rounded border border-slate-200 dark:border-slate-700"><div className="text-[10px] text-slate-500">WORDS</div><div className="text-base font-semibold">{docStats.words.toLocaleString()}</div></div>
-              <div className="p-2.5 rounded border border-slate-200 dark:border-slate-700"><div className="text-[10px] text-slate-500">CHARACTERS</div><div className="text-base font-semibold">{docStats.characters.toLocaleString()}</div></div>
-              <div className="p-2.5 rounded border border-slate-200 dark:border-slate-700"><div className="text-[10px] text-slate-500">NO SPACES</div><div className="text-base font-semibold">{docStats.charactersNoSpaces.toLocaleString()}</div></div>
-              <div className="p-2.5 rounded border border-slate-200 dark:border-slate-700"><div className="text-[10px] text-slate-500">PARAGRAPHS</div><div className="text-base font-semibold">{docStats.paragraphs}</div></div>
-              <div className="p-2.5 rounded border border-slate-200 dark:border-slate-700"><div className="text-[10px] text-slate-500">READ TIME</div><div className="text-base font-semibold">{docStats.readingTimeMin} min</div></div>
+              <div className="p-2.5 rounded border border-slate-200 dark:border-line"><div className="text-[10px] text-slate-500">PAGES</div><div className="text-base font-semibold">{pageCount}</div></div>
+              <div className="p-2.5 rounded border border-slate-200 dark:border-line"><div className="text-[10px] text-slate-500">WORDS</div><div className="text-base font-semibold">{docStats.words.toLocaleString()}</div></div>
+              <div className="p-2.5 rounded border border-slate-200 dark:border-line"><div className="text-[10px] text-slate-500">CHARACTERS</div><div className="text-base font-semibold">{docStats.characters.toLocaleString()}</div></div>
+              <div className="p-2.5 rounded border border-slate-200 dark:border-line"><div className="text-[10px] text-slate-500">NO SPACES</div><div className="text-base font-semibold">{docStats.charactersNoSpaces.toLocaleString()}</div></div>
+              <div className="p-2.5 rounded border border-slate-200 dark:border-line"><div className="text-[10px] text-slate-500">PARAGRAPHS</div><div className="text-base font-semibold">{docStats.paragraphs}</div></div>
+              <div className="p-2.5 rounded border border-slate-200 dark:border-line"><div className="text-[10px] text-slate-500">READ TIME</div><div className="text-base font-semibold">{docStats.readingTimeMin} min</div></div>
             </div>
-            <div className="flex justify-end pt-2 border-t border-slate-200 dark:border-slate-700">
+            <div className="flex justify-end pt-2 border-t border-slate-200 dark:border-line">
               <button onClick={() => setShowStatsModal(false)} className="px-3 py-1.5 rounded bg-[#0B8CD0] text-white font-semibold">Close</button>
             </div>
           </div>
