@@ -40,9 +40,38 @@ export async function importXlsx(data: ArrayBuffer): Promise<{ workbook: Workboo
       else if (/#,##0/.test(fmt)) Object.assign(st, { format: 'number', decimals });
       sheet.styles[ref] = st;
     }));
+    const rules = (ws as unknown as { dataValidations: { model: Record<string, { type: string; formulae?: (string | number)[] }> } }).dataValidations?.model ?? {};
+    Object.entries(rules).forEach(([ref, v], n) => {
+      const first = String(v.formulae?.[0] ?? '');
+      if (v.type === 'list' && first.startsWith('"')) sheet.validations.push({ id: `val-${n}`, cellRef: ref, type: 'dropdown', options: first.replace(/^"|"$/g, '').split(',') });
+      else if (v.type === 'decimal' || v.type === 'whole') sheet.validations.push({ id: `val-${n}`, cellRef: ref, type: 'number_range', min: Number(v.formulae?.[0]), max: Number(v.formulae?.[1]) });
+    });
+    const joined: typeof sheet.validations = [];
+    for (const v of sheet.validations) {
+      const last = joined[joined.length - 1];
+      const [, from, fromRow, toCol, toRow] = /^([A-Z]+)(\d+)(?::([A-Z]+)(\d+))?$/.exec(last?.cellRef ?? '') ?? [];
+      const [, col, row] = /^([A-Z]+)(\d+)$/.exec(v.cellRef) ?? [];
+      const same = last && from && col === from && (toCol ?? from) === col && Number(row) === Number(toRow ?? fromRow) + 1 && JSON.stringify([v.type, v.options, v.min, v.max]) === JSON.stringify([last.type, last.options, last.min, last.max]);
+      if (same) last.cellRef = `${from}${fromRow}:${col}${row}`; else joined.push(v);
+    }
+    sheet.validations = joined;
+    const conditional = (ws as unknown as { conditionalFormattings?: { ref: string; rules: { type: string; text?: string; formulae?: string[]; style?: { fill?: { bgColor?: { argb?: string } }; font?: { color?: { argb?: string } } } }[] }[] }).conditionalFormattings ?? [];
+    conditional.forEach((c, n) => c.rules.forEach((r, m) => {
+      const cmp = /^\$?[A-Z]+\$?\d+\s*([<>=])\s*"?(.*?)"?$/.exec(r.formulae?.[0] ?? '');
+      const operator = r.type === 'containsText' ? 'contains' : cmp?.[1] === '>' ? 'gt' : cmp?.[1] === '<' ? 'lt' : cmp ? 'eq' : null;
+      const value = r.type === 'containsText' ? r.text ?? /SEARCH\("(.*?)"/.exec(r.formulae?.[0] ?? '')?.[1] ?? '' : cmp?.[2] ?? '';
+      if (operator) sheet.conditionalRules.push({ id: `cond-${n}-${m}`, range: c.ref, operator, value, bgColor: hex(r.style?.fill?.bgColor?.argb) ?? '#FFF3A8', textColor: hex(r.style?.font?.color?.argb) ?? '#111111' });
+    }));
     return sheet;
   });
-  return { workbook: { sheets, activeSheetId: sheets[0].id, namedRanges: {} }, warnings: themed ? ['Some theme colours could not be read. The original file is unchanged in the version history.'] : [] };
+  const namedRanges: Record<string, string> = {};
+  for (const d of (wb.definedNames.model ?? []) as { name: string; ranges: string[] }[]) {
+    if (d.name.startsWith('_') || !d.ranges[0]) continue; // print areas and filters are not names people typed
+    const [sheet, range] = d.ranges[0].replace(/\$/g, '').split('!');
+    const bare = sheet.replace(/^'|'$/g, '');
+    namedRanges[d.name] = bare === sheets[0].name ? range : `${bare}!${range}`;
+  }
+  return { workbook: { sheets, activeSheetId: sheets[0].id, namedRanges }, warnings: themed ? ['Some theme colours could not be read. The original file is unchanged in the version history.'] : [] };
 }
 
 export async function exportXlsx(workbook: WorkbookPayload): Promise<Blob> {
@@ -65,6 +94,26 @@ export async function exportXlsx(workbook: WorkbookPayload): Promise<Blob> {
       else if (st.format === 'number') cell.numFmt = `#,##0${dp}`;
     });
     s.merges?.forEach((m) => ws.mergeCells(m));
+    // Dropdown and number rules, and highlight rules, travel with the file.
+    for (const v of s.validations ?? []) {
+      const rule = v.type === 'dropdown'
+        ? { type: 'list' as const, allowBlank: true, showErrorMessage: true, formulae: [`"${(v.options ?? []).join(',')}"`] }
+        : { type: 'decimal' as const, allowBlank: true, showErrorMessage: true, operator: 'between' as const, formulae: [v.min ?? -1e307, v.max ?? 1e307] };
+      (ws as unknown as { dataValidations: { add(ref: string, r: unknown): void } }).dataValidations.add(v.cellRef, rule);
+    }
+    (s.conditionalRules ?? []).forEach((r, priority) => {
+      const style = { fill: { type: 'pattern' as const, pattern: 'solid' as const, bgColor: { argb: argb(r.bgColor) } }, font: { color: { argb: argb(r.textColor) } } };
+      const first = r.range.split(':')[0];
+      const rule = r.operator === 'contains'
+        ? { type: 'containsText' as const, operator: 'containsText' as const, text: r.value, priority: priority + 1, style }
+        : { type: 'expression' as const, priority: priority + 1, style, formulae: [`${first}${r.operator === 'gt' ? '>' : r.operator === 'lt' ? '<' : '='}${Number.isFinite(Number(r.value)) && r.value.trim() ? r.value : `"${r.value.replace(/"/g, '""')}"`}`] };
+      ws.addConditionalFormatting({ ref: r.range, rules: [rule] });
+    });
+  }
+  // Named ranges, so formulas that use them still work in Excel and LibreOffice.
+  for (const [name, ref] of Object.entries(workbook.namedRanges ?? {})) {
+    const [sheet, range] = ref.includes('!') ? ref.split('!') : [workbook.sheets[0].name, ref];
+    wb.definedNames.add(`'${sheet.replace(/'/g, '')}'!${range.replace(/\$/g, '').replace(/([A-Z]+)(\d+)/g, '$$$1$$$2')}`, name);
   }
   return new Blob([await wb.xlsx.writeBuffer()], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
 }

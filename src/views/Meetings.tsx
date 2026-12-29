@@ -1,3 +1,4 @@
+import { OpenInEditor } from '../components/OpenInEditor';
 import { TemplateLauncher } from '../components/TemplateLauncher';
 import React, { useMemo, useState } from 'react';
 import { useStore } from '../lib/store';
@@ -157,6 +158,7 @@ function MeetingDetail({ mtg }: { mtg: Meeting }) {
           </div>
 
           {minutes && (
+            <div className="space-y-2">
             <button onClick={() => nav({ name: 'documents', id: minutes.id })} className="w-full card p-4 text-left hover:border-pine-400 cursor-pointer flex items-center gap-3">
               <span className="w-9 h-9 rounded-md bg-moss-100 text-moss-700 flex items-center justify-center"><IcFile size={17} /></span>
               <span className="flex-1 min-w-0">
@@ -165,6 +167,8 @@ function MeetingDetail({ mtg }: { mtg: Meeting }) {
               </span>
               <Chip meta={{ label: 'Minutes', chip: 'bg-moss-100 text-moss-700', dot: 'bg-moss-600' }} />
             </button>
+            <OpenInEditor docId={minutes.id} />
+            </div>
           )}
         </div>
 

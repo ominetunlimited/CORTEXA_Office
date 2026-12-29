@@ -1,3 +1,4 @@
+import { OpenInEditor } from '../components/OpenInEditor';
 import React, { useMemo, useState } from 'react';
 import { useStore } from '../lib/store';
 import { PageHead, Chip, EmptyState, Modal, Field, Seg } from '../components/ui';
@@ -59,6 +60,7 @@ export function ApprovalsView() {
                 <div className="flex flex-wrap items-start gap-2">
                   <div className="min-w-0 flex-1">
                     <button className="text-left font-display font-bold text-[15px] text-ink hover:underline cursor-pointer" onClick={() => nav({ name: 'documents', id: a.recordId })}>{a.title}</button>
+                    <OpenInEditor docId={a.recordId} className="btn-ghost btn-sm ml-2" />
                     <p className="text-[11.5px] text-ink-faint mt-0.5">Requested by {requester?.name ?? 'Unknown'} · {relTime(a.createdAt)}</p>
                   </div>
                   {a.cancelled ? <span className="chip bg-line-soft text-ink-soft">Withdrawn</span> : <Chip meta={APPROVAL_META[a.overall]} />}

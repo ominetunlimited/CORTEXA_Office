@@ -228,7 +228,8 @@ export function CortexaPdf({ actor, org, doc, onDocUpdated, onDocCreated, onToas
     const otherInfo = await getPdfInfo(otherBytes);
     const currentAll = pageTexts.join('\n');
     const otherAll = otherInfo.texts.join('\n');
-    setCompareDiff(diffWords(currentAll.slice(0, 6000), otherAll.slice(0, 6000)));
+    setCompareDiff(diffWords(currentAll.slice(0, 80000), otherAll.slice(0, 80000)));
+      if (currentAll.length > 80000 || otherAll.length > 80000) onToast('These are long documents: only about the first 30 pages were compared.');
     onToast(`Compared active PDF against ${file.name}.`);
   };
 

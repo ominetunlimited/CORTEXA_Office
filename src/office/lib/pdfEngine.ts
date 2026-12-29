@@ -1,4 +1,4 @@
-import { degrees, PDFDocument, rgb, StandardFonts } from 'pdf-lib';
+import { degrees, PDFDocument, rgb, StandardFonts, PDFCheckBox, PDFDropdown, PDFOptionList, PDFRadioGroup, PDFTextField } from 'pdf-lib';
 import * as pdfjsLib from 'pdfjs-dist';
 import pdfjsWorker from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import { PdfAnnotation, PdfRedactionRect } from '../types/office';
@@ -312,7 +312,8 @@ export async function applyDestructiveRedaction(
       });
 
     const dataUrl = canvas.toDataURL('image/png');
-    const imgBytes = await fetch(dataUrl).then((r) => r.arrayBuffer());
+    // Decoded here: the security policy refuses fetch() of data: addresses, which broke redaction on the live site.
+    const imgBytes = Uint8Array.from(atob(dataUrl.slice(dataUrl.indexOf(',') + 1)), (c) => c.charCodeAt(0));
     const pngImg = await outPdf.embedPng(imgBytes);
     const srcPage = srcPdfLib.getPage(pNum - 1);
     const { width, height } = srcPage.getSize();
@@ -329,27 +330,17 @@ export async function applyDestructiveRedaction(
   return { redactedBytes, verifiedRemoved: remainingChars === 0, remainingChars };
 }
 
+// Tested with instanceof: class names are shortened in the live build, so matching on names silently did nothing.
 export async function inspectPdfFormFields(bytes: Uint8Array): Promise<PdfFormFieldInfo[]> {
   const doc = await PDFDocument.load(bytes);
-  const form = doc.getForm();
-  return form.getFields().map((field) => {
+  return doc.getForm().getFields().map((field) => {
     const name = field.getName();
-    const ctor = field.constructor.name;
-    if (ctor.includes('Text')) {
-      try {
-        return { name, type: 'text', value: form.getTextField(name).getText() || '' };
-      } catch {
-        return { name, type: 'text', value: '' };
-      }
-    }
-    if (ctor.includes('CheckBox')) {
-      try {
-        return { name, type: 'checkbox', value: form.getCheckBox(name).isChecked() ? 'true' : 'false' };
-      } catch {
-        return { name, type: 'checkbox', value: 'false' };
-      }
-    }
-    return { name, type: 'unknown', value: '' };
+    const of = <T,>(read: () => T, otherwise: T) => { try { return read(); } catch { return otherwise; } };
+    if (field instanceof PDFTextField) return { name, type: 'text' as const, value: of(() => field.getText() ?? '', '') };
+    if (field instanceof PDFCheckBox) return { name, type: 'checkbox' as const, value: of(() => (field.isChecked() ? 'true' : 'false'), 'false') };
+    if (field instanceof PDFDropdown || field instanceof PDFOptionList) return { name, type: 'text' as const, value: of(() => field.getSelected().join(', '), '') };
+    if (field instanceof PDFRadioGroup) return { name, type: 'text' as const, value: of(() => field.getSelected() ?? '', '') };
+    return { name, type: 'unknown' as const, value: '' };
   });
 }
 
@@ -359,13 +350,11 @@ export async function fillPdfFormFields(bytes: Uint8Array, values: Record<string
   for (const [name, val] of Object.entries(values)) {
     try {
       const f = form.getField(name);
-      if (f.constructor.name.includes('Text')) form.getTextField(name).setText(val);
-      if (f.constructor.name.includes('CheckBox')) {
-        if (val === 'true') form.getCheckBox(name).check();
-        else form.getCheckBox(name).uncheck();
-      }
+      if (f instanceof PDFTextField) f.setText(val);
+      else if (f instanceof PDFCheckBox) { if (val === 'true') f.check(); else f.uncheck(); }
+      else if (val && (f instanceof PDFDropdown || f instanceof PDFOptionList || f instanceof PDFRadioGroup)) f.select(val);
     } catch {
-      // skip incompatible field
+      // a value that is not one of the field's choices is left as it was
     }
   }
   return doc.save();
