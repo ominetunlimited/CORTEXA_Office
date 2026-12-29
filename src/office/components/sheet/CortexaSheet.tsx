@@ -94,7 +94,7 @@ import {
   isCellInRange,
   WorkbookEvaluator,
 } from '../../lib/formulaEngine';
-import { exportWorkbookFile, exportWorkbookToPdfBytes, importWorkbookFile } from '../../lib/sheetInterop';
+import { exportSheetFile, exportWorkbookToPdfBytes, importWorkbookFile } from '../../lib/sheetInterop';
 import { triggerDownload } from '../../lib/wordInterop';
 import { logAuditEvent, saveDocumentContent } from '../../services/documentService';
 import { DocumentEngine } from '../../services/documentEngine';
@@ -578,21 +578,17 @@ export function CortexaSheet({ actor, org, doc, onDocUpdated, onDocCreated, onTo
     }
   };
 
-  const handleExport = (format: 'xlsx' | 'ods' | 'csv' | 'tsv') => {
+  const handleExport = async (format: 'xlsx' | 'ods' | 'csv' | 'tsv') => {
     setShowExportMenu(false);
     const safeTitle = title.replace(/[^a-zA-Z0-9_\- ]/g, '').trim() || 'workbook';
-    if (format === 'xlsx') {
-      void import('../../lib/xlsxStyled').then(async (x) => {
-        triggerDownload(await x.exportXlsx(workbook), `${safeTitle}.xlsx`);
-        onToast(`Exported ${safeTitle}.xlsx with formatting.`);
-      });
-      return;
+    try {
+      const res = await exportSheetFile(workbook, safeTitle, format);
+      triggerDownload(res.blob, res.filename);
+      setWarnings(res.warnings);
+      onToast(`Exported ${res.filename}.`);
+    } catch (e) {
+      onToast(`Export failed: ${(e as Error).message ?? e}`);
     }
-    const res = exportWorkbookFile(workbook, safeTitle, format);
-    triggerDownload(res.blob, res.filename);
-    setWarnings(res.warnings);
-    void logAuditEvent(actor, doc.id, doc.orgId, 'sheet.exported', `Exported as .${format}.`);
-    onToast(`Exported ${res.filename}.`);
   };
 
   const handleExportPdf = async (saveLinked: boolean) => {

@@ -233,3 +233,20 @@ export async function exportWorkbookToPdfBytes(workbook: WorkbookPayload, title:
 
   return pdfDoc.save();
 }
+
+/** The one way out for every screen: .xlsx keeps its formatting and .ods formulas are written as LibreOffice reads them. */
+export async function exportSheetFile(workbook: WorkbookPayload, title: string, format: 'xlsx' | 'ods' | 'csv' | 'tsv') {
+  if (format === 'xlsx') return { blob: await (await import('./xlsxStyled')).exportXlsx(workbook), filename: `${title}.xlsx`, warnings: [] as string[] };
+  const res = exportWorkbookFile(workbook, title, format);
+  if (format !== 'ods') return res;
+  const { default: JSZip } = await import('jszip');
+  const zip = await JSZip.loadAsync(await res.blob.arrayBuffer());
+  const xml = await zip.file('content.xml')!.async('string');
+  zip.file('content.xml', xml.replace(/table:formula="([^"]*)"/g, (_, f: string) => `table:formula="${fixOdsFormula(f)}"`));
+  return { ...res, blob: await zip.generateAsync({ type: 'blob', mimeType: 'application/vnd.oasis.opendocument.spreadsheet' }) };
+}
+
+/** TRUE and FALSE are functions in OpenDocument, and another sheet is written [$Name.A1]. Text in quotes is left alone. */
+export const fixOdsFormula = (formula: string) => formula.split('&quot;').map((part, i) => (i % 2 ? part : part
+  .replace(/\b(TRUE|FALSE)\b(?!\()/g, '$1()')
+  .replace(/(&apos;[^\]]+?&apos;|[A-Za-z_][\w]*)!\[\.(\$?[A-Z]+\$?\d+)(?::\.(\$?[A-Z]+\$?\d+))?\]/g, (_, sheet: string, a: string, b?: string) => `[$${sheet}.${a}${b ? `:.${b}` : ''}]`))).join('&quot;');

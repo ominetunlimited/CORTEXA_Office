@@ -1,3 +1,4 @@
+import { OpenInEditor } from '../components/OpenInEditor';
 import { TemplateLauncher } from '../components/TemplateLauncher';
 import React, { useMemo, useState } from 'react';
 import { useStore, canSee } from '../lib/store';
@@ -288,11 +289,14 @@ function CorrDetail({ c, onClose }: { c: Correspondence; onClose: () => void }) 
           {attachDocs.length === 0 ? <p className="text-[12px] text-ink-faint">No documents attached. Upload via Quick → Upload Document and link the matter.</p> : (
             <div className="space-y-1.5">
               {attachDocs.map((doc) => (
-                <button key={doc.id} onClick={() => nav({ name: 'documents', id: doc.id })} className="w-full card px-3 py-2 flex items-center gap-2.5 hover:border-pine-400 cursor-pointer text-left">
+                <div key={doc.id} className="flex items-center gap-2">
+                <button onClick={() => nav({ name: 'documents', id: doc.id })} className="flex-1 min-w-0 card px-3 py-2 flex items-center gap-2.5 hover:border-pine-400 cursor-pointer text-left">
                   <span className="text-pine-600"><IcPaperclip size={14} /></span>
                   <span className="flex-1 text-[12.5px] font-medium text-ink truncate">{doc.title}</span>
                   <span className="ref text-ink-faint">{doc.fileNumber}</span>
                 </button>
+                <OpenInEditor docId={doc.id} />
+                </div>
               ))}
             </div>
           )}

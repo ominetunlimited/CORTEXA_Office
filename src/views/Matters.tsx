@@ -1,3 +1,4 @@
+import { OpenInEditor } from '../components/OpenInEditor';
 import React, { useMemo, useState } from 'react';
 import { useStore, canSee } from '../lib/store';
 import { PageHead, Chip, EmptyState, Tabs, Avatar, Field, Modal, Confirm } from '../components/ui';
@@ -204,11 +205,11 @@ function MatterDetail({ m }: { m: Matter }) {
         {tab === 'documents' && (
           <RecordList empty="No documents filed under this matter yet.">
             {docs.map((d) => (
-              <RowBtn key={d.id} onClick={() => nav({ name: 'documents', id: d.id })}
+              <div key={d.id} className="flex items-center gap-2"><div className="flex-1 min-w-0"><RowBtn onClick={() => nav({ name: 'documents', id: d.id })}
                 left={<span className="ref text-pine-700 font-medium whitespace-nowrap">{d.fileNumber}</span>}
                 title={d.title}
                 sub={`${d.category} · v${d.versions[d.versions.length - 1].version} · ${relTime(d.updatedAt)}`}
-                right={<Chip meta={DOC_STATUS_META[d.status]} />} />
+                right={<Chip meta={DOC_STATUS_META[d.status]} />} /></div><OpenInEditor docId={d.id} /></div>
             ))}
           </RecordList>
         )}

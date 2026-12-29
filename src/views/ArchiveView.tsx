@@ -1,3 +1,4 @@
+import { OpenInEditor } from '../components/OpenInEditor';
 import React, { useMemo, useState } from 'react';
 import { useStore, canSee } from '../lib/store';
 import { PageHead, EmptyState, Confirm, Seg } from '../components/ui';
@@ -74,6 +75,7 @@ export function ArchiveView() {
                 <p className="text-[13px] font-medium text-ink truncate">{r.title}</p>
                 <p className="text-[11px] text-ink-faint"><span className="ref">{r.ref}</span> · {r.meta} · archived around {fmtDate(r.at)}</p>
               </div>
+              {r.kind === 'document' && <OpenInEditor docId={r.id} />}
               <span className="chip bg-line-soft text-ink-faint capitalize hidden sm:inline-flex">{r.kind}</span>
               {canUser('archive') && (
                 <button className="btn-ghost btn-sm" onClick={() => setConfirmRow(r)}><IcRestore size={13} /> Restore</button>

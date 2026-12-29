@@ -27,7 +27,7 @@ import {
   triggerDownload,
 } from '../lib/wordInterop';
 import {
-  exportWorkbookFile,
+  exportSheetFile,
   exportWorkbookToPdfBytes,
 } from '../lib/sheetInterop';
 import { uint8ToBase64 } from '../lib/pdfEngine';
@@ -229,7 +229,7 @@ export const DocumentEngine = {
         const bytes = await exportWorkbookToPdfBytes(wb, base);
         triggerDownload(new Blob([new Uint8Array(bytes)], { type: 'application/pdf' }), `${base}.pdf`);
       } else if (format === 'xlsx' || format === 'ods' || format === 'csv' || format === 'tsv') {
-        const res = exportWorkbookFile(wb, base, format);
+        const res = await exportSheetFile(wb, base, format);
         triggerDownload(res.blob, res.filename);
         warnings.push(...res.warnings);
       }
