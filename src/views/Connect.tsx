@@ -321,7 +321,7 @@ function Discussion({ ws, busy, act, marks, view }: Reading) {
       )}
       {ws.entries.length === 0 && <p className="text-[13px] text-ink-faint">No comments or minutes yet.</p>}
       {ws.entries.filter((e) => !e.parent).map((e) => {
-        const version = marks.anchors[e.id]?.version ?? ws.items.find((i) => i.id === e.item)?.versions.find((v) => v.no === e.version_no)?.id;
+        const version = marks.anchors[e.id]?.version ?? marks.texts[e.id]?.version ?? ws.items.find((i) => i.id === e.item)?.versions.find((v) => v.no === e.version_no)?.id;
         return <Thread key={e.id} ws={ws} busy={busy} act={act} marks={marks} e={e} onShow={version ? () => view(version, e.id) : undefined} />;
       })}
     </div>
