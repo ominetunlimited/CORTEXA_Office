@@ -99,7 +99,8 @@ function Menu({ menu }: { menu: Open }) {
   useLayoutEffect(() => {
     const el = box.current!;
     const { width, height } = el.getBoundingClientRect();
-    const fit = (p: number, size: number, max: number) => Math.max(8, p + size + 8 > max ? (p - size > 8 ? p - size : max - size - 8) : p);
+    /* the point asked for may be off screen (the foot of a tall page reached by keyboard), so bring it on first */
+    const fit = (want: number, size: number, max: number) => { const p = Math.min(Math.max(want, 8), max - 8); return Math.max(8, p + size + 8 > max ? (p - size > 8 ? p - size : max - size - 8) : p); };
     setAt({ left: fit(menu.x, width, window.innerWidth), top: fit(menu.y, height, window.innerHeight) });
   }, [menu]);
   useEffect(() => { if (at || narrow) buttons()[0]?.focus({ preventScroll: true }); }, [at, narrow]); // eslint-disable-line react-hooks/exhaustive-deps

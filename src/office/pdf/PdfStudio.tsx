@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { printPdfBytes } from '../print';
 import SignaturePad from './SignaturePad';
 import ExportPanel from './ExportPanel';
+import { contextMenu, type MenuEntry } from '../../components/ContextMenu';
 import { drawItem, loadImage, readMarkup, writeMarkup, type Item, type Tool } from './markup';
 import { appendFiles, arrange } from './tools';
 import { getPdfInfo, renderPdfPageToCanvas } from '../lib/pdfEngine';
@@ -42,6 +43,9 @@ export default function PdfStudio({ bytes, title, onSave, onClose, onEditText, o
   const dragged = useRef<number | null>(null);
   const imageInput = useRef<HTMLInputElement>(null);
   const addInput = useRef<HTMLInputElement>(null);
+  const pressed = useRef<[number, number] | null>(null); // where on the page a menu was asked for
+  const copied = useRef<Item | null>(null);
+  const words = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
     let live = true;
@@ -89,11 +93,12 @@ export default function PdfStudio({ bytes, title, onSave, onClose, onEditText, o
   const point = (e: React.PointerEvent) => { const r = over.current!.getBoundingClientRect(); return [((e.clientX - r.left) / r.width) * box.w, ((e.clientY - r.top) / r.height) * box.h] as [number, number]; };
   const blank = (type: Item['type'], x: number, y: number): Item => ({ id: uid(), page, type, x, y, w: 0, h: 0, color: type === 'highlight' ? '#ffd400' : color, width, size });
 
+  const hitAt = (x: number, y: number) => [...items].reverse().find((i) => x >= i.x - 6 && x <= i.x + i.w + 6 && y >= i.y - 6 && y <= i.y + i.h + 6);
   const down = (e: React.PointerEvent) => {
-    if (!state) return;
+    if (!state || e.button !== 0) return; // a right-click opens the menu; it never draws
     const [x, y] = point(e);
     if (tool === 'select') {
-      const hit = [...items].reverse().find((i) => x >= i.x - 6 && x <= i.x + i.w + 6 && y >= i.y - 6 && y <= i.y + i.h + 6);
+      const hit = hitAt(x, y);
       setSelected(hit?.id ?? null);
       if (hit) { const corner = Math.hypot(x - hit.x - hit.w, y - hit.y - hit.h) < 14; drag.current = { mode: corner ? 'size' : 'move', x, y, item: hit, before: state, raw: [] }; e.currentTarget.setPointerCapture(e.pointerId); }
       return;
@@ -180,6 +185,48 @@ export default function PdfStudio({ bytes, title, onSave, onClose, onEditText, o
     return () => window.removeEventListener('keydown', onKey);
   });
 
+  const deletePage = (n: number) => { if (window.confirm(`Delete page ${n}?`)) void pages(order.filter((x) => x !== n)); };
+  const pageEntries = (i: number): MenuEntry[] => [
+    `# Page ${i + 1}`,
+    { label: 'Rotate page', onSelect: () => void pages(order, { [i]: 90 }) },
+    { label: 'Insert blank page after', onSelect: () => { const n = [...order]; n.splice(i + 1, 0, 0); void pages(n); } },
+    { label: 'Move page up', disabled: i === 0, onSelect: () => swap(i, i - 1) },
+    { label: 'Move page down', disabled: i === count - 1, onSelect: () => swap(i, i + 1) },
+    { label: 'Delete page', danger: true, disabled: count < 2, onSelect: () => deletePage(i + 1) },
+  ];
+  const put = (item: Item) => { add(item); setTool('select'); };
+  const markEntries = (m: Item): MenuEntry[] => {
+    const name = TOOLS.find(([t]) => t === m.type)?.[1] ?? 'Mark';
+    const rest = state!.items.filter((i) => i.id !== m.id);
+    return [
+      `# ${name}`,
+      (m.type === 'text' || m.type === 'note') && { label: 'Edit words', onSelect: () => window.setTimeout(() => words.current?.select()) },
+      { label: 'Copy mark', onSelect: () => { copied.current = m; } },
+      { label: 'Duplicate', onSelect: () => put({ ...m, id: uid(), x: Math.min(m.x + 16, box.w - m.w), y: Math.min(m.y + 16, box.h - m.h) }) },
+      { label: 'Bring to front', onSelect: () => commit({ base: state!.base, items: [...rest, m] }) },
+      { label: 'Send to back', onSelect: () => commit({ base: state!.base, items: [m, ...rest] }) },
+      { label: 'Delete mark', hint: 'Del', danger: true, onSelect: () => { commit({ base: state!.base, items: rest }); setSelected(null); } },
+    ];
+  };
+  const pageMenu = contextMenu(() => {
+    if (!state || drag.current?.mode === 'draw') return null;
+    const where = pressed.current;
+    const hit = where ? hitAt(where[0], where[1]) : chosen;
+    if (hit) { setSelected(hit.id); setTool('select'); drag.current = null; return markEntries(hit); }
+    const [x, y] = where ?? [box.w / 3, box.h / 3];
+    const inside = (m: Item): Item => ({ ...m, x: Math.max(0, Math.min(x, box.w - m.w)), y: Math.max(0, Math.min(y, box.h - m.h)) });
+    return [
+      { label: 'Add text box here', onSelect: () => put(inside({ ...blank('text', x, y), w: 220, h: size * 1.6, text: 'Text' })) },
+      { label: 'Add note here', onSelect: () => put(inside({ ...blank('note', x, y), w: 160, h: 80, text: 'Note', color: '#111111' })) },
+      !!copied.current && { label: 'Paste mark here', onSelect: () => put(inside({ ...copied.current!, id: uid(), page })) },
+      '-',
+      { label: 'Undo', hint: 'Ctrl+Z', disabled: !history.length, onSelect: undo },
+      { label: 'Redo', hint: 'Ctrl+Y', disabled: !future.length, onSelect: redo },
+      '-',
+      ...pageEntries(page - 1),
+    ];
+  }, 'PDF actions');
+
   const pct = (v: number, of: number) => `${(v / of) * 100}%`;
   return (
     <div className="flex h-full flex-col">
@@ -201,7 +248,7 @@ export default function PdfStudio({ bytes, title, onSave, onClose, onEditText, o
         <label>Colour <input type="color" value={chosen?.color ?? color} onChange={(e) => { setColor(e.target.value); if (chosen) change(chosen.id, { color: e.target.value }); }} /></label>
         <label>Line <input type="range" min={1} max={12} value={chosen?.width ?? width} onChange={(e) => { setWidth(+e.target.value); if (chosen) change(chosen.id, { width: +e.target.value }); }} /></label>
         <label>Text size <input type="number" min={6} max={72} className="input w-16" value={chosen?.size ?? size} onChange={(e) => { setSize(+e.target.value); if (chosen) change(chosen.id, { size: +e.target.value }); }} /></label>
-        {chosen && (chosen.type === 'text' || chosen.type === 'note') && <textarea aria-label="Words" rows={1} className="input min-w-0 flex-1" value={chosen.text ?? ''} onChange={(e) => change(chosen.id, { text: e.target.value, h: Math.max(chosen.h, chosen.size * 1.3 * e.target.value.split('\n').length + 4) })} />}
+        {chosen && (chosen.type === 'text' || chosen.type === 'note') && <textarea ref={words} aria-label="Words" rows={1} className="input min-w-0 flex-1" value={chosen.text ?? ''} onChange={(e) => change(chosen.id, { text: e.target.value, h: Math.max(chosen.h, chosen.size * 1.3 * e.target.value.split('\n').length + 4) })} />}
         {chosen?.type === 'image' && <button className="btn-ghost btn-sm" onClick={() => imageInput.current?.click()}>Replace image</button>}
         {chosen && <button className="btn-ghost btn-sm" onClick={remove}>Delete mark</button>}
         <span className="ml-auto" />
@@ -217,20 +264,23 @@ export default function PdfStudio({ bytes, title, onSave, onClose, onEditText, o
             <button className="btn-ghost btn-sm w-full" onClick={() => { const n = [...order]; n.splice(page, 0, 0); void pages(n); }}>Insert blank page</button>
             {order.map((n, i) => (
               <div key={n} draggable onDragStart={() => { dragged.current = i; }} onDragOver={(e) => e.preventDefault()} onDrop={() => { if (dragged.current !== null) swap(dragged.current, i); dragged.current = null; }}
+                {...contextMenu(() => pageEntries(i), 'Page actions')}
                 className={`rounded border p-1 ${page === n ? 'border-[#0B8CD0]' : 'border-line'}`}>
                 <button className="block w-full" aria-label={`Page ${n}`} onClick={() => { setPage(n); setSelected(null); }}><Thumb bytes={state.base} page={n} /></button>
                 <div className="flex items-center justify-between"><span>{n}</span>
                   <button aria-label={`Move page ${n} up`} onClick={() => swap(i, i - 1)}>↑</button>
                   <button aria-label={`Move page ${n} down`} onClick={() => swap(i, i + 1)}>↓</button>
                   <button aria-label={`Rotate page ${n}`} onClick={() => void pages(order, { [i]: 90 })}>⟳</button>
-                  <button aria-label={`Delete page ${n}`} disabled={count < 2} onClick={() => window.confirm(`Delete page ${n}?`) && void pages(order.filter((x) => x !== n))}>✕</button>
+                  <button aria-label={`Delete page ${n}`} disabled={count < 2} onClick={() => deletePage(n)}>✕</button>
                 </div>
               </div>
             ))}
           </aside>
         )}
         <div className="min-w-0 flex-1 overflow-auto p-2">
-          <div className="office-pdf-page relative mx-auto bg-white" style={{ width: `${zoom}%`, maxWidth: zoom <= 100 ? 900 * (zoom / 100) : 'none' }}>
+          <div {...pageMenu} tabIndex={0} aria-label={`Page ${page} of ${count}`}
+            onPointerDownCapture={(e) => { pressed.current = point(e); }} onContextMenuCapture={(e) => { pressed.current = e.clientX ? point(e as unknown as React.PointerEvent) : null; }} onKeyDownCapture={() => { pressed.current = null; }}
+            className="office-pdf-page relative mx-auto bg-white" style={{ WebkitTouchCallout: 'none', width: `${zoom}%`, maxWidth: zoom <= 100 ? 900 * (zoom / 100) : 'none' }}>
             <canvas ref={under} className="block h-auto w-full" />
             <canvas ref={over} data-testid="markup-layer" className="absolute inset-0 h-full w-full" style={{ cursor: tool === 'select' ? 'default' : 'crosshair', touchAction: tool === 'select' && !selected ? 'auto' : 'none' }}
               onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} />
