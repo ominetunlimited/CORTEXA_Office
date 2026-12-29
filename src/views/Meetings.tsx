@@ -63,7 +63,7 @@ export function Meetings() {
             const dayLabel = du === 0 ? 'Today' : du === 1 ? 'Tomorrow' : du < 0 ? `${fmtDate(m.date)}` : `${fmtWeekday(m.date)} · ${fmtDate(m.date)}`;
             const organiser = users.find((u) => u.id === m.organiserId);
             return (
-              <button key={m.id} onClick={() => nav({ name: 'meeting', id: m.id })}
+              <button key={m.id} data-record={m.title} data-open onClick={() => nav({ name: 'meeting', id: m.id })}
                 className={cx('card p-4 text-left hover:border-pine-400 hover:shadow-md hover:-translate-y-px transition-all duration-200 cursor-pointer group', m.status === 'Cancelled' && 'opacity-65')}>
                 <div className="flex gap-3.5">
                 <DayBox iso={m.date} tone={du === 0 && m.date >= dateOnly(0) ? 'navy' : 'blue'} />

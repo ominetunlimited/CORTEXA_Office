@@ -56,10 +56,10 @@ export function ApprovalsView() {
             const requester = users.find((u) => u.id === a.requestedById);
             const step = a.chain[a.currentStep];
             return (
-              <li key={a.id} className="card p-4">
+              <li key={a.id} data-record={a.title} className="card p-4">
                 <div className="flex flex-wrap items-start gap-2">
                   <div className="min-w-0 flex-1">
-                    <button className="text-left font-display font-bold text-[15px] text-ink hover:underline cursor-pointer" onClick={() => nav({ name: 'documents', id: a.recordId })}>{a.title}</button>
+                    <button data-open className="text-left font-display font-bold text-[15px] text-ink hover:underline cursor-pointer" onClick={() => nav({ name: 'documents', id: a.recordId })}>{a.title}</button>
                     <OpenInEditor docId={a.recordId} className="btn-ghost btn-sm ml-2" />
                     <p className="text-[11.5px] text-ink-faint mt-0.5">Requested by {requester?.name ?? 'Unknown'} · {relTime(a.createdAt)}</p>
                   </div>

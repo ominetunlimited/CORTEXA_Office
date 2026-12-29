@@ -3,6 +3,8 @@ import { usePrefs } from '../lib/usePrefs';
 import { LOCK_EVENT, idleSignOutMs } from '../lib/lock';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useStore } from '../lib/store';
+import { contextMenu } from './ContextMenu';
+import { recordEntries } from './recordMenu';
 import type { Route, NotificationItem } from '../lib/types';
 import { relTime, cx, fmtTime12, daysUntil } from '../lib/utils';
 import { useNetwork, queueSize } from '../lib/offline';
@@ -120,7 +122,7 @@ function ThemeSwitch() {
 }
 
 export function Shell({ children }: { children: React.ReactNode }) {
-  const { me, org, db, route, nav, logout, canUser, markNotificationRead, markAllNotificationsRead, canDecideApproval, touchSession, flag, myAI, moduleOn, sector, orgChoices, switchOrganisation, offlineStart, backend } = useStore();
+  const { me, org, db, route, nav, logout, canUser, markNotificationRead, markAllNotificationsRead, canDecideApproval, touchSession, flag, myAI, moduleOn, sector, orgChoices, switchOrganisation, offlineStart, backend, toast } = useStore();
   const [orgMenu, setOrgMenu] = useState(false);
   const orgTrigger = React.useRef<HTMLButtonElement>(null);
   const orgList = React.useRef<HTMLDivElement>(null);
@@ -444,7 +446,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
             <span className="font-semibold text-ink">You opened CORTEXA without a connection.</span> You are seeing the copy saved on this device on {new Date(offlineStart.savedAt).toLocaleString()}. It may be out of date. Changes to tasks and notes are kept and sent when you are back online. Other actions need a connection.
           </div>
         )}
-        <main id="main-content" tabIndex={-1} className="flex-1 px-4 sm:px-6 py-5 pb-24 lg:pb-5 max-w-[1440px] w-full mx-auto outline-none">{children}</main>
+        <main id="main-content" tabIndex={-1} {...contextMenu((t) => recordEntries(t, (m) => toast(m, 'info')), 'Record actions')} className="flex-1 px-4 sm:px-6 py-5 pb-24 lg:pb-5 max-w-[1440px] w-full mx-auto outline-none">{children}</main>
         <footer className="px-6 py-3 border-t border-line text-[10.5px] text-ink-faint flex flex-wrap items-center gap-x-4 gap-y-1">
           <span className="font-mono">CORTEXA Office{backend ? '' : ' · demonstration workspace'}</span>
           <span className="ml-auto" hidden={backend}>Records in this build are stored only in this browser</span>

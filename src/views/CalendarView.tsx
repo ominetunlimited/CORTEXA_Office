@@ -157,7 +157,7 @@ export function CalendarView() {
                 <div className="mt-1.5 space-y-1">
                   {list.length === 0 && <p className="text-[10.5px] text-ink-faint">—</p>}
                   {list.map((it) => (
-                    <button key={it.kind + it.id} onClick={() => nav({ name: it.routeName, id: it.id })}
+                    <button key={it.kind + it.id} data-record={it.title} data-open onClick={() => nav({ name: it.routeName, id: it.id })}
                       className={cx('w-full text-left text-[10.5px] leading-tight rounded px-1.5 py-1 font-medium hover:brightness-95 cursor-pointer', it.meta.chip)}>
                       {it.time ? `${fmtTime12(it.time)} · ` : ''}{it.title}
                     </button>
@@ -182,7 +182,7 @@ export function CalendarView() {
               </div>
               <div className="card divide-y divide-line-soft overflow-hidden flex-1 min-w-0">
                 {list.map((it) => (
-                  <button key={it.kind + it.id} onClick={() => nav({ name: it.routeName, id: it.id })}
+                  <button key={it.kind + it.id} data-record={it.title} data-open onClick={() => nav({ name: it.routeName, id: it.id })}
                     className="w-full flex items-center gap-3 px-4 py-2.5 hover:bg-pine-50/70 cursor-pointer text-left transition-colors">
                     <span className={cx('dot', it.meta.dot)} />
                     <span className="ref text-ink-faint w-16 shrink-0">{it.time ? fmtTime12(it.time) : it.kind}</span>
@@ -217,7 +217,7 @@ function DayDrawer({ date, onClose, items, nav, canCreate, createMeeting }: {
       {items.length === 0 && !adding && <p className="text-[13px] text-ink-faint py-6 text-center">Nothing scheduled on this day.</p>}
       <div className="space-y-1.5">
         {items.map((it) => (
-          <button key={it.kind + it.id} onClick={() => { nav({ name: it.routeName, id: it.id }); onClose(); }}
+          <button key={it.kind + it.id} data-record={it.title} data-open onClick={() => { nav({ name: it.routeName, id: it.id }); onClose(); }}
             className="w-full card px-3 py-2.5 text-left hover:border-pine-400 cursor-pointer flex items-center gap-2.5">
             <span className="text-pine-600">{it.kind === 'meeting' ? <IcUsers size={15} /> : it.kind === 'task' ? <IcCheckSquare size={15} /> : <IcClock size={15} />}</span>
             <span className="flex-1 min-w-0">

@@ -167,7 +167,7 @@ function UsersTab() {
             <thead><tr><th className="th">User</th><th className="th">Role</th><th className="th">Department</th><th className="th">Change role</th><th className="th">Active</th><th className="th">Offboard</th></tr></thead>
             <tbody>
               {users.map((u) => (
-                <tr key={u.id} className={cx(!u.active && 'opacity-55')}>
+                <tr key={u.id} data-record={u.name} data-email={u.email} className={cx(!u.active && 'opacity-55')}>
                   <td className="td">
                     <span className="flex items-center gap-2.5">
                       <Avatar name={u.name} color={u.color} size={28} />
@@ -470,7 +470,7 @@ function AISeatsTab() {
             <thead><tr><th className="th">Member</th><th className="th">Role</th><th className="th">AI access</th></tr></thead>
             <tbody>
               {users.map((u) => (
-                <tr key={u.id} className={cx(!u.active && 'opacity-55')}>
+                <tr key={u.id} data-record={u.name} data-email={u.email} className={cx(!u.active && 'opacity-55')}>
                   <td className="td">
                     <span className="flex items-center gap-2.5">
                       <Avatar name={u.name} color={u.color} size={26} />

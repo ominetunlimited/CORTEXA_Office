@@ -69,7 +69,7 @@ export function ArchiveView() {
       ) : (
         <div className="card divide-y divide-line-soft overflow-hidden">
           {rows.map((r) => (
-            <div key={r.kind + r.id} className="flex items-center gap-3 px-4 py-3">
+            <div key={r.kind + r.id} data-record={r.title} data-ref={r.ref} className="flex items-center gap-3 px-4 py-3">
               <span className="w-8 h-8 rounded-md bg-line-soft text-ink-soft flex items-center justify-center shrink-0">{ICONS[r.kind]}</span>
               <div className="min-w-0 flex-1">
                 <p className="text-[13px] font-medium text-ink truncate">{r.title}</p>

@@ -63,6 +63,10 @@ export function contextMenu(build: (target: HTMLElement) => MenuEntry[] | null |
     },
     onPointerDown: (e: ReactPointer<HTMLElement>) => {
       if (e.pointerType !== 'touch' || typing(e.target)) return;
+      /* events bubble outwards: the innermost menu keeps the hold, or an outer one would cancel it */
+      const native = e.nativeEvent as PointerEvent & { menuClaimed?: boolean };
+      if (native.menuClaimed) return;
+      native.menuClaimed = true;
       cancelHold();
       const target = e.target as HTMLElement, x = e.clientX, y = e.clientY;
       held = { x, y, fired: held.fired, timer: window.setTimeout(() => {

@@ -66,7 +66,7 @@ export function Matters() {
               : m.status === 'Closed' ? { label: 'Closed', chip: 'bg-line-soft text-ink-soft', dot: 'bg-ink-faint' }
               : { label: 'Archived', chip: 'bg-line-soft text-ink-faint', dot: 'bg-ink-faint' };
             return (
-              <button key={m.id} onClick={() => nav({ name: 'matter', id: m.id })}
+              <button key={m.id} data-record={m.title} data-ref={m.fileNumber} data-open onClick={() => nav({ name: 'matter', id: m.id })}
                 className="card p-4 text-left hover:border-pine-400 hover:shadow-md hover:-translate-y-px transition-all duration-200 cursor-pointer group">
                 <div className="flex items-center gap-2 flex-wrap">
                   <span className="ref text-pine-700 font-semibold bg-pine-50 border border-pine-100 rounded px-2 py-0.5">{m.fileNumber}</span>

@@ -61,7 +61,7 @@ export function NotesView() {
             const author = users.find((u) => u.id === n.authorId);
             const overdue = !!n.remindAt && !n.done && Date.parse(n.remindAt) <= Date.now();
             return (
-              <li key={n.id} className={cx('card p-4 flex flex-col min-w-0', n.pinned && 'ring-1 ring-brass-300')}>
+              <li key={n.id} data-record={n.title || 'Untitled note'} data-text={n.body} className={cx('card p-4 flex flex-col min-w-0', n.pinned && 'ring-1 ring-brass-300')}>
                 <div className="flex items-start gap-2">
                   <h3 className="font-display font-bold text-[14.5px] text-ink flex-1 min-w-0 break-words">{n.title || 'Untitled note'}</h3>
                   <SyncBadge mark={n.syncState} />
