@@ -1,3 +1,4 @@
+import { WritingAssist } from './components/WritingAssist';
 import React, { Suspense, useEffect } from 'react';
 import { StoreProvider, useStore } from './lib/store';
 import { Shell, GlobalSearch, HIT_GROUPS } from './components/shell';
@@ -165,6 +166,7 @@ function Router() {
   return (
     <LockGate>
     <Shell>
+      <WritingAssist />
       <Suspense fallback={<PageSkeleton />}>
         <div key={`${route.name}:${route.id ?? ''}:${route.q ?? ''}`} className="anim-fade">{view}</div>
       </Suspense>

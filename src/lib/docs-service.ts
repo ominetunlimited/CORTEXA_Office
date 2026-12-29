@@ -172,6 +172,7 @@ export const unshare = (shareId: string) => rpc('revoke_document_share', { p_sha
 export const archive = (id: string, on = true) => rpc('archive_document', { p_doc: id, p_archive: on });
 export const remove = (id: string) => rpc('delete_document', { p_doc: id });
 export const comment = (id: string, text: string) => rpc('comment_document', { p_doc: id, p_text: text });
+export const replyToComment = (commentId: string, text: string) => rpc('reply_document_comment', { p_comment: commentId, p_text: text });
 
 export const minute = (id: string, m: { kind: MinuteKind; text: string; toUserId?: string; dueDate?: string; urgent?: boolean }) =>
   rpc('minute_document', { p_doc: id, p_kind: m.kind, p_text: m.text, p_to_user: m.toUserId ?? null, p_due: m.dueDate || null, p_urgent: !!m.urgent });
@@ -194,8 +195,8 @@ export async function downloadUrl(versionId: string): Promise<Result<{ url: stri
 }
 
 export async function listComments(orgId: string): Promise<Result<CommentItem[]>> {
-  const { data, error } = await supabase().from('document_comments').select('id,org_id,document_id,author_id,text,created_at')
+  const { data, error } = await supabase().from('document_comments').select('*')
     .eq('org_id', orgId).order('created_at', { ascending: false }).limit(1000);
   if (error) return fail(error);
-  return { ok: true, data: (data as Row[]).map((c) => ({ id: s(c.id), orgId: s(c.org_id), targetType: 'document' as const, targetId: s(c.document_id), userId: s(c.author_id), text: s(c.text), at: s(c.created_at) })) };
+  return { ok: true, data: (data as Row[]).map((c) => ({ id: s(c.id), orgId: s(c.org_id), targetType: 'document' as const, targetId: s(c.document_id), userId: s(c.author_id), text: s(c.text), at: s(c.created_at), parentId: c.parent_id ? s(c.parent_id) : undefined })) };
 }

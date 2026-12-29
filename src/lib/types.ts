@@ -773,6 +773,7 @@ export interface AuditEntry {
 }
 
 export interface CommentItem {
+  parentId?: string;          // the comment this replies to (documents only)
   id: string;
   orgId: string;
   targetType: 'document' | 'correspondence' | 'matter' | 'task';

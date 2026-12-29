@@ -1,3 +1,4 @@
+import { CommentThread } from '../components/CommentThread';
 import { EDITOR_NAME, editorFor, isNative, SHEET_EXT, SHEET_MIME, WORD_EXT, WORD_MIME } from '../office/format';
 import { ExternalEdit } from '../components/ExternalEdit';
 import { DocumentCloud } from '../components/CloudStorage';
@@ -454,21 +455,7 @@ function DocDetail({ d, onClose }: { d: DocumentRecord; onClose: () => void }) {
         {/* comments */}
         <div>
           <p className="label flex items-center gap-1.5"><IcPaperclip size={12} /> Comments ({comments.length})</p>
-          <div className="space-y-2 mb-2">
-            {comments.map((cm) => {
-              const u = users.find((x) => x.id === cm.userId);
-              return (
-                <div key={cm.id} className="card px-3 py-2.5">
-                  <div className="flex items-center gap-2">
-                    {u && <Avatar name={u.name} color={u.color} size={20} />}
-                    <span className="text-[12px] font-semibold">{u?.name}</span>
-                    <span className="ml-auto text-[10.5px] font-mono text-ink-faint">{relTime(cm.at)}</span>
-                  </div>
-                  <p className="text-[12.5px] text-ink-soft mt-1.5">{cm.text}</p>
-                </div>
-              );
-            })}
-          </div>
+          <div className="mb-2"><CommentThread docId={d.id} canReply={!readOnly} /></div>
           {!readOnly && (
             <div className="flex gap-2">
               <input className="input flex-1" placeholder="Comment on this document…" value={comment} onChange={(e) => setComment(e.target.value)}

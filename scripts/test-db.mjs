@@ -661,6 +661,16 @@ ok((await fails(`select public.update_billing_profile($1,'a@b.org')`, [delta])) 
   ok(!!cid, 'a member can comment on a document they can read');
   await db.exec('reset role');
   ok((await fails(`update public.document_comments set text='x'`)) !== null, 'comments cannot be altered');
+  await as(stf);
+  const rid = (await q(`select public.reply_document_comment($1,'Agreed') id`, [cid]))[0].id;
+  const rid2 = (await q(`select public.reply_document_comment($1,'Noted') id`, [rid]))[0].id;
+  await db.exec('reset role');
+  ok((await q(`select count(*)::int n from public.document_comments where parent_id=$1 and id in ($2,$3)`, [cid, rid, rid2]))[0].n === 2, 'replies, including a reply to a reply, thread under the first comment');
+  await db.exec('reset role');
+  const hidden = (await q(`insert into public.document_comments (org_id, document_id, author_id, text) select org_id, id, $2, 'private' from public.documents where id=$1 returning id`, [conf.document_id, sec]))[0].id;
+  await as(stf);
+  ok((await fails(`select public.reply_document_comment($1,'hello')`, [hidden])) !== null, 'nobody can reply on a document they cannot see');
+  await db.exec('reset role');
   await as(stf2);
   ok((await fails(`select public.comment_document($1,'hello')`, [conf.document_id])) !== null, 'nobody can comment on a document they cannot see');
 
