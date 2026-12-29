@@ -47,6 +47,13 @@ const ok = (c, m) => { c ? pass++ : fail++; console.log(`${c ? 'PASS' : 'FAIL'} 
   await new Promise((r) => setTimeout(r, 2500));
   const browser = await chromium.launch();
   const errors = [];
+  const files = new Map();
+  const { PDFDocument, StandardFonts } = require('pdf-lib');
+  const pdf = async (line) => {
+    const d = await PDFDocument.create(); const font = await d.embedFont(StandardFonts.Helvetica);
+    for (let n = 1; n <= 2; n++) d.addPage([595, 842]).drawText(n === 2 ? line : 'Cover page', { x: 60, y: 742, size: 18, font });
+    return Buffer.concat([Buffer.from(await d.save({ useObjectStreams: false })), Buffer.from('\n')]);
+  };
   const H = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-expose-headers': '*' };
   const json = (route, body, status = 200) => route.fulfill({ status, contentType: 'application/json', headers: H, body: JSON.stringify(body) });
 
@@ -64,12 +71,22 @@ const ok = (c, m) => { c ? pass++ : fail++; console.log(`${c ? 'PASS' : 'FAIL'} 
         const can = await as(person.id, async () => (await q(`select private.connect_can_read($1) v`, [name]))[0].v);
         return can ? json(route, { signedURL: `/object/sign/connect-files/${name}?token=t` }) : json(route, { message: 'not found' }, 400);
       }
+      if (p.includes('/storage/v1/object/connect-files/') && req.method() === 'GET') {
+        const name = decodeURIComponent(p.split('/connect-files/')[1]);
+        const can = await as(person.id, async () => (await q(`select private.connect_can_read($1) v`, [name]))[0].v);
+        return can && files.has(name) ? route.fulfill({ status: 200, headers: H, contentType: 'application/octet-stream', body: files.get(name) }) : json(route, { message: 'not found' }, 400);
+      }
       if (p.includes('/storage/v1/object/connect-files/') && req.method() === 'POST') {
         const name = decodeURIComponent(p.split('/connect-files/')[1]);
         const can = await as(person.id, async () => (await q(`select private.connect_can_write($1) v`, [name]))[0].v);
         if (!can) return json(route, { message: 'denied' }, 403);
         const rows = await as(null, () => q(`select size_bytes s from public.connect_versions where storage_path=$1`, [name]));
         const size = Number(rows[0].s);
+        /* the browser sends the file as one part of a form: keep its bytes so it can be read back */
+        const sent = req.postDataBuffer();
+        const named = sent.indexOf('filename='), from = sent.indexOf('\r\n\r\n', named) + 4;
+        const to = sent.indexOf('\r\n--' + req.headers()['content-type'].split('boundary=')[1], from);
+        files.set(name, sent.subarray(from, to));
         await as(null, () => q(`insert into storage.objects (bucket_id,name,metadata) values ('connect-files',$1,$2::jsonb)`, [name, JSON.stringify({ size })]));
         return json(route, { Key: name });
       }
@@ -128,6 +145,9 @@ const ok = (c, m) => { c ? pass++ : fail++; console.log(`${c ? 'PASS' : 'FAIL'} 
   await invite('organisation', 'Donor Foundation', 'eva@donor.test');
   await invite('individual', 'Chi Eze', 'chi@freelance.test');
   ok(true, 'an organisation and an individual are invited to the same workspace');
+  ok(await see(a, 'Email waiting to be sent'), 'the lead sees that the invitation email is queued');
+  await a.getByRole('button', { name: 'Send again' }).first().click();
+  ok(await see(a, 'wait an hour'), 'sending again within the hour is refused with the reason');
   await shot(a, '1-participants');
 
   // ---- partner organisation accepts ----
@@ -152,7 +172,7 @@ const ok = (c, m) => { c ? pass++ : fail++; console.log(`${c ? 'PASS' : 'FAIL'} 
   const tab = (page, name) => page.locator('main').getByRole('button', { name }).first().click();
   await tab(a, /^Documents/);
   await a.getByRole('button', { name: 'Submit a document' }).click();
-  await a.getByRole('dialog').locator('input[type=file]').setInputFiles({ name: 'q3-report.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 quarter three') });
+  await a.getByRole('dialog').locator('input[type=file]').setInputFiles({ name: 'q3-report.pdf', mimeType: 'application/pdf', buffer: await pdf('Indicator two reached 40 percent') });
   await a.getByRole('button', { name: 'Share with participants' }).click();
   ok(await see(a, 'Version 1'), 'the file is uploaded and confirmed as version 1');
 
@@ -162,6 +182,46 @@ const ok = (c, m) => { c ? pass++ : fail++; console.log(`${c ? 'PASS' : 'FAIL'} 
   await e.getByRole('dialog').locator('textarea').fill('Indicator 2 has no evidence');
   await e.getByRole('button', { name: 'Record decision' }).click();
   ok(await see(e, /Indicator 2 has no evidence/), 'the request for changes is recorded with its reason');
+
+  // ---- marking a place on a page, inside Connect ----
+  await e.getByRole('button', { name: 'Open q3-report.pdf' }).click();
+  const viewer = e.getByRole('dialog', { name: /version 1/ });
+  await viewer.getByRole('group', { name: 'Page 2' }).waitFor({ timeout: 15000 });
+  ok(true, 'the shared PDF opens inside Connect without a download');
+  await viewer.getByRole('button', { name: 'Mark an area' }).click();
+  await viewer.getByRole('group', { name: 'Page 2' }).evaluate((el) => el.scrollIntoView({ block: 'start' }));
+  await e.waitForTimeout(400);
+  const layer = await viewer.getByTestId('draw-2').boundingBox();
+  const px = (x) => layer.x + layer.width * x, py = (y) => layer.y + layer.height * y;
+  await e.mouse.move(px(0.08), py(0.09)); await e.mouse.down(); await e.mouse.move(px(0.8), py(0.13), { steps: 5 }); await e.mouse.up();
+  const mf = viewer.getByRole('form', { name: 'Comment on the marked place' });
+  await mf.locator('textarea').fill('Where is the evidence for this figure?');
+  ok(await see(e, /Indicator two reached 40 percent/), 'the words under the mark are quoted');
+  await mf.getByRole('button', { name: 'Add' }).click();
+  ok(await viewer.getByRole('button', { name: 'Mark 1 on page 2' }).waitFor({ timeout: 8000 }).then(() => true, () => false), 'the mark appears on the page');
+  await shot(e, '2b-marked');
+  await viewer.getByRole('button', { name: '← Back' }).click();
+
+  await a.getByRole('button', { name: 'Refresh' }).click();
+  await tab(a, /^Discussion/);
+  await a.getByRole('button', { name: 'Show on page 2' }).click();
+  const av = a.getByRole('dialog', { name: /version 1/ });
+  await av.getByRole('button', { name: 'Mark 1 on page 2' }).waitFor({ timeout: 15000 });
+  ok(await av.getByRole('button', { name: 'Resolve' }).count() === 0, 'the lead sees the mark but cannot close the partner’s thread');
+  await av.getByRole('button', { name: 'Reply', exact: true }).click();
+  await av.getByRole('textbox', { name: 'Your reply' }).fill('It is in annex B');
+  await av.getByRole('button', { name: 'Send' }).click();
+  ok(await see(a, 'It is in annex B'), 'and replies beside the page');
+  await av.getByRole('button', { name: '← Back' }).click();
+
+  await e.getByRole('button', { name: 'Refresh' }).click();
+  await e.getByRole('button', { name: 'Open q3-report.pdf' }).click();
+  ok(await see(e, 'It is in annex B'), 'the partner reads the reply');
+  await e.getByRole('button', { name: 'Resolve' }).click();
+  ok(await e.getByRole('button', { name: 'Mark 1 on page 2, resolved' }).waitFor({ timeout: 8000 }).then(() => true, () => false), 'the side that raised it resolves the thread');
+  await e.getByRole('button', { name: 'Reopen' }).click();
+  ok(await see(e, 'Thread reopened.'), 'and can reopen it');
+  await e.getByRole('button', { name: '← Back' }).click();
 
   // private note
   await tab(e, /^Discussion/);
@@ -194,9 +254,16 @@ const ok = (c, m) => { c ? pass++ : fail++; console.log(`${c ? 'PASS' : 'FAIL'} 
   ok(await see(a, /Awaiting response/), 'the lead responds to the action');
   await tab(a, /^Documents/);
   await a.getByRole('button', { name: 'Upload revision' }).click();
-  await a.getByRole('dialog').locator('input[type=file]').setInputFiles({ name: 'q3-report-v2.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 quarter three revised') });
+  await a.getByRole('dialog').locator('input[type=file]').setInputFiles({ name: 'q3-report-v2.pdf', mimeType: 'application/pdf', buffer: await pdf('Indicator two reached 55 percent') });
   await a.getByRole('button', { name: 'Share with participants' }).click();
   ok(await see(a, 'Version 2 (latest)') && await see(a, 'q3-report.pdf'), 'the revision sits beside the original');
+  await a.getByRole('button', { name: 'Open q3-report-v2.pdf' }).click();
+  const v2 = a.getByRole('dialog', { name: /version 2/ });
+  await v2.getByRole('group', { name: 'Page 2' }).waitFor({ timeout: 15000 });
+  ok(await v2.getByRole('button', { name: /^Mark 1 on page/ }).count() === 0, 'the old mark does not drift onto the new version');
+  await v2.getByRole('button', { name: 'Version 1 (1)' }).click();
+  ok(await a.getByRole('button', { name: 'Mark 1 on page 2' }).waitFor({ timeout: 15000 }).then(() => true, () => false), 'it stays on the version it was made on');
+  await a.getByRole('button', { name: '← Back' }).click();
   await shot(a, '3-documents');
 
   await e.getByRole('button', { name: 'Refresh' }).click();
@@ -206,6 +273,31 @@ const ok = (c, m) => { c ? pass++ : fail++; console.log(`${c ? 'PASS' : 'FAIL'} 
   ok(await see(e, /Accepted/), 'the partner accepts version 2');
   await tab(e, /^History/);
   ok(await see(e, /requested changes to/) && (await e.getByText('INTERNAL: hold').count()) === 0, 'the shared history records the steps without private content');
+
+  // ---- a Word file and a plain text file open too ----
+  const JSZip = require('jszip');
+  const zip = new JSZip();
+  zip.file('[Content_Types].xml', '<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>');
+  zip.file('_rels/.rels', '<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>');
+  zip.file('word/document.xml', '<?xml version="1.0"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>Minutes of the partners meeting</w:t></w:r></w:p></w:body></w:document>');
+  await tab(a, /^Documents/);
+  const submit = async (file) => {
+    await a.getByRole('button', { name: 'Submit a document' }).click();
+    await a.getByRole('dialog').locator('input[type=file]').setInputFiles(file);
+    await a.getByRole('button', { name: 'Share with participants' }).click();
+    await a.getByRole('button', { name: `Open ${file.name}` }).click({ timeout: 10000 });
+  };
+  await submit({ name: 'minutes.docx', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', buffer: await zip.generateAsync({ type: 'nodebuffer' }) });
+  ok(await see(a, 'Minutes of the partners meeting', 15000), 'a Word file opens inside Connect');
+  await a.locator('details summary').click();
+  const vf = a.getByRole('form', { name: 'Comment on this version' });
+  await vf.locator('textarea').fill('Date is missing from the minutes');
+  await vf.getByRole('button', { name: 'Add' }).click();
+  ok(await see(a, 'Version 1: 1 comment'), 'and takes a comment tied to that version');
+  await a.getByRole('button', { name: '← Back' }).click();
+  await submit({ name: 'figures.csv', mimeType: 'text/csv', buffer: Buffer.from('indicator,value\nreach,4210\n') });
+  ok(await see(a, 'reach,4210'), 'a CSV file opens as text');
+  await a.getByRole('button', { name: '← Back' }).click();
 
   // ---- removal ----
   await a.getByRole('button', { name: 'Refresh' }).click();
@@ -227,6 +319,13 @@ const ok = (c, m) => { c ? pass++ : fail++; console.log(`${c ? 'PASS' : 'FAIL'} 
   ok(over <= 1, `no sideways scrolling on a phone (${over}px)`);
   await m.waitForTimeout(800);
   await shot(m, '4-phone');
+  await m.getByRole('button', { name: 'Open q3-report.pdf' }).click();
+  await m.getByRole('button', { name: 'Mark 1 on page 2' }).waitFor({ timeout: 15000 });
+  const wide = await m.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  ok(wide <= 1, `the viewer fits a phone (${wide}px)`);
+  await m.getByRole('button', { name: 'Mark 1 on page 2' }).scrollIntoViewIfNeeded();
+  await m.waitForTimeout(600);
+  await shot(m, '5-phone-viewer');
 
   ok(errors.length === 0, `no page errors ${errors.slice(0, 2).join(' | ')}`);
   console.log(`\n${pass} passed, ${fail} failed`);

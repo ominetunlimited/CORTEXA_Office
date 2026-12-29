@@ -56,12 +56,14 @@ export const create = (orgId: string, title: string, purpose: string) => rpc<str
 export const invite = (seat: string, kind: 'organisation' | 'individual', email: string, name: string, role: string, expires: string | null) =>
   rpc<string>('connect_invite', { p_seat: seat, p_kind: kind, p_email: email, p_name: name, p_role: role, p_expires: expires });
 export const respond = (id: string, accept: boolean, orgId: string | null) => rpc<string>('connect_respond', { p_participant: id, p_accept: accept, p_org: orgId });
+export const invitationStatus = (seat: string) => rpc<Record<string, MailState>>('connect_invitation_status', { p_seat: seat });
+export const resendInvitation = (seat: string, participant: string) => rpc('connect_resend_invitation', { p_seat: seat, p_participant: participant });
 export const remove = (seat: string, participant: string) => rpc('connect_remove', { p_seat: seat, p_participant: participant });
 export const setRepresentative = (seat: string, user: string, on: boolean) => rpc('connect_set_representative', { p_seat: seat, p_user: user, p_on: on });
 export const setStatus = (seat: string, status: string) => rpc('connect_set_status', { p_seat: seat, p_status: status });
 export const review = (seat: string, version: string, decision: Decision, reason: string) => rpc('connect_review', { p_seat: seat, p_version: version, p_decision: decision, p_reason: reason });
-export const post = (seat: string, e: { kind: EntryKind; body: string; item?: string | null; locator?: string; parent?: string | null; visibility?: Visibility; visibleTo?: string[] }) =>
-  rpc<string>('connect_post', { p_seat: seat, p_kind: e.kind, p_body: e.body, p_item: e.item ?? null, p_locator: e.locator ?? '', p_parent: e.parent ?? null, p_visibility: e.visibility ?? 'everyone', p_visible_to: e.visibleTo ?? [] });
+export const post = (seat: string, e: { kind: EntryKind; body: string; item?: string | null; locator?: string; parent?: string | null; visibility?: Visibility; visibleTo?: string[]; version?: string | null }) =>
+  rpc<string>('connect_post', { p_version: e.version ?? null, p_seat: seat, p_kind: e.kind, p_body: e.body, p_item: e.item ?? null, p_locator: e.locator ?? '', p_parent: e.parent ?? null, p_visibility: e.visibility ?? 'everyone', p_visible_to: e.visibleTo ?? [] });
 export const addAction = (seat: string, a: { description: string; responsible: string; due: string | null; priority: string; item: string | null }) =>
   rpc<string>('connect_add_action', { p_seat: seat, p_description: a.description, p_responsible: a.responsible, p_due: a.due, p_priority: a.priority, p_item: a.item });
 export const updateAction = (seat: string, action: string, status: ActionStatus, note: string) => rpc('connect_update_action', { p_seat: seat, p_action: action, p_status: status, p_note: note });
@@ -88,3 +90,21 @@ export async function fileUrl(v: { path: string; file_name: string }): Promise<R
   const { data, error } = await supabase().storage.from(BUCKET).createSignedUrl(v.path, 60, { download: v.file_name });
   return error || !data ? { ok: false, error: 'That file is no longer available to you.' } : { ok: true, data: data.signedUrl };
 }
+
+export interface Box { x: number; y: number; w: number; h: number }
+export interface Anchor extends Box { version: string; page: number; quote: string }
+export interface Marks { anchors: Record<string, Anchor>; resolved: Record<string, { at: string; by: string }> }
+export const noMarks: Marks = { anchors: {}, resolved: {} };
+export const marks = (seat: string) => rpc<Marks>('connect_marks', { p_seat: seat });
+export const annotate = (seat: string, version: string, page: number, box: Box, quote: string, e: { kind: EntryKind; body: string; visibility: Visibility; visibleTo: string[] }) =>
+  rpc<string>('connect_annotate', { p_seat: seat, p_version: version, p_page: page, p_x: box.x, p_y: box.y, p_w: box.w, p_h: box.h, p_quote: quote,
+    p_kind: e.kind, p_body: e.body, p_visibility: e.visibility, p_visible_to: e.visibleTo });
+export const resolve = (seat: string, entry: string, resolved: boolean) => rpc('connect_resolve', { p_seat: seat, p_entry: entry, p_resolved: resolved });
+
+/** The file itself, for showing on screen. Storage applies the same participant check as for a download link. */
+export async function fetchFile(path: string): Promise<Result<Blob>> {
+  const { data, error } = await supabase().storage.from(BUCKET).download(path);
+  return error || !data ? { ok: false, error: 'That file is no longer available to you.' } : { ok: true, data };
+}
+
+export interface MailState { state: 'none' | 'pending' | 'sending' | 'sent' | 'failed' | 'suppressed'; sent_at: string | null; reason: string | null; expires_at: string; expired: boolean }

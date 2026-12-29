@@ -63,6 +63,10 @@ export async function createStarterPdfBytes(
   return doc.save();
 }
 
+/** Parse once and keep the document, for screens that draw pages as they are scrolled to. */
+export const openPdf = (bytes: Uint8Array) => pdfjsLib.getDocument({ data: bytes.slice() }).promise;
+export type PdfDoc = Awaited<ReturnType<typeof openPdf>>;
+
 export async function getPdfInfo(bytes: Uint8Array): Promise<{ pageCount: number; texts: string[] }> {
   const loadingTask = pdfjsLib.getDocument({ data: bytes.slice() });
   const pdf = await loadingTask.promise;
