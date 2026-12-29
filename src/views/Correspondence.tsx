@@ -106,7 +106,7 @@ export function Correspondence() {
                       const officer = users.find((u) => u.id === c.assignedTo);
                       const due = dueLabel(c.responseRequired ? c.responseDeadline : undefined);
                       return (
-                        <tr key={c.id} onClick={() => nav({ name: 'correspondence', id: c.id, tab })}
+                        <tr key={c.id} data-record={c.subject} data-ref={c.ref} data-open tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) e.currentTarget.click(); }} onClick={() => nav({ name: 'correspondence', id: c.id, tab })}
                           className="cursor-pointer hover:bg-pine-50/70 transition-colors">
                           <td className="td ref whitespace-nowrap text-pine-700 font-medium">{c.ref}</td>
                           <td className="td min-w-[260px]">

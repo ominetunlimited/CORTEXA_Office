@@ -89,7 +89,7 @@ export function TasksView() {
                     const overdue = !['Completed', 'Cancelled'].includes(t.status) && t.dueDate && daysUntil(t.dueDate) < 0;
                     const due = dueLabel(t.dueDate);
                     return (
-                      <button key={t.id} onClick={() => setSelId(t.id)}
+                      <button key={t.id} data-record={t.title} data-ref={t.ref} data-open onClick={() => setSelId(t.id)}
                         className={cx('w-full text-left rounded-md border bg-card px-3 py-2.5 transition-all duration-150 cursor-pointer hover:-translate-y-px hover:shadow-sm',
                           overdue ? 'border-clay-100 bg-clay-50/50 hover:border-clay-500' : 'border-line hover:border-pine-400')}>
                         <div className="flex items-center gap-1.5 flex-wrap">
@@ -136,14 +136,14 @@ function TaskList({ tasks, onOpen, onToggle }: { tasks: TaskItem[]; onOpen: (id:
     const assignee = users.find((u) => u.id === t.assigneeId);
     const may = !cancelled && (canUser('assign') || canUser('create') || t.assigneeId === me?.id);
     return (
-      <li className="flex items-center gap-3 px-4 py-3 border-t border-line-soft first:border-t-0 hover:bg-pine-50/60 transition-colors">
+      <li data-record={t.title} data-ref={t.ref} className="flex items-center gap-3 px-4 py-3 border-t border-line-soft first:border-t-0 hover:bg-pine-50/60 transition-colors">
         <button type="button" role="checkbox" aria-checked={done} aria-label={done ? `Reopen ${t.title}` : `Complete ${t.title}`} disabled={!may}
           onClick={() => onToggle(t, !done)}
           className={cx('w-[18px] h-[18px] rounded-[5px] border-[1.5px] grid place-items-center shrink-0 transition-colors',
             done ? 'bg-moss-600 border-moss-600 text-white' : 'bg-card border-line hover:border-pine-500', !may && 'opacity-50 cursor-not-allowed', may && 'cursor-pointer')}>
           {done && <IcCheck size={11} />}
         </button>
-        <button type="button" onClick={() => onOpen(t.id)} className="flex-1 min-w-0 text-left cursor-pointer">
+        <button type="button" data-open onClick={() => onOpen(t.id)} className="flex-1 min-w-0 text-left cursor-pointer">
           <span className={cx('block text-[13px] font-semibold truncate', (done || cancelled) ? 'line-through text-ink-faint' : 'text-ink')}>{t.title}</span>
           <span className="flex items-center gap-1.5 text-[11px] text-ink-faint font-mono truncate">{t.syncState ? <SyncBadge mark={t.syncState} /> : t.ref}{cancelled ? ' · cancelled' : ''}</span>
         </button>

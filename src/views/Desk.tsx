@@ -115,8 +115,8 @@ export function SecretaryDesk() {
         <DeskPanel title="Dispatch tray" icon={<IcSend size={15} />} count={d.dispatch.length}
           empty="No outgoing correspondence waiting to be dispatched." action={{ label: 'Compose outgoing', onClick: () => setQa('corr') }}>
           {d.dispatch.map((c) => (
-            <div key={c.id} className="flex items-center gap-3 px-4 py-2.5">
-              <button className="flex-1 min-w-0 text-left cursor-pointer" onClick={() => nav({ name: 'correspondence', id: c.id })}>
+            <div key={c.id} data-record={c.subject} data-ref={c.ref} className="flex items-center gap-3 px-4 py-2.5">
+              <button data-open className="flex-1 min-w-0 text-left cursor-pointer" onClick={() => nav({ name: 'correspondence', id: c.id })}>
                 <p className="text-[13px] font-medium text-ink truncate hover:text-pine-700">{c.subject}</p>
                 <p className="text-[11px] text-ink-faint">{c.ref} · to {c.recipientOrg ?? c.recipient} · {c.dispatchMethod}</p>
               </button>
@@ -181,9 +181,9 @@ export function ExecutiveDesk() {
             ) : (
               <div className="divide-y divide-line-soft">
                 {d.myApprovals.map((a) => (
-                  <div key={a.id} className="px-4 py-3.5">
+                  <div key={a.id} data-record={a.title} className="px-4 py-3.5">
                     <div className="flex flex-wrap items-center gap-2">
-                      <button className="text-[13.5px] font-semibold text-ink hover:text-pine-700 cursor-pointer text-left flex-1 min-w-[200px]" onClick={() => nav({ name: 'documents', id: a.recordId })}>{a.title}</button>
+                      <button data-open className="text-[13.5px] font-semibold text-ink hover:text-pine-700 cursor-pointer text-left flex-1 min-w-[200px]" onClick={() => nav({ name: 'documents', id: a.recordId })}>{a.title}</button>
                       <Chip meta={APPROVAL_META.Pending} label={`Step ${a.currentStep + 1}/${a.chain.length}`} />
                     </div>
                     <p className="text-[11.5px] text-ink-faint mt-1">Requested by {users.find((u) => u.id === a.requestedById)?.name ?? '—'} · {relTime(a.createdAt)} · chain: {a.chain.map((s) => s.role).join(' → ')}</p>

@@ -127,7 +127,7 @@ function DocumentsList() {
                 {docs.map((d) => {
                   const owner = users.find((u) => u.id === d.ownerId);
                   return (
-                    <tr key={d.id} onClick={() => nav({ name: 'documents', id: d.id })} className="cursor-pointer hover:bg-pine-50/70 transition-colors">
+                    <tr key={d.id} data-record={d.title} data-ref={d.fileNumber} data-open tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) e.currentTarget.click(); }} onClick={() => nav({ name: 'documents', id: d.id })} className="cursor-pointer hover:bg-pine-50/70 transition-colors">
                       <td className="td ref whitespace-nowrap text-pine-700 font-medium">{d.fileNumber}</td>
                       <td className="td min-w-[240px]">
                         <p className="font-medium text-ink flex items-center gap-1.5">{d.ocr && <span className="text-brass-600" title="OCR indexed"><IcScan size={13} /></span>}<Hi text={d.title} q={q} /></p>

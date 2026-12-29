@@ -73,7 +73,7 @@ export function DeadlinesView() {
             const d = daysUntil(i.date);
             const due = dueLabel(i.date);
             return (
-              <button key={i.kind + i.id} onClick={() => nav(i.route)}
+              <button key={i.kind + i.id} data-record={i.title} data-open onClick={() => nav(i.route)}
                 className={cx('w-full card px-4 py-3 flex items-center gap-3 text-left hover:border-pine-400 hover:-translate-y-px hover:shadow-md transition-all cursor-pointer', d < 0 && 'border-clay-500/40')}>
                 <span className={cx('w-8 h-8 rounded-md flex items-center justify-center shrink-0',
                   i.kind === 'correspondence' && 'bg-steel-100 text-steel-600',
@@ -118,7 +118,7 @@ export function AnnouncementsView() {
           const author = users.find((u) => u.id === a.createdBy);
           const targetDept = departments.find((d) => d.id === a.targetDepartmentId);
           return (
-            <Reveal key={a.id} className={cx('card p-4', a.priority === 'Urgent' && 'border-clay-500/50')}>
+            <Reveal key={a.id} data-record={a.title} data-text={a.body} className={cx('card p-4', a.priority === 'Urgent' && 'border-clay-500/50')}>
               <div className="flex items-start justify-between gap-2">
                 <h3 className="font-display font-bold text-[15px] text-ink leading-snug">{a.title}</h3>
                 <Chip meta={{ label: a.priority, chip: PMETA[a.priority].chip, dot: PMETA[a.priority].dot }} />
@@ -193,7 +193,7 @@ export function AssetsView() {
           const assignee = users.find((u) => u.id === a.assignedToId);
           const deptName = departments.find((d) => d.id === a.departmentId)?.name;
           return (
-            <div key={a.id} className="card p-4">
+            <div key={a.id} data-record={a.name} data-ref={a.assetCode} className="card p-4">
               <div className="flex items-start justify-between gap-2">
                 <div><p className="font-display font-bold text-[14.5px] text-ink leading-snug">{a.name}</p><p className="ref text-pine-700 text-[11px] mt-0.5">{a.assetCode}</p></div>
                 <Chip meta={{ label: a.status, chip: AMETA[a.status].chip, dot: AMETA[a.status].dot }} />

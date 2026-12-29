@@ -191,7 +191,7 @@ function Overview({ stats, fin, budgets, budgetSpent, fmtMoney, deptName }: {
           <div className="divide-y divide-line-soft">
             {recent.length === 0 && <p className="px-4 py-6 text-[13px] text-ink-faint text-center">No transactions yet.</p>}
             {recent.map((t) => (
-              <div key={t.id} className="flex items-center gap-3 px-4 py-2.5">
+              <div key={t.id} data-record={t.description} data-ref={t.ref} className="flex items-center gap-3 px-4 py-2.5">
                 <span className={cx('w-1.5 h-8 rounded-full shrink-0', t.kind === 'income' ? 'bg-pine-500' : 'bg-clay-500')} />
                 <div className="min-w-0 flex-1">
                   <p className="text-[12.5px] font-medium text-ink truncate">{t.description}</p>
@@ -253,7 +253,7 @@ function TxnTable({ kind, rows, fmtMoney, deptName, userName }: {
           <tbody>
             {list.length === 0 && <tr><td colSpan={9} className="td text-center text-ink-faint py-8">No {kind} records match.</td></tr>}
             {list.map((t) => (
-              <tr key={t.id} className="tr-hover">
+              <tr key={t.id} data-record={t.description} data-ref={t.ref} className="tr-hover">
                 <td className="td ref text-pine-700 whitespace-nowrap">{t.ref}</td>
                 <td className="td whitespace-nowrap text-ink-soft">{fmtDate(t.date)}</td>
                 <td className="td font-medium text-ink">{t.party}</td>
@@ -351,7 +351,7 @@ function BudgetTab({ budgets, budgetSpent, fmtMoney, deptName }: {
           const tone = pct >= 90 ? 'bg-clay-500' : pct >= 70 ? 'bg-brass-500' : 'bg-pine-600';
           const alert = (org?.budgetAlertPct ?? []).find((th) => pct >= th);
           return (
-            <div key={b.id} className="card p-4">
+            <div key={b.id} data-record={b.category} className="card p-4">
               <div className="flex items-center justify-between">
                 <div><p className="font-display font-bold text-[15px] text-ink">{b.category}</p><p className="text-[11px] text-ink-faint">{deptName(b.departmentId)} · FY {b.year}</p></div>
                 {alert !== undefined && <span className={cx('chip', pct >= 90 ? 'bg-clay-100 text-clay-700' : 'bg-brass-100 text-brass-700')}>{pct}% utilised</span>}

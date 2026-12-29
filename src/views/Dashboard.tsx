@@ -228,13 +228,13 @@ export function Dashboard() {
                   const done = t.status === 'Completed';
                   const due = dueLabel(t.dueDate);
                   return (
-                    <li key={t.id} className="flex items-center gap-3 py-3 border-t border-line-soft">
+                    <li key={t.id} data-record={t.title} data-ref={t.ref} className="flex items-center gap-3 py-3 border-t border-line-soft">
                       <button role="checkbox" aria-checked={done} aria-label={`${done ? 'Reopen' : 'Complete'} task: ${t.title}`}
                         onClick={() => toggleTask(t.id, !done)}
                         className={cx('size-[18px] rounded-[5px] border-[1.5px] grid place-items-center shrink-0 cursor-pointer', done ? 'bg-[#10b68a] border-[#10b68a] text-white' : 'border-[#c7c5d7] bg-card')}>
                         {done && <IcCheck size={11} />}
                       </button>
-                      <button onClick={() => nav({ name: 'tasks', id: t.id })} className={cx('flex-1 min-w-0 text-left text-[12.5px] font-semibold truncate cursor-pointer', done ? 'line-through text-ink-faint' : 'text-ink')}>{t.title}</button>
+                      <button data-open onClick={() => nav({ name: 'tasks', id: t.id })} className={cx('flex-1 min-w-0 text-left text-[12.5px] font-semibold truncate cursor-pointer', done ? 'line-through text-ink-faint' : 'text-ink')}>{t.title}</button>
                       {(t.priority === 'Urgent' || t.priority === 'Important') && !done && <span title={`${t.priority} priority`} className="size-[6px] rounded-full bg-[#e98a48] shrink-0" />}
                       <span className={cx('text-[10px] px-2 py-1 rounded-full whitespace-nowrap',
                         due.late ? 'bg-clay-100 text-clay-700' : due.today ? 'bg-pine-50 text-pine-700' : 'bg-pine-50 text-ink-faint')}>{due.t}</span>
@@ -257,7 +257,7 @@ export function Dashboard() {
                   const d = new Date(m.date + 'T00:00:00');
                   return (
                     <li key={m.id} className="border-t border-line-soft">
-                      <button onClick={() => nav({ name: 'meeting', id: m.id })} className="w-full flex gap-3.5 py-3 text-left cursor-pointer">
+                      <button data-record={m.title} data-open onClick={() => nav({ name: 'meeting', id: m.id })} className="w-full flex gap-3.5 py-3 text-left cursor-pointer">
                         <span className="w-12 h-[51px] rounded-[9px] bg-pine-50 text-pine-700 flex flex-col items-center justify-center shrink-0">
                           <span className="font-display font-extrabold text-[19px] leading-none">{String(d.getDate()).padStart(2, '0')}</span>
                           <span className="text-[8px] font-bold uppercase tracking-wider">{d.toLocaleDateString(undefined, { weekday: 'short' })}</span>
@@ -284,7 +284,7 @@ export function Dashboard() {
             <PanelHead title="Awaiting decision" sub="Documents waiting on you" action="Executive desk" to={() => nav({ name: 'desk-executive' })} />
             <div className="divide-y divide-line-soft border-t border-line-soft">
               {data.myApprovals.slice(0, 4).map((a) => (
-                <button key={a.id} onClick={() => nav({ name: 'documents', id: a.recordId })} className="w-full text-left px-4 py-3 hover:bg-pine-50/60 cursor-pointer flex items-center gap-3">
+                <button key={a.id} data-record={a.title} data-open onClick={() => nav({ name: 'documents', id: a.recordId })} className="w-full text-left px-4 py-3 hover:bg-pine-50/60 cursor-pointer flex items-center gap-3">
                   <span className="flex-1 min-w-0">
                     <span className="block text-[13px] font-medium text-ink truncate">{a.title}</span>
                     <span className="text-[11px] text-ink-faint">Step {a.currentStep + 1} of {a.chain.length} · {a.chain[a.currentStep].role}</span>
@@ -310,7 +310,7 @@ export function Dashboard() {
                   const b = fileBadge(d.fileName, d.mime);
                   return (
                     <li key={d.id} className="border-t border-line-soft">
-                      <button onClick={() => nav({ name: 'documents', id: d.id })} className="w-full flex items-center gap-2.5 py-2.5 text-left cursor-pointer min-w-0">
+                      <button data-record={d.title} data-ref={d.fileNumber} data-open onClick={() => nav({ name: 'documents', id: d.id })} className="w-full flex items-center gap-2.5 py-2.5 text-left cursor-pointer min-w-0">
                         <span className={cx('w-[30px] h-8 rounded-[7px] grid place-items-center text-[9px] font-extrabold shrink-0', b.c)}>{b.t}</span>
                         <span className="min-w-0">
                           <span className="block text-[11.5px] font-semibold text-ink truncate">{d.title}</span>

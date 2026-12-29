@@ -7,7 +7,7 @@ import { useStore } from '../lib/store';
 import { IcX, IcCheck, IcAlert } from './icons';
 
 /* ── scroll reveal ── */
-export function Reveal({ children, className, delay = 0 }: { children: React.ReactNode; className?: string; delay?: number }) {
+export function Reveal({ children, className, delay = 0, ...rest }: { children: React.ReactNode; className?: string; delay?: number } & React.HTMLAttributes<HTMLDivElement>) {
   const ref = useRef<HTMLDivElement>(null);
   const [inView, setInView] = useState(false);
   useEffect(() => {
@@ -18,7 +18,7 @@ export function Reveal({ children, className, delay = 0 }: { children: React.Rea
     return () => ob.disconnect();
   }, []);
   return (
-    <div ref={ref} className={cx('reveal', inView && 'is-in', className)} style={delay ? { transitionDelay: `${delay}ms` } : undefined}>
+    <div {...rest} ref={ref} className={cx('reveal', inView && 'is-in', className)} style={delay ? { transitionDelay: `${delay}ms` } : undefined}>
       {children}
     </div>
   );

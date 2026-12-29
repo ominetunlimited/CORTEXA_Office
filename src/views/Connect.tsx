@@ -114,7 +114,7 @@ export function Connect({ standalone = false }: { standalone?: boolean }) {
         {!!list?.workspaces.length && (
           <div className="card divide-y divide-line-soft overflow-hidden">
             {list.workspaces.map((w) => (
-              <button key={w.seat} onClick={() => void openSeat(w.seat)} className="w-full flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3 text-left hover:bg-pine-50/70 cursor-pointer">
+              <button key={w.seat} data-record={w.title} data-ref={w.ref} data-open onClick={() => void openSeat(w.seat)} className="w-full flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3 text-left hover:bg-pine-50/70 cursor-pointer">
                 <span className="flex-1 min-w-[200px]">
                   <span className="block text-[14px] font-semibold text-ink">{w.title}</span>
                   <span className="block text-[11.5px] text-ink-faint">{w.ref} · {w.participants} participant{w.participants === 1 ? '' : 's'} · you act as {w.as}{w.kind === 'individual' ? ' (personally)' : ''}</span>
@@ -233,7 +233,7 @@ function Documents({ ws, busy, act, marks, view }: Reading) {
           </div>
           <ol className="mt-2 divide-y divide-line-soft">
             {it.versions.map((v, i) => (
-              <li key={v.id} className="py-2.5">
+              <li key={v.id} data-record={v.file_name} className="py-2.5">
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                   <span className="text-[13px] font-semibold text-ink">Version {v.no}{i === 0 && it.versions.length > 1 ? ' (latest)' : ''}</span>
                   <button className="text-[13px] text-pine-600 hover:underline cursor-pointer break-all text-left" aria-label={`Open ${v.file_name}`} onClick={() => view(v.id)}>{v.file_name}</button>

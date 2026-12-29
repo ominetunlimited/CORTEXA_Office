@@ -53,7 +53,7 @@ export function ContactsView() {
       ) : (
         <div className="grid md:grid-cols-2 xl:grid-cols-3 gap-3.5 stagger">
           {contacts.list.map((c) => (
-            <div key={c.id} className="card p-4 hover:border-pine-300 transition-colors group">
+            <div key={c.id} data-record={c.name} data-email={c.email} data-phone={c.phone} className="card p-4 hover:border-pine-300 transition-colors group">
               <div className="flex items-start gap-3">
                 <Avatar name={c.name} color="#3E5C76" size={38} />
                 <div className="min-w-0 flex-1">
@@ -148,7 +148,7 @@ export function DepartmentsView() {
             const head = users.find((u) => u.id === dep.headId);
             const c = counts(dep.id);
             return (
-              <div key={dep.id} className="card p-4">
+              <div key={dep.id} data-record={dep.name} data-ref={dep.code} className="card p-4">
                 <div className="flex items-center gap-2.5">
                   <span className="w-10 h-10 rounded-md bg-pine-900 text-brass-400 font-display font-extrabold text-[13px] flex items-center justify-center tracking-wide">{dep.code}</span>
                   <div className="min-w-0 flex-1">
