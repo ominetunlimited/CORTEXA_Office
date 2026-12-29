@@ -1,6 +1,7 @@
 /* Executives minute and officers comment without touching the document itself. */
 import { useState } from 'react';
 import { useStore } from '../lib/store';
+import { CommentThread } from '../components/CommentThread';
 import type { MinuteKind } from '../lib/types';
 
 const PHRASES = ['Approved.', 'Not approved.', 'Please treat.', 'Please advise.', 'For your action.', 'For information.', 'Noted.', 'See me.', 'Draft a reply for my signature.', 'Keep in view.'];
@@ -19,7 +20,6 @@ export default function MinutesPanel({ docId }: { docId: string }) {
   const name = (id?: string) => db.users.find((u) => u.id === id)?.name ?? 'Officer';
   const trail = [
     ...(doc?.minutes ?? []).map((m) => ({ id: m.id, by: [m.authorName, m.authorTitle].filter(Boolean).join(', '), at: m.at, text: m.text, tag: `${m.urgent ? 'Urgent ' : ''}${m.kind}`, to: m.toUserName ?? '', due: m.dueDate })),
-    ...db.comments.filter((c) => c.targetType === 'document' && c.targetId === docId).map((c) => ({ id: c.id, by: name(c.userId), at: c.at, text: c.text, tag: 'Comment', to: '', due: undefined as string | undefined })),
   ].sort((a, b) => a.at.localeCompare(b.at));
 
   const send = async () => {
@@ -37,7 +37,7 @@ export default function MinutesPanel({ docId }: { docId: string }) {
   return (
     <div className="space-y-3 text-sm">
       <ol className="space-y-2">
-        {!trail.length && <li className="text-xs text-ink-soft">Nothing has been written on this document yet.</li>}
+        {!trail.length && <li className="text-xs text-ink-soft">No minutes on this document yet.</li>}
         {trail.map((t) => (
           <li key={t.id} className="rounded border border-line p-2">
             <p className="text-xs text-ink-soft"><b className="text-ink">{t.by}</b> · {t.tag}{t.to && ` to ${t.to}`} · {new Date(t.at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}{t.due && ` · due ${new Date(t.due).toLocaleDateString('en-GB')}`}</p>
@@ -45,6 +45,8 @@ export default function MinutesPanel({ docId }: { docId: string }) {
           </li>
         ))}
       </ol>
+      <h3 className="text-xs font-bold">Comments</h3>
+      <CommentThread docId={docId} canReply={canUser('create')} />
       {canUser('create') && doc && <div className="space-y-2 border-t border-line pt-2">
         <div role="group" aria-label="Type" className="flex gap-1">{(['minute', 'comment'] as const).map((m) => <button key={m} aria-pressed={mode === m} className={`btn-sm ${mode === m ? 'btn-primary' : 'btn-ghost'}`} onClick={() => setMode(m)}>{m === 'minute' ? 'Minute' : 'Comment'}</button>)}</div>
         {mode === 'minute' && <div className="flex flex-wrap gap-1">{PHRASES.map((p) => <button key={p} className="rounded border border-line px-1.5 py-0.5 text-xs" onClick={() => setText((t) => (t ? `${t} ${p}` : p))}>{p}</button>)}</div>}

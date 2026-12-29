@@ -240,6 +240,7 @@ interface StoreCtx {
   secureDeleteDocument: (docId: string, password: string) => MaybeP<{ ok: boolean; error?: string }>;
   restoreVersion: (docId: string, version: string) => void;
   addComment: (targetType: CommentItem['targetType'], targetId: string, text: string) => void;
+  replyComment: (docId: string, commentId: string, text: string) => void;
   createDelegation: (input: { executiveId: string; delegateUserId: string; grants: ExecGrant[]; days: number }) => { ok: boolean; error?: string };
   revokeDelegation: (id: string) => void;
   offboardPreview: (userId: string) => { tasks: number; documents: number; owned: number; delegations: number; sessions: number };
@@ -2054,6 +2055,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     });
   }, [mutate, me, docAction, workAction, queueChange]);
 
+  const replyComment = useCallback((docId: string, commentId: string, text: string) => {
+    if (BACKEND_MODE) { docAction(() => docsvc.replyToComment(commentId, text)); return; }
+    mutate((dd) => {
+      dd.comments.unshift({ id: uid('cm'), orgId: me!.orgId, targetType: 'document', targetId: docId, parentId: commentId, userId: me!.id, text, at: new Date().toISOString() });
+      audit(dd, 'Replied to a comment', 'document', text.slice(0, 60), docId);
+    });
+  }, [mutate, me, docAction]);
+
   /* ── matters ── */
 
   const createMatter = useCallback((input: Partial<Matter> & Pick<Matter, 'title'>) => {
@@ -3572,7 +3581,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     toasts, toast, dismissToast,
     nextRef, canUser, searchAll, askAssistant,
     registerCorrespondence, updateCorrespondence, respondCorrespondence,
-    addDocument, docDownload, offlineStart, offlineCopies, offlinePolicy, saveOffline, removeOffline, openOffline, savePolicy, beginExternalEdit, finishExternalEdit, addServerVersion, saveEditorVersion, abandonExternalEdit, renewEditLock, addDocumentVersion, updateDocument, restoreVersion, addComment, minuteDocument, createDelegation, revokeDelegation, offboardPreview, offboardUser, saveNote, setNoteFlag, deleteNote,
+    addDocument, docDownload, offlineStart, offlineCopies, offlinePolicy, saveOffline, removeOffline, openOffline, savePolicy, beginExternalEdit, finishExternalEdit, addServerVersion, saveEditorVersion, abandonExternalEdit, renewEditLock, addDocumentVersion, updateDocument, restoreVersion, addComment, replyComment, minuteDocument, createDelegation, revokeDelegation, offboardPreview, offboardUser, saveNote, setNoteFlag, deleteNote,
     addDocTag, removeDocTag, lockDocument, unlockDocument, shareDocument, unshareDocument,
     compressDocument, secureDeleteDocument,
     createMatter, updateMatter, addMatterNote, linkToMatter,
