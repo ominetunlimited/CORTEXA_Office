@@ -135,7 +135,7 @@ async function newSheet(p) {
   await area.locator('td').first().click({ button: 'right' }); await p.screenshot({ path: `${SHOTS}/menu-word.png` });
   await p.keyboard.press('Escape'); ok(await word.count() === 1 && await menu.count() === 0, 'Escape closes only the menu');
 
-  await area.click(); await p.keyboard.press('Control+a'); await p.keyboard.press('Delete'); await p.keyboard.type('The recieved file. ');
+  await area.click(); await p.keyboard.press('Control+a'); await p.keyboard.press('Delete'); await p.keyboard.type('The zorblat file. ');
   await p.locator('.cortexa-misspelt').first().waitFor({ timeout: 20000 }).catch(() => {});
   const wrong = area.locator('.cortexa-misspelt').first();
   if (await wrong.count()) { await wrong.click({ button: 'right' }); await p.waitForTimeout(400); ok(await menu.filter({ hasText: 'Paste' }).count() === 0, 'a misspelt word still gets the spelling menu, not the text menu'); await p.keyboard.press('Escape'); }
