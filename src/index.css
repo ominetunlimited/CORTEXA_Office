@@ -485,3 +485,9 @@ body {
 /* On charcoal a faded studio wall turns to grey haze, so dark theme shows the
    photograph whole, as a clean square-edged rectangle. */
 :root[data-theme="dark"] .hero-photo { -webkit-mask-image: none; mask-image: none; mix-blend-mode: normal; filter: brightness(0.88); }
+
+/* Words commented on in a shared file (CORTEXA Connect). */
+mark.cn-words { background: rgb(252 211 77 / 0.45); border-bottom: 2px solid #f59e0b; color: inherit; cursor: pointer; }
+mark.cn-words-done { background: rgb(52 211 153 / 0.18); border-bottom-color: rgb(5 150 105 / 0.55); }
+mark.cn-words-picked { outline: 3px solid rgb(14 165 233 / 0.65); }
+.cn-words-n { background: #0f172a; color: #fff; border-radius: 999px; font: 700 10px/1 system-ui, sans-serif; padding: 2px 5px; margin-right: 2px; user-select: none; }

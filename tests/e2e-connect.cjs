@@ -294,7 +294,34 @@ const ok = (c, m) => { c ? pass++ : fail++; console.log(`${c ? 'PASS' : 'FAIL'} 
   await vf.locator('textarea').fill('Date is missing from the minutes');
   await vf.getByRole('button', { name: 'Add' }).click();
   ok(await see(a, 'Version 1: 1 comment'), 'and takes a comment tied to that version');
+  /* select words the way a reader does */
+  const select = (page, words) => page.locator('[role=dialog] section.docx').first().evaluate((el, w) => {
+    const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    while (walk.nextNode()) {
+      const i = walk.currentNode.data.indexOf(w);
+      if (i < 0) continue;
+      const r = document.createRange(); r.setStart(walk.currentNode, i); r.setEnd(walk.currentNode, i + w.length);
+      const s = window.getSelection(); s.removeAllRanges(); s.addRange(r);
+      return true;
+    }
+    return false;
+  }, words);
+  await select(a, 'partners meeting');
+  await a.getByRole('button', { name: 'Comment on these words' }).click();
+  const wf = a.getByRole('form', { name: 'Comment on the selected words' });
+  await wf.locator('textarea').fill('Which partners attended?');
+  await wf.getByRole('button', { name: 'Add' }).click();
+  ok(await a.getByRole('button', { name: 'Mark 1: partners meeting' }).waitFor({ timeout: 8000 }).then(() => true, () => false), 'selected words in a Word file are highlighted with the comment');
+  await shot(a, '2b-words');
   await a.getByRole('button', { name: '← Back' }).click();
+  await e.getByRole('button', { name: 'Refresh' }).click();
+  await tab(e, /^Discussion/);
+  await e.getByRole('button', { name: 'Show the words' }).click();
+  ok(await e.getByRole('button', { name: 'Mark 1: partners meeting' }).waitFor({ timeout: 15000 }).then(() => true, () => false), 'the partner opens the same words from the discussion');
+  ok((await e.locator('[role=dialog] section.docx').first().innerText()).replace(/\s+/g, ' ').includes('Minutes of the 1partners meeting'), 'the text of the file is unchanged around the highlight');
+  await e.getByRole('button', { name: '← Back' }).click();
+  await tab(e, /^History/);
+  await a.getByRole('button', { name: 'Open minutes.docx' }).waitFor();
   await submit({ name: 'figures.csv', mimeType: 'text/csv', buffer: Buffer.from('indicator,value\nreach,4210\n') });
   ok(await see(a, 'reach,4210'), 'a CSV file opens as text');
   await a.getByRole('button', { name: '← Back' }).click();

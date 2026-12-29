@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { renderAsync } from 'docx-preview';
 import { PREVIEW_OPTIONS } from './lib/docxImport';
 
-export default function DocxView({ data }: { data: ArrayBuffer }) {
+export default function DocxView({ data, onReady }: { data: ArrayBuffer; onReady?: (host: HTMLElement) => void }) {
   const host = useRef<HTMLDivElement>(null);
   const [error, setError] = useState('');
   useEffect(() => {
@@ -18,10 +18,10 @@ export default function DocxView({ data }: { data: ArrayBuffer }) {
       .then(() => {
         // Word draws bullets with the Symbol and Wingdings fonts, which most devices lack.
         el.querySelectorAll('style').forEach((st) => { st.textContent = (st.textContent ?? '').replace(/[\uf0b7\uf0a7\uf0d8]/g, '•').replace(/font-family:\s*["']?(Symbol|Wingdings)["']?;?/g, ''); });
-        fit(); observer = new ResizeObserver(fit); observer.observe(el); })
+        fit(); observer = new ResizeObserver(fit); observer.observe(el); onReady?.(el); })
       .catch(() => setError('This file could not be displayed. Download it to open it in Word.'));
     return () => { observer?.disconnect(); el.innerHTML = ''; };
-  }, [data]);
+  }, [data]); // eslint-disable-line react-hooks/exhaustive-deps -- onReady is only told once per file
   return <>
     {error && <p role="alert" className="p-4 text-sm text-red-700">{error}</p>}
     <div ref={host} className="office-original h-full overflow-auto" />

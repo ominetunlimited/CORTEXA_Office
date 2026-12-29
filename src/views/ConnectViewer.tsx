@@ -8,6 +8,7 @@ import { cx } from '../lib/utils';
 import * as cn from '../lib/connect-service';
 import type { Box, Entry, Marks, Version } from '../lib/connect-service';
 import { CommentForm, Thread, when, type ViewProps } from './ConnectThread';
+import { useWords, type WordMark, type Words } from './ConnectWords';
 
 type Kind = 'pdf' | 'docx' | 'image' | 'text' | 'other';
 const kindOf = (v: Version): Kind => v.mime === 'application/pdf' ? 'pdf'
@@ -32,10 +33,12 @@ export default function ConnectViewer({ ws, busy, act, marks, versionId, focus, 
   const [draft, setDraft] = useState<Draft | null>(null);
   const [picked, setPicked] = useState<string | null>(focus);
   const panel = useRef<HTMLElement>(null);
+  const [host, setHost] = useState<HTMLElement | null>(null);
+  const [passage, setPassage] = useState<Words | null>(null);
 
   useEffect(() => {
     let live = true;
-    setBlob(null); setError(''); setDraft(null); setMarking(false);
+    setBlob(null); setError(''); setDraft(null); setMarking(false); setHost(null); setPassage(null);
     if (path) void cn.fetchFile(path).then((r) => { if (!live) return; if (r.ok && r.data) setBlob(r.data); else setError(r.error ?? 'The file could not be opened.'); });
     return () => { live = false; };
   }, [path]);
@@ -48,17 +51,37 @@ export default function ConnectViewer({ ws, busy, act, marks, versionId, focus, 
     return () => { document.removeEventListener('keydown', key); document.body.style.overflow = before; };
   }, [onClose]);
 
+  const roots = item ? ws.entries.filter((e) => !e.parent && e.item === item.id) : [];
+  const where = (id: string) => marks.anchors[id]?.page ?? marks.texts[id]?.start ?? 1e9;
+  const here = roots.filter((e) => e.version_no === version?.no).sort((a, b) => where(a.id) - where(b.id) || a.at.localeCompare(b.at));
+  const general = roots.filter((e) => e.version_no == null);
+  const elsewhere = roots.filter((e) => e.version_no != null && e.version_no !== version?.no);
+  const marked = here.filter((e) => marks.anchors[e.id] || marks.texts[e.id]);
+  const numberOf = (id: string) => marked.findIndex((e) => e.id === id) + 1;
+  const placed: Placed[] = marked.flatMap((e) => {
+    const a = marks.anchors[e.id];
+    return a && a.version === version?.id ? [{ id: e.id, n: numberOf(e.id), page: a.page, x: a.x, y: a.y, w: a.w, h: a.h, resolved: !!marks.resolved[e.id] }] : [];
+  });
+  const worded: WordMark[] = marked.flatMap((e) => {
+    const t = marks.texts[e.id];
+    return t && t.version === version?.id ? [{ ...t, id: e.id, n: numberOf(e.id), resolved: !!marks.resolved[e.id] }] : [];
+  });
+  const pick = (id: string) => {
+    setPicked(id);
+    requestAnimationFrame(() => panel.current?.querySelector(`[data-thread="${id}"]`)?.scrollIntoView({ block: 'nearest' }));
+  };
+  const words = useWords(host, worded, picked, focus, pick);
+
   if (!item || !version) return null;
 
-  const roots = ws.entries.filter((e) => !e.parent && e.item === item.id);
-  const here = roots.filter((e) => e.version_no === version.no)
-    .sort((a, b) => (marks.anchors[a.id]?.page ?? 1e9) - (marks.anchors[b.id]?.page ?? 1e9) || a.at.localeCompare(b.at));
-  const general = roots.filter((e) => e.version_no == null);
-  const elsewhere = roots.filter((e) => e.version_no != null && e.version_no !== version.no);
-  const placed: Placed[] = here.flatMap((e, i) => {
-    const a = marks.anchors[e.id];
-    return a && a.version === version.id ? [{ id: e.id, n: i + 1, page: a.page, x: a.x, y: a.y, w: a.w, h: a.h, resolved: !!marks.resolved[e.id] }] : [];
-  });
+  const submitWords = async (e: Parameters<Parameters<typeof CommentForm>[0]['onSubmit']>[0]) => {
+    if (!passage) return false;
+    /* take the highlight off before the screen re-reads, so it is painted afresh */
+    const ok = await act(() => cn.annotateText(ws.me.seat, version.id, passage, e), 'Comment added to those words.');
+    if (ok) { setPassage(null); words.clear(); }
+    return ok;
+  };
+  const wordable = kind === 'docx' || kind === 'text';
 
   const download = () => {
     if (!blob) return;
@@ -70,10 +93,6 @@ export default function ConnectViewer({ ws, busy, act, marks, versionId, focus, 
   const show = (e: Entry) => {
     setPicked(e.id);
     requestAnimationFrame(() => document.getElementById(`mark-${e.id}`)?.scrollIntoView({ block: 'center' }));
-  };
-  const pick = (id: string) => {
-    setPicked(id);
-    requestAnimationFrame(() => panel.current?.querySelector(`[data-thread="${id}"]`)?.scrollIntoView({ block: 'nearest' }));
   };
   const submit = async (e: Parameters<Parameters<typeof CommentForm>[0]['onSubmit']>[0]) => {
     const ok = draft
@@ -101,6 +120,14 @@ export default function ConnectViewer({ ws, busy, act, marks, versionId, focus, 
         )}
         <button className="btn-ghost btn-sm" disabled={!blob} onClick={download}>Download</button>
       </header>
+      {wordable && ws.me.can_write && !passage && (
+        <div role="status" className="px-3 py-1.5 flex flex-wrap items-center gap-2 bg-pine-50">
+          <p className="text-[12px] text-ink-soft flex-1 min-w-[180px]">{words.selected ? <>Selected: &ldquo;{words.selected.quote.slice(0, 70)}{words.selected.quote.length > 70 ? '…' : ''}&rdquo;</> : 'To comment on particular words, select them in the document.'}</p>
+          {words.selected && (words.selected.quote.length > 1000
+            ? <p className="text-[12px] text-brass-600">Select a shorter passage.</p>
+            : <button className="btn-primary btn-sm" onClick={() => setPassage(words.selected)}>Comment on these words</button>)}
+        </div>
+      )}
       {marking && !draft && <p role="status" className="px-3 py-1.5 text-[12px] text-ink-soft bg-pine-50">Drag over the words or area you mean, or tap a single spot.</p>}
       {item.versions[0].id !== version.id && <p role="note" className="px-3 py-1.5 text-[12px] text-brass-600">This is an earlier version. Version {item.versions[0].no} is the latest.</p>}
       <div className="flex-1 min-h-0 flex flex-col lg:flex-row">
@@ -108,9 +135,9 @@ export default function ConnectViewer({ ws, busy, act, marks, versionId, focus, 
           {error && <p role="alert" className="p-4 text-[13px] text-clay-700">{error}</p>}
           {!blob && !error && <p role="status" className="p-4 text-[13px] text-ink-faint">Opening…</p>}
           {blob && kind === 'pdf' && <PdfPages blob={blob} marks={placed} draft={draft} picked={picked} marking={marking} onPick={pick} onDraw={setDraft} />}
-          {blob && kind === 'docx' && <DocxBlob blob={blob} />}
+          {blob && kind === 'docx' && <DocxBlob blob={blob} onReady={setHost} />}
           {blob && kind === 'image' && <ImageBlob blob={blob} alt={version.file_name} />}
-          {blob && kind === 'text' && <TextBlob blob={blob} />}
+          {blob && kind === 'text' && <TextBlob blob={blob} onReady={setHost} />}
           {blob && kind === 'other' && <p className="p-4 text-[13px] text-ink-soft">This kind of file cannot be shown here. Download it to open it on your device.</p>}
         </div>
         <aside ref={panel} aria-label="Comments on this version" className="max-h-[45%] lg:max-h-none lg:w-96 shrink-0 overflow-y-auto border-t lg:border-t-0 lg:border-l border-line p-3 space-y-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
@@ -121,11 +148,18 @@ export default function ConnectViewer({ ws, busy, act, marks, versionId, focus, 
               <CommentForm ws={ws} busy={busy} label="Comment on the marked place" onSubmit={submit} onCancel={() => setDraft(null)} />
             </section>
           )}
+          {passage && (
+            <section className="card p-3" aria-label="New comment on selected words">
+              <p className="text-[13px] font-semibold text-ink mb-1">Comment on the selected words</p>
+              <blockquote className="text-[12px] text-ink-faint border-l-2 border-brass-400 pl-2 mb-2 break-words">&ldquo;{passage.quote}&rdquo;</blockquote>
+              <CommentForm ws={ws} busy={busy} label="Comment on the selected words" onSubmit={submitWords} onCancel={() => { setPassage(null); words.clear(); }} />
+            </section>
+          )}
           <p className="text-[12px] font-semibold text-ink">Version {version.no}: {here.length} comment{here.length === 1 ? '' : 's'}</p>
-          {here.map((e, i) => (
+          {here.map((e) => (
             <div key={e.id} data-thread={e.id}>
-              {marks.anchors[e.id] && <p className="text-[11.5px] text-ink-faint mb-0.5">Mark {i + 1}</p>}
-              <Thread ws={ws} busy={busy} act={act} marks={marks} e={e} active={picked === e.id} onShow={marks.anchors[e.id] ? () => show(e) : undefined} />
+              {numberOf(e.id) > 0 && <p className="text-[11.5px] text-ink-faint mb-0.5">Mark {numberOf(e.id)}</p>}
+              <Thread ws={ws} busy={busy} act={act} marks={marks} e={e} active={picked === e.id} onShow={numberOf(e.id) > 0 ? () => show(e) : undefined} />
             </div>
           ))}
           {general.length > 0 && <p className="text-[12px] font-semibold text-ink">About the document, not one version</p>}
@@ -265,23 +299,25 @@ function PdfPage({ doc, n, marks, draft, picked, marking, onPick, onDraw }: Page
   );
 }
 
-function DocxBlob({ blob }: { blob: Blob }) {
+function DocxBlob({ blob, onReady }: { blob: Blob; onReady: (host: HTMLElement) => void }) {
   const [data, setData] = useState<ArrayBuffer | null>(null);
   useEffect(() => { let live = true; void blob.arrayBuffer().then((b) => { if (live) setData(b); }); return () => { live = false; }; }, [blob]);
-  return data ? <DocxView data={data} /> : null;
+  return data ? <DocxView data={data} onReady={onReady} /> : null;
 }
 function ImageBlob({ blob, alt }: { blob: Blob; alt: string }) {
   const [url, setUrl] = useState('');
   useEffect(() => { const u = URL.createObjectURL(blob); setUrl(u); return () => URL.revokeObjectURL(u); }, [blob]);
   return url ? <img src={url} alt={alt} className="block mx-auto max-w-full h-auto p-2" /> : null;
 }
-function TextBlob({ blob }: { blob: Blob }) {
+function TextBlob({ blob, onReady }: { blob: Blob; onReady: (host: HTMLElement) => void }) {
   const [text, setText] = useState('');
+  const pre = useRef<HTMLPreElement>(null);
+  useEffect(() => { if (text && pre.current) onReady(pre.current); }, [text, onReady]);
   useEffect(() => { let live = true; void blob.slice(0, TEXT_LIMIT).text().then((t) => { if (live) setText(t); }); return () => { live = false; }; }, [blob]);
   return (
     <>
       {blob.size > TEXT_LIMIT && <p className="px-4 pt-3 text-[12px] text-brass-600">Only the first part of this file is shown. Download it to read the rest.</p>}
-      <pre className="p-4 text-[12.5px] text-ink whitespace-pre-wrap break-words">{text}</pre>
+      <pre ref={pre} className="p-4 text-[12.5px] text-ink whitespace-pre-wrap break-words">{text}</pre>
     </>
   );
 }
