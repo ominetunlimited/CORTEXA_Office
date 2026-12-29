@@ -64,6 +64,8 @@ export function Thread({ ws, busy, act, marks, e, onShow, active }: ViewProps & 
   const [reply, setReply] = useState<string | null>(null);
   const item = ws.items.find((i) => i.id === e.item);
   const anchor = marks.anchors[e.id];
+  const passage = marks.texts[e.id];
+  const quote = anchor?.quote || passage?.quote;
   const done = marks.resolved[e.id];
   const seenBy = (x: Entry) =>
     x.visibility === 'everyone' ? '' : x.visibility === 'own' ? `Private to ${x.participant === ws.me.seat ? 'your side' : nameOf(ws, x.participant)}`
@@ -75,7 +77,7 @@ export function Thread({ ws, busy, act, marks, e, onShow, active }: ViewProps & 
         {x.item && <> · {item?.title}{x.version_no ? ` v${x.version_no}` : ''}</>}{x.locator && <> · {x.locator}</>} · {when(x.at)}
       </p>
       {seenBy(x) && <p className="text-[11.5px] font-semibold text-brass-600">{seenBy(x)}</p>}
-      {x.id === e.id && anchor?.quote && <blockquote className="text-[12px] text-ink-faint border-l-2 border-brass-400 pl-2 my-1 break-words">&ldquo;{anchor.quote}&rdquo;</blockquote>}
+      {x.id === e.id && quote && <blockquote className="text-[12px] text-ink-faint border-l-2 border-brass-400 pl-2 my-1 break-words">&ldquo;{quote}&rdquo;</blockquote>}
       <p className="text-[13.5px] text-ink-soft whitespace-pre-wrap break-words mt-0.5">{x.body}</p>
     </div>
   );
@@ -91,7 +93,7 @@ export function Thread({ ws, busy, act, marks, e, onShow, active }: ViewProps & 
         </form>
       )}
       <div className="flex flex-wrap gap-2 mt-2">
-        {onShow && <button className="btn-ghost btn-sm" onClick={onShow}>{anchor ? `Show on page ${anchor.page}` : 'Open the document'}</button>}
+        {onShow && <button className="btn-ghost btn-sm" onClick={onShow}>{anchor ? `Show on page ${anchor.page}` : passage ? 'Show the words' : 'Open the document'}</button>}
         {ws.me.can_write && reply === null && <button className="btn-ghost btn-sm" onClick={() => setReply('')}>Reply</button>}
         {ws.me.can_write && e.participant === ws.me.seat && (
           <button className="btn-ghost btn-sm" disabled={busy} onClick={() => void act(() => cn.resolve(ws.me.seat, e.id, !done), done ? 'Thread reopened.' : 'Thread resolved.')}>{done ? 'Reopen' : 'Resolve'}</button>

@@ -93,11 +93,15 @@ export async function fileUrl(v: { path: string; file_name: string }): Promise<R
 
 export interface Box { x: number; y: number; w: number; h: number }
 export interface Anchor extends Box { version: string; page: number; quote: string }
-export interface Marks { anchors: Record<string, Anchor>; resolved: Record<string, { at: string; by: string }> }
-export const noMarks: Marks = { anchors: {}, resolved: {} };
+export interface TextAnchor { version: string; start: number; quote: string }
+export interface Marks { anchors: Record<string, Anchor>; texts: Record<string, TextAnchor>; resolved: Record<string, { at: string; by: string }> }
+export const noMarks: Marks = { anchors: {}, texts: {}, resolved: {} };
 export const marks = (seat: string) => rpc<Marks>('connect_marks', { p_seat: seat });
 export const annotate = (seat: string, version: string, page: number, box: Box, quote: string, e: { kind: EntryKind; body: string; visibility: Visibility; visibleTo: string[] }) =>
   rpc<string>('connect_annotate', { p_seat: seat, p_version: version, p_page: page, p_x: box.x, p_y: box.y, p_w: box.w, p_h: box.h, p_quote: quote,
+    p_kind: e.kind, p_body: e.body, p_visibility: e.visibility, p_visible_to: e.visibleTo });
+export const annotateText = (seat: string, version: string, at: { start: number; quote: string }, e: { kind: EntryKind; body: string; visibility: Visibility; visibleTo: string[] }) =>
+  rpc<string>('connect_annotate_text', { p_seat: seat, p_version: version, p_start: at.start, p_quote: at.quote,
     p_kind: e.kind, p_body: e.body, p_visibility: e.visibility, p_visible_to: e.visibleTo });
 export const resolve = (seat: string, entry: string, resolved: boolean) => rpc('connect_resolve', { p_seat: seat, p_entry: entry, p_resolved: resolved });
 

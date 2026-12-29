@@ -3569,6 +3569,19 @@ ok((await fails(`select public.update_billing_profile($1,'a@b.org')`, [delta])) 
   ok(!(await marks(lead, boss)).resolved[e], 'threads: and reopened');
   await db.exec('reset role'); ok((await q(`select count(*)::int n from public.connect_resolutions where entry_id=$1`, [e]))[0].n === 2, 'threads: both changes are kept');
   await as(boss); ok((await fails(`select public.connect_resolve($1,$2,true)`, [lead, priv])) !== null, 'threads: a private thread is invisible to the other side');
+  /* words marked in a text or Word file */
+  const txtMark = (seat, v, start, quote, vis = 'everyone') => q(`select public.connect_annotate_text($1,$2,$3,$4,'comment','Check this',$5) id`, [seat, v, start, quote, vis]);
+  await as(partner);
+  const t1 = (await txtMark(sp, txt, 4, 'these words'))[0].id;
+  ok((await marks(lead, boss)).texts[t1]?.start === 4, 'words: the other side sees where they are');
+  await as(partner); const t2 = (await txtMark(sp, txt, 0, 'secret words', 'own'))[0].id;
+  ok(!(await marks(lead, boss)).texts[t2] && !!(await marks(sp, partner)).texts[t2], 'words: a private mark keeps its words private');
+  await as(partner);
+  ok((await fails(`select public.connect_annotate_text($1,$2,0,'x','comment','y')`, [sp, pdf]))?.includes('only in Word'), 'words: not on a PDF');
+  ok((await fails(`select public.connect_annotate_text($1,$2,0,'   ','comment','y')`, [sp, txt])) !== null, 'words: something must be selected');
+  ok((await fails(`select public.connect_annotate_text($1,$2,0,$3,'comment','y')`, [sp, txt, 'a'.repeat(1001)]))?.includes('shorter'), 'words: a very long passage is refused');
+  await as(viewer); ok((await fails(`select public.connect_annotate_text($1,$2,0,'x','comment','y')`, [sv, txt])) !== null, 'words: an observer cannot mark');
+  await as(partner); ok((await fails(`select * from public.connect_text_anchors`)) !== null, 'connect_text_anchors cannot be read directly');
   await db.exec('reset role');
 }
 
