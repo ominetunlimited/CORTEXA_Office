@@ -104,6 +104,43 @@ async function newSheet(p) {
   ok(mb && mb.x >= 0 && mb.y >= 0 && mb.x + mb.width <= 800 && mb.y + mb.height <= 700, 'the menu fits inside a small window');
   await p.mouse.click(5, 5); ok(await menu.count() === 0, 'clicking elsewhere closes it');
 
+  // ---- CORTEXA Word
+  await p.setViewportSize({ width: 1360, height: 900 });
+  await p.goto(URL0); await p.waitForTimeout(3500);
+  await p.getByRole('button', { name: /^Documents/ }).first().click(); await p.waitForTimeout(1200);
+  await p.getByRole('button', { name: 'New Word document' }).click();
+  const word = p.getByRole('dialog', { name: 'CORTEXA Word' }); const area = word.locator('.ProseMirror').first();
+  await area.waitFor({ timeout: 15000 }); await p.waitForTimeout(800);
+  await area.click(); await p.keyboard.type('Budget review'); 
+  await p.keyboard.press('Control+a'); await area.locator('p').first().click({ button: 'right', position: { x: 20, y: 8 } });
+  ok(await menu.count() === 1 && (await menu.innerText()).includes('Paste'), 'right-click in the document opens the text menu');
+  await pick('Bold');
+  ok(await area.locator('strong').innerText() === 'Budget review', 'right-click inside a selection keeps it, and Bold applies to it');
+  await area.locator('p').first().click({ button: 'right', position: { x: 20, y: 8 } }); await pick('Copy');
+  ok((await p.evaluate(() => navigator.clipboard.readText())) === 'Budget review', 'Copy from the menu fills the clipboard');
+  await area.click(); await p.keyboard.press('End'); await p.keyboard.press('Enter');
+  await p.keyboard.press('Shift+F10');
+  ok(await menu.count() === 1, 'Shift+F10 opens the text menu at the cursor');
+  await pick('Paste');
+  await p.waitForTimeout(300);
+  ok((await area.innerText()).match(/Budget review/g).length === 2, 'Paste from the menu pastes');
+  await p.keyboard.press('Enter');
+  await word.getByRole('button', { name: 'Insert', exact: true }).first().click(); await word.getByRole('button', { name: 'Table', exact: true }).click();
+  const rows = () => area.locator('tr').count();
+  await area.locator('td').first().click({ button: 'right' });
+  ok((await menu.innerText()).includes('Insert row below'), 'inside a table the menu offers rows and columns');
+  await pick('Insert row below'); ok(await rows() === 4, 'a row is added to the table');
+  await area.locator('td').first().click({ button: 'right' }); await pick('Delete column');
+  ok(await area.locator('tr').first().locator('th, td').count() === 2, 'a column is removed from the table');
+  await area.locator('td').first().click({ button: 'right' }); await p.screenshot({ path: `${SHOTS}/menu-word.png` });
+  await p.keyboard.press('Escape'); ok(await word.count() === 1 && await menu.count() === 0, 'Escape closes only the menu');
+
+  await area.click(); await p.keyboard.press('Control+a'); await p.keyboard.press('Delete'); await p.keyboard.type('The recieved file. ');
+  await p.locator('.cortexa-misspelt').first().waitFor({ timeout: 20000 }).catch(() => {});
+  const wrong = area.locator('.cortexa-misspelt').first();
+  if (await wrong.count()) { await wrong.click({ button: 'right' }); await p.waitForTimeout(400); ok(await menu.filter({ hasText: 'Paste' }).count() === 0, 'a misspelt word still gets the spelling menu, not the text menu'); await p.keyboard.press('Escape'); }
+  else ok(false, 'no misspelling was marked, so the spelling menu could not be checked');
+
   // ---- a phone: long-press
   const phone = await (await b.newContext({ ...devices['Pixel 7'] })).newPage(); phone.on('pageerror', (e) => errs.push(e.message));
   await phone.goto(URL0); await phone.waitForTimeout(3500);

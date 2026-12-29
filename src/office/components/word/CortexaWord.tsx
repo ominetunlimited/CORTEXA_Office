@@ -9,6 +9,7 @@ import { Color, FontFamily, FontSize, LineHeight, TextStyle } from '@tiptap/exte
 import Highlight from '@tiptap/extension-highlight';
 import Link from '@tiptap/extension-link';
 import Image from '@tiptap/extension-image';
+import { wordMenu } from './wordMenu';
 import { Table, TableCell, TableHeader, TableRow } from '@tiptap/extension-table';
 import Subscript from '@tiptap/extension-subscript';
 import Superscript from '@tiptap/extension-superscript';
@@ -1881,7 +1882,7 @@ export function CortexaWord({ actor, org, doc, onDocUpdated, onDocCreated, onToa
                 <PageBand label="Header" readOnly={readOnly} html={pageSetup.headerHtml ?? textToHtml(pageSetup.headerText)} onChange={(headerHtml, headerText) => { setPageSetup((p) => ({ ...p, headerHtml, headerText })); setDirty(true); }} />
               )}
 
-              <div className="relative z-10" style={{ fontFamily: activeFontSpec.cssStack }}>
+              <div {...wordMenu(editor, { readOnly, onToast, onFootnote: () => handleInsertFootnote(false) })} className="relative z-10" style={{ fontFamily: activeFontSpec.cssStack }}>
                 <EditorContent editor={editor} />
               </div>
 
