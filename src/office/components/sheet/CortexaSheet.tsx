@@ -1,4 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { contextMenu, openMenu, type MenuEntry } from '../../../components/ContextMenu';
+import { clearContents, clearFormats, clipOf, inRange, paste as pasteInto, rangeName, rangeOf, shiftSheet, toText, type Axis, type Cell as CellAt, type Clip, type Range } from '../../lib/sheetOps';
 import { OcrCaptureModal } from '../shared/OcrCaptureModal';
 import { printPdfBytes } from '../../print';
 import {
@@ -175,7 +177,13 @@ export function CortexaSheet({ actor, org, doc, onDocUpdated, onDocCreated, onTo
   const [history, setHistory] = useState<WorkbookPayload[]>([]);
   const [future, setFuture] = useState<WorkbookPayload[]>([]);
   const [title, setTitle] = useState(doc.title);
-  const [selected, setSelected] = useState<{ col: number; row: number }>({ col: 0, row: 0 });
+  const [selected, setActive] = useState<CellAt>({ col: 0, row: 0 });
+  /* the far corner of a selection of several cells; any plain move drops it */
+  const [extent, setExtent] = useState<CellAt | null>(null);
+  const setSelected: typeof setActive = (v) => { setExtent(null); setActive(v); };
+  const sel = rangeOf(selected, extent ?? selected);
+  const drag = useRef<{ from: CellAt | null; moved: boolean }>({ from: null, moved: false });
+  const clip = useRef<Clip | null>(null);
   const [editing, setEditing] = useState(false);
   const [formulaInput, setFormulaInput] = useState('');
   const [dirty, setDirty] = useState(false);
@@ -304,14 +312,15 @@ export function CortexaSheet({ actor, org, doc, onDocUpdated, onDocCreated, onTo
     setEditing(false);
   };
 
-  const updateStyle = (patch: Partial<CellStyle>) => {
+  const updateStyle = (patch: Partial<CellStyle>, on: Range = sel) => {
     mutateWorkbook((prev) => ({
       ...prev,
-      sheets: prev.sheets.map((s) =>
-        s.id === activeSheet.id
-          ? { ...s, styles: { ...s.styles, [selectedRef]: { ...(s.styles[selectedRef] || {}), ...patch } } }
-          : s,
-      ),
+      sheets: prev.sheets.map((s) => {
+        if (s.id !== activeSheet.id) return s;
+        const styles = { ...s.styles };
+        for (let r = on.r1; r <= on.r2; r++) for (let c = on.c1; c <= on.c2; c++) styles[cellKey(c, r)] = { ...(styles[cellKey(c, r)] || {}), ...patch };
+        return { ...s, styles };
+      }),
     }));
   };
 
@@ -517,13 +526,14 @@ export function CortexaSheet({ actor, org, doc, onDocUpdated, onDocCreated, onTo
     }
   };
 
-  const handlePromptCellComment = () => {
-    const note = window.prompt(`Cell note for ${selectedRef}:`, activeSheet.comments[selectedRef] || '');
+  const handlePromptCellComment = (at?: string) => {
+    const ref = typeof at === 'string' ? at : selectedRef;
+    const note = window.prompt(`Cell note for ${ref}:`, activeSheet.comments[ref] || '');
     if (note === null) return;
     mutateWorkbook((prev) => ({
       ...prev,
       sheets: prev.sheets.map((s) =>
-        s.id === activeSheet.id ? { ...s, comments: { ...s.comments, [selectedRef]: note } } : s,
+        s.id === activeSheet.id ? { ...s, comments: { ...s.comments, [ref]: note } } : s,
       ),
     }));
   };
@@ -612,6 +622,11 @@ export function CortexaSheet({ actor, org, doc, onDocUpdated, onDocCreated, onTo
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); if (!editing) void handleSave(); return; }
       const mod = e.ctrlKey || e.metaKey, k = e.key.toLowerCase();
       if (mod && k === 'p') { e.preventDefault(); void handlePrint(); return; }
+      if ((e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey)) && !editing && !/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) {
+        const cell = gridRef.current?.querySelector<HTMLElement>(`[data-cell="${selected.col},${selected.row}"]`);
+        if (cell) { e.preventDefault(); const b = cell.getBoundingClientRect(); openMenu(b.left + 8, b.bottom - 4, cellMenu(sel, selected, null), `Cells ${rangeName(sel)}`); }
+        return;
+      }
       if (!editing && !/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) {
         const sheet = workbook.sheets.find((x) => x.id === workbook.activeSheetId)!;
         if (mod && !readOnly && (k === 'z' || k === 'y')) { e.preventDefault(); if (k === 'y' || e.shiftKey) handleRedo(); else handleUndo(); return; }
@@ -634,10 +649,16 @@ export function CortexaSheet({ actor, org, doc, onDocUpdated, onDocCreated, onTo
       }
       if (e.ctrlKey || e.metaKey || e.altKey || editing || /^(INPUT|TEXTAREA|SELECT|BUTTON)$/.test(t.tagName) || t.isContentEditable) return;
       const move = (dc: number, dr: number) => setSelected((c) => ({ col: Math.max(0, Math.min(DEFAULT_COLS - 1, c.col + dc)), row: Math.max(0, Math.min(DEFAULT_ROWS - 1, c.row + dr)) }));
+      if (e.shiftKey && e.key.startsWith('Arrow')) {
+        e.preventDefault();
+        const [dc, dr] = ({ ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] } as Record<string, number[]>)[e.key];
+        setExtent((x) => { const f = x ?? selected; return { col: Math.max(0, Math.min(DEFAULT_COLS - 1, f.col + dc)), row: Math.max(0, Math.min(DEFAULT_ROWS - 1, f.row + dr)) }; });
+        return;
+      }
       const moves: Record<string, [number, number]> = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0], Enter: [0, 1], Tab: [e.shiftKey ? -1 : 1, 0] };
       if (moves[e.key]) { e.preventDefault(); move(...moves[e.key]); }
       else if (readOnly) return;
-      else if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); commitCell(selectedRef, ''); setFormulaInput(''); }
+      else if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); clearSelection(); }
       else if (e.key.length === 1) { e.preventDefault(); setFormulaInput(e.key); setEditing(true); }
     };
     // Clipboard in the tab-separated form Excel, Google Sheets and WPS all use.
@@ -645,30 +666,180 @@ export function CortexaSheet({ actor, org, doc, onDocUpdated, onDocCreated, onTo
       if (editing || /^(INPUT|TEXTAREA|SELECT)$/.test((e.target as HTMLElement).tagName) || !e.clipboardData) return;
       const sheet = workbook.sheets.find((x) => x.id === workbook.activeSheetId)!;
       if (e.type !== 'paste') {
-        e.preventDefault(); e.clipboardData.setData('text/plain', sheet.cells[selectedRef] ?? '');
-        if (e.type === 'cut' && !readOnly) commitCell(selectedRef, '');
+        e.preventDefault(); e.clipboardData.setData('text/plain', toText(sheet, sel));
+        /* what was cut keeps its references; only a copy moves them */
+        clip.current = e.type === 'copy' ? clipOf(sheet, sel) : null;
+        if (e.type === 'cut' && !readOnly) clearSelection();
         return;
       }
       const text = e.clipboardData.getData('text/plain');
       if (!text || readOnly) return;
       e.preventDefault();
-      const rows = text.replace(/\r/g, '').replace(/\n$/, '').split('\n').map((r) => r.split('\t'));
-      // One change, so one Undo takes the whole paste back. Protected cells are left as they are.
-      mutateWorkbook((prev) => ({ ...prev, sheets: prev.sheets.map((x) => {
-        if (x.id !== sheet.id) return x;
-        const cells = { ...x.cells };
-        rows.slice(0, 2000).forEach((r, i) => r.slice(0, 60).forEach((v, j) => { const ref = cellKey(selected.col + j, selected.row + i); if (!x.styles[ref]?.locked) cells[ref] = v; }));
-        return { ...x, cells };
-      }) }));
+      pasteText(text);
     };
     window.addEventListener('keydown', onKey);
     (['copy', 'cut', 'paste'] as const).forEach((n) => window.addEventListener(n, onClip));
     return () => { window.removeEventListener('keydown', onKey); (['copy', 'cut', 'paste'] as const).forEach((n) => window.removeEventListener(n, onClip)); };
   });
 
+  const gridRef = useRef<HTMLDivElement>(null);
+  const onSheet = (change: (x: SheetData) => SheetData) =>
+    mutateWorkbook((prev) => ({ ...prev, sheets: prev.sheets.map((x) => (x.id === activeSheet.id ? change(x) : x)) }));
+  const clearSelection = (on: Range = sel) => { if (readOnly) return; onSheet((x) => clearContents(x, on)); setFormulaInput(''); setEditing(false); };
+  const pasteText = (text: string, on: Range = sel) => {
+    if (readOnly) return;
+    const own = clip.current;
+    const { range } = pasteInto(activeSheet, on, text, own);
+    onSheet((x) => pasteInto(x, on, text, own).sheet);
+    setActive({ col: range.c1, row: range.r1 });
+    setExtent(range.c1 === range.c2 && range.r1 === range.r2 ? null : { col: range.c2, row: range.r2 });
+  };
+  const copyRange = async (on: Range, cut: boolean) => {
+    const text = toText(activeSheet, on);
+    clip.current = cut ? null : clipOf(activeSheet, on);
+    try { await navigator.clipboard.writeText(text); } catch { onToast(`Your browser did not allow copying from the menu. Press Ctrl+${cut ? 'X' : 'C'} instead.`); return; }
+    if (cut) clearSelection(on);
+  };
+  const pasteFromClipboard = async (on: Range) => {
+    let text = '';
+    try { text = await navigator.clipboard.readText(); } catch { onToast('Your browser did not allow pasting from the menu. Press Ctrl+V instead.'); return; }
+    if (text) live.current!.pasteText(text, on); else onToast('There is nothing to paste.');
+  };
+  const structure = (axis: Axis, at: number, count: number) => {
+    if (count < 0 && Object.entries(activeSheet.styles).some(([ref, st]) => {
+      const m = /^([A-Z]+)(\d+)$/.exec(ref); if (!m || !st.locked) return false;
+      const n = axis === 'row' ? Number(m[2]) - 1 : [...m[1]].reduce((v, ch) => v * 26 + ch.charCodeAt(0) - 64, 0) - 1;
+      return n >= at && n < at - count;
+    })) { onToast(`Those ${axis === 'row' ? 'rows' : 'columns'} hold protected cells and cannot be deleted.`); return; }
+    mutateWorkbook((prev) => shiftSheet(prev, activeSheet.id, axis, at, count));
+    setSelected((c) => (axis === 'row' ? { ...c, row: at } : { ...c, col: at }));
+    setEditing(false);
+  };
+  const some = (n: number, one: string) => (n === 1 ? one : `${n} ${one}s`);
+  const selectRange = (r: Range) => { setActive({ col: r.c1, row: r.r1 }); setExtent({ col: r.c2, row: r.r2 }); setEditing(false); };
+  const renameSheet = (id: string) => {
+    const name = workbook.sheets.find((x) => x.id === id)?.name ?? '';
+    const next = window.prompt('Rename worksheet:', name);
+    if (next?.trim()) mutateWorkbook((prev) => ({ ...prev, sheets: prev.sheets.map((sh) => (sh.id === id ? { ...sh, name: next.trim().slice(0, 28) } : sh)) }));
+  };
+  const duplicateSheet = (id: string) => mutateWorkbook((prev) => {
+    const i = prev.sheets.findIndex((x) => x.id === id), src = prev.sheets[i];
+    const names = new Set(prev.sheets.map((x) => x.name));
+    let name = `${src.name} copy`.slice(0, 28), n = 2;
+    while (names.has(name)) name = `${src.name.slice(0, 20)} copy ${n++}`;
+    const copy = { ...structuredClone(src), id: `sheet-${Date.now().toString(36)}`, name };
+    const sheets = [...prev.sheets]; sheets.splice(i + 1, 0, copy);
+    return { ...prev, sheets, activeSheetId: copy.id };
+  });
+  const deleteSheet = (id: string) => mutateWorkbook((prev) => {
+    if (prev.sheets.length <= 1) return prev;
+    const sheets = prev.sheets.filter((x) => x.id !== id);
+    return { ...prev, sheets, activeSheetId: prev.activeSheetId === id ? sheets[0].id : prev.activeSheetId };
+  });
+  const moveSheet = (id: string, by: number) => mutateWorkbook((prev) => {
+    const sheets = [...prev.sheets]; const i = sheets.findIndex((x) => x.id === id);
+    const [x] = sheets.splice(i, 1); sheets.splice(i + by, 0, x);
+    return { ...prev, sheets };
+  });
+
+  /* A menu is chosen after the screen has been drawn again (the cell may just have been selected, or an edit just
+     committed), so its items call the newest version of each operation, not the one that existed when it opened. */
+  const live = useRef<{ [k: string]: any } | null>(null); // eslint-disable-line @typescript-eslint/no-explicit-any
+  live.current = { copyRange, pasteFromClipboard, pasteText, clearSelection, structure, onSheet, updateStyle, handleSort: (dir: "asc" | "desc", by: number) => handleSort(dir, by), handlePromptCellComment, renameSheet, duplicateSheet, deleteSheet, moveSheet };
+  const run = (name: string, ...args: unknown[]) => () => void live.current![name](...args);
+
+  const rowItems = (r: Range): MenuEntry[] => {
+    if (readOnly) return [];
+    const n = r.r2 - r.r1 + 1;
+    return [
+      { label: `Insert ${some(n, 'row')} above`, onSelect: run('structure', 'row', r.r1, n) },
+      { label: `Insert ${some(n, 'row')} below`, onSelect: run('structure', 'row', r.r2 + 1, n) },
+      { label: n === 1 ? `Delete row ${r.r1 + 1}` : `Delete rows ${r.r1 + 1} to ${r.r2 + 1}`, danger: true, onSelect: run('structure', 'row', r.r1, -n) },
+    ];
+  };
+  const colItems = (r: Range): MenuEntry[] => {
+    if (readOnly) return [];
+    const n = r.c2 - r.c1 + 1;
+    return [
+      { label: `Insert ${some(n, 'column')} left`, onSelect: run('structure', 'col', r.c1, n) },
+      { label: `Insert ${some(n, 'column')} right`, onSelect: run('structure', 'col', r.c2 + 1, n) },
+      { label: n === 1 ? `Delete column ${COL_LETTERS(r.c1)}` : `Delete columns ${COL_LETTERS(r.c1)} to ${COL_LETTERS(r.c2)}`, danger: true, onSelect: run('structure', 'col', r.c1, -n) },
+    ];
+  };
+  const clipItems = (on: Range): MenuEntry[] => [
+    !readOnly && { label: 'Cut', hint: 'Ctrl+X', onSelect: run('copyRange', on, true) },
+    { label: 'Copy', hint: 'Ctrl+C', onSelect: run('copyRange', on, false) },
+    !readOnly && { label: 'Paste', hint: 'Ctrl+V', onSelect: run('pasteFromClipboard', on) },
+  ];
+  const clearItems = (on: Range): MenuEntry[] => readOnly ? [] : [
+    { label: 'Clear contents', hint: 'Del', onSelect: run('clearSelection', on) },
+    { label: 'Clear formatting', onSelect: run('onSheet', (x: SheetData) => clearFormats(x, on)) },
+  ];
+  const sortItems = (col: number): MenuEntry[] => readOnly ? [] : [
+    { label: `Sort rows by column ${COL_LETTERS(col)}, A to Z`, onSelect: run('handleSort', 'asc', col) },
+    { label: `Sort rows by column ${COL_LETTERS(col)}, Z to A`, onSelect: run('handleSort', 'desc', col) },
+  ];
+  /* `from` is the cell that was selected before a press landed somewhere else, so a phone can still make a range */
+  const cellMenu = (range: Range, at: CellAt, from: CellAt | null): MenuEntry[] => {
+    const ref = cellKey(at.col, at.row), note = activeSheet.comments[ref], style = activeSheet.styles[ref] || {};
+    return [
+      `# ${rangeName(range)}`,
+      from && { label: `Select from ${cellKey(from.col, from.row)} to here`, onSelect: () => selectRange(rangeOf(from, at)) },
+      '-',
+      ...clipItems(range), '-',
+      ...rowItems(range), ...colItems(range), '-',
+      ...clearItems(range),
+      !readOnly && { label: 'Bold', hint: 'Ctrl+B', checked: !!style.bold, onSelect: run('updateStyle', { bold: !style.bold }, range) },
+      !readOnly && { label: 'Italic', hint: 'Ctrl+I', checked: !!style.italic, onSelect: run('updateStyle', { italic: !style.italic }, range) },
+      '-',
+      !readOnly && { label: note ? 'Edit note' : 'Add note', onSelect: run('handlePromptCellComment', ref) },
+      !readOnly && !!note && { label: 'Remove note', danger: true, onSelect: run('onSheet', (x: SheetData) => ({ ...x, comments: Object.fromEntries(Object.entries(x.comments).filter(([k]) => k !== ref)) })) },
+      '-',
+      ...sortItems(at.col),
+    ];
+  };
+  const gridMenu = contextMenu((target) => {
+    const cell = target.closest<HTMLElement>('[data-cell]'), row = target.closest<HTMLElement>('[data-row]'), col = target.closest<HTMLElement>('[data-col]');
+    if (cell) {
+      const [c, r] = cell.dataset.cell!.split(',').map(Number);
+      if (editing) commitCell(selectedRef, formulaInput);
+      /* the menu acts on what was clicked: inside the selection it keeps it, outside it moves there first */
+      const at = { col: c, row: r };
+      if (inRange(sel, c, r)) return cellMenu(sel, at, null);
+      setSelected(at);
+      return cellMenu(rangeOf(at, at), at, selected);
+    }
+    if (row) {
+      const r = Number(row.dataset.row);
+      const whole = sel.c1 === 0 && sel.c2 === DEFAULT_COLS - 1 && r >= sel.r1 && r <= sel.r2;
+      const range = whole ? sel : { c1: 0, c2: DEFAULT_COLS - 1, r1: r, r2: r };
+      if (!whole) selectRange(range);
+      return [`# ${some(range.r2 - range.r1 + 1, 'row')}`, ...clipItems(range), '-', ...rowItems(range), '-', ...clearItems(range)];
+    }
+    if (col) {
+      const c = Number(col.dataset.col);
+      const whole = sel.r1 === 0 && sel.r2 === DEFAULT_ROWS - 1 && c >= sel.c1 && c <= sel.c2;
+      const range = whole ? sel : { c1: c, c2: c, r1: 0, r2: DEFAULT_ROWS - 1 };
+      if (!whole) selectRange(range);
+      return [`# ${some(range.c2 - range.c1 + 1, 'column')}`, ...clipItems(range), '-', ...colItems(range), '-', ...clearItems(range), '-', ...sortItems(c)];
+    }
+    return null;
+  }, 'Sheet actions');
+  const tabMenu = (id: string) => contextMenu(() => {
+    const i = workbook.sheets.findIndex((x) => x.id === id);
+    return readOnly ? [] : [
+      { label: 'Rename', onSelect: run('renameSheet', id) },
+      { label: 'Duplicate', onSelect: run('duplicateSheet', id) },
+      { label: 'Move left', disabled: i <= 0, onSelect: run('moveSheet', id, -1) },
+      { label: 'Move right', disabled: i >= workbook.sheets.length - 1, onSelect: run('moveSheet', id, 1) },
+      '-',
+      { label: 'Delete sheet', danger: true, disabled: workbook.sheets.length <= 1, onSelect: run('deleteSheet', id) },
+    ];
+  }, 'Worksheet actions');
+
   const handlePrint = async () => printPdfBytes(new Uint8Array(await exportWorkbookToPdfBytes(workbook, title)));
 
-  const handleSort = (dir: 'asc' | 'desc') => {
+  const handleSort = (dir: 'asc' | 'desc', by: number = selected.col) => {
     mutateWorkbook((prev) => {
       const sheet = prev.sheets.find((s) => s.id === prev.activeSheetId);
       if (!sheet) return prev;
@@ -688,8 +859,8 @@ export function CortexaSheet({ actor, org, doc, onDocUpdated, onDocCreated, onTo
         }
       }
       rows.sort((a, b) => {
-        const av = a[selected.col] || '';
-        const bv = b[selected.col] || '';
+        const av = a[by] || '';
+        const bv = b[by] || '';
         const an = Number(av);
         const bn = Number(bv);
         const cmp = Number.isFinite(an) && Number.isFinite(bn) && av !== '' && bv !== '' ? an - bn : av.localeCompare(bv);
@@ -708,7 +879,7 @@ export function CortexaSheet({ actor, org, doc, onDocUpdated, onDocCreated, onTo
       void lastRow;
       return { ...prev, sheets: prev.sheets.map((s) => (s.id === sheet.id ? { ...s, cells: nextCells } : s)) };
     });
-    onToast(`Sorted by column ${COL_LETTERS(selected.col)} (${dir === 'asc' ? 'A→Z' : 'Z→A'}).`);
+    onToast(`Sorted by column ${COL_LETTERS(by)} (${dir === 'asc' ? 'A→Z' : 'Z→A'}).`);
   };
 
   const addSheet = () => {
@@ -1131,7 +1302,7 @@ export function CortexaSheet({ actor, org, doc, onDocUpdated, onDocCreated, onTo
             <button onClick={addSheet} disabled={readOnly} className="flex items-center gap-1 px-2 py-1 rounded hover:bg-slate-200 dark:hover:bg-line-soft disabled:opacity-40">
               <Plus className="w-3.5 h-3.5" /> Worksheet
             </button>
-            <button onClick={handlePromptCellComment} disabled={readOnly} className="flex items-center gap-1 px-2 py-1 rounded hover:bg-slate-200 dark:hover:bg-line-soft disabled:opacity-40">
+            <button onClick={() => handlePromptCellComment()} disabled={readOnly} className="flex items-center gap-1 px-2 py-1 rounded hover:bg-slate-200 dark:hover:bg-line-soft disabled:opacity-40">
               <MessageSquarePlus className="w-3.5 h-3.5" /> Comment
             </button>
             
@@ -1291,7 +1462,7 @@ export function CortexaSheet({ actor, org, doc, onDocUpdated, onDocCreated, onTo
 
         {ribbonTab === 'review' && (
           <>
-            <button onClick={handlePromptCellComment} disabled={readOnly} className="flex items-center gap-1 px-2.5 py-1 rounded hover:bg-slate-200 dark:hover:bg-line-soft disabled:opacity-40">
+            <button onClick={() => handlePromptCellComment()} disabled={readOnly} className="flex items-center gap-1 px-2.5 py-1 rounded hover:bg-slate-200 dark:hover:bg-line-soft disabled:opacity-40">
               <MessageSquarePlus className="w-3.5 h-3.5" /> Cell Comment
             </button>
             <button
@@ -1357,7 +1528,7 @@ export function CortexaSheet({ actor, org, doc, onDocUpdated, onDocCreated, onTo
       {/* Formula Bar & Name Box */}
       <div className="relative flex items-center gap-2 px-3 py-1.5 bg-white dark:bg-card border-b border-slate-200 dark:border-line">
         <div className="w-16 text-center font-mono text-xs font-semibold px-2 py-1 rounded bg-white dark:bg-card text-[#170F42] dark:text-ink tabular-nums">
-          {selectedRef}
+          {rangeName(sel)}
         </div>
         <span className="font-mono text-xs text-slate-400 select-none">fx</span>
         <input
@@ -1429,17 +1600,19 @@ export function CortexaSheet({ actor, org, doc, onDocUpdated, onDocCreated, onTo
       {/* Main Split: Grid + Optional Charts/Pivot + Lifecycle Panel */}
       <div className="flex-1 flex overflow-hidden">
         <div className="flex-1 flex flex-col overflow-hidden">
-          <div className="flex-1 overflow-auto bg-white dark:bg-paper">
+          <div ref={gridRef} {...gridMenu} className="flex-1 overflow-auto bg-white dark:bg-paper select-none" style={{ WebkitTouchCallout: 'none' }}>
             <table className="border-collapse table-fixed w-max" style={{ zoom: gridZoom / 100 }}>
               <thead className="sticky top-0 z-10">
                 <tr>
-                  <th className="w-11 h-7 bg-white dark:bg-card border border-slate-200 dark:border-line text-[11px] text-slate-500" />
+                  <th aria-label="Select everything" onClick={() => selectRange({ c1: 0, r1: 0, c2: DEFAULT_COLS - 1, r2: DEFAULT_ROWS - 1 })} className="w-11 h-7 bg-white dark:bg-card border border-slate-200 dark:border-line text-[11px] text-slate-500 cursor-pointer" />
                   {Array.from({ length: DEFAULT_COLS }, (_, c) => (
                     <th
                       key={c}
+                      data-col={c}
+                      onClick={(e) => selectRange({ c1: e.shiftKey ? Math.min(sel.c1, c) : c, c2: e.shiftKey ? Math.max(sel.c2, c) : c, r1: 0, r2: DEFAULT_ROWS - 1 })}
                       style={{ width: activeSheet.colWidths[c] || 130 }}
-                      className={`h-7 bg-white dark:bg-card border border-slate-200 dark:border-line text-[11px] font-semibold ${
-                        selected.col === c ? 'text-[#0B8CD0] dark:text-[#05E1F7]' : 'text-slate-600 dark:text-ink-soft'
+                      className={`h-7 bg-white dark:bg-card border border-slate-200 dark:border-line text-[11px] font-semibold cursor-pointer ${
+                        c >= sel.c1 && c <= sel.c2 ? 'text-[#0B8CD0] dark:text-[#05E1F7]' : 'text-slate-600 dark:text-ink-soft'
                       }`}
                     >
                       {COL_LETTERS(c)}
@@ -1455,7 +1628,11 @@ export function CortexaSheet({ actor, org, doc, onDocUpdated, onDocCreated, onTo
                   }
                   return (
                     <tr key={r} className={r === 0 && activeSheet.freezeRow > 0 ? 'sticky top-7 z-10' : ''}>
-                      <td className="w-11 h-8 bg-white dark:bg-card border border-slate-200 dark:border-line text-center text-[11px] font-mono tabular-nums text-slate-500 select-none">
+                      <td
+                        data-row={r}
+                        onClick={(e) => selectRange({ r1: e.shiftKey ? Math.min(sel.r1, r) : r, r2: e.shiftKey ? Math.max(sel.r2, r) : r, c1: 0, c2: DEFAULT_COLS - 1 })}
+                        className={`w-11 h-8 bg-white dark:bg-card border border-slate-200 dark:border-line text-center text-[11px] font-mono tabular-nums select-none cursor-pointer ${r >= sel.r1 && r <= sel.r2 ? 'text-[#0B8CD0] font-semibold' : 'text-slate-500'}`}
+                      >
                         {r + 1}
                       </td>
                       {Array.from({ length: DEFAULT_COLS }, (_, c) => {
@@ -1473,7 +1650,22 @@ export function CortexaSheet({ actor, org, doc, onDocUpdated, onDocCreated, onTo
                           <td
                             key={c}
                             {...merged.span.get(ref)}
+                            data-cell={`${c},${r}`}
+                            aria-selected={inRange(sel, c, r)}
+                            onMouseDown={(e) => {
+                              if (e.button !== 0) return;
+                              drag.current = { from: { col: c, row: r }, moved: false };
+                              if (e.shiftKey) { e.preventDefault(); if (editing) commitCell(selectedRef, formulaInput); setExtent({ col: c, row: r }); drag.current = { from: null, moved: true }; }
+                            }}
+                            onMouseEnter={(e) => {
+                              const from = drag.current.from;
+                              if (!from || !(e.buttons & 1) || (!drag.current.moved && from.col === c && from.row === r)) return;
+                              if (!drag.current.moved) { if (editing) commitCell(selectedRef, formulaInput); setActive(from); setEditing(false); drag.current.moved = true; }
+                              setExtent({ col: c, row: r });
+                            }}
                             onClick={() => {
+                              /* the end of a drag or a shift-click: the selection is already made */
+                              if (drag.current.moved) { drag.current = { from: null, moved: false }; return; }
                               if (copiedStyle && !readOnly) {
                                 mutateWorkbook((prev) => ({
                                   ...prev,
@@ -1488,7 +1680,7 @@ export function CortexaSheet({ actor, org, doc, onDocUpdated, onDocCreated, onTo
                                 onToast(`Applied copied style to ${ref}.`);
                                 return;
                               }
-                              if (isSel && !readOnly) {
+                              if (isSel && !extent && !readOnly) {
                                 setEditing(true);
                                 setFormulaInput(activeSheet.cells[ref] ?? '');
                               } else {
@@ -1505,6 +1697,7 @@ export function CortexaSheet({ actor, org, doc, onDocUpdated, onDocCreated, onTo
                             }}
                             title={activeSheet.comments[ref] || (activeSheet.cells[ref]?.startsWith('=') ? activeSheet.cells[ref] : undefined)}
                             style={{
+                              boxShadow: extent && inRange(sel, c, r) ? 'inset 0 0 0 999px rgb(11 140 208 / 0.16)' : undefined,
                               backgroundColor: condCss.backgroundColor || style.bgColor || undefined,
                               color: condCss.color || style.textColor || (typeof display === 'string' && display.startsWith('#') ? '#DC2626' : undefined),
                               textAlign: style.align || (typeof evaluated === 'number' ? 'right' : 'left'),
@@ -1703,16 +1896,9 @@ export function CortexaSheet({ actor, org, doc, onDocUpdated, onDocCreated, onTo
             {workbook.sheets.map((s) => (
               <button
                 key={s.id}
+                {...tabMenu(s.id)}
                 onClick={() => setWorkbook((prev) => ({ ...prev, activeSheetId: s.id }))}
-                onDoubleClick={() => {
-                  const next = window.prompt('Rename worksheet:', s.name);
-                  if (next?.trim()) {
-                    mutateWorkbook((prev) => ({
-                      ...prev,
-                      sheets: prev.sheets.map((sh) => (sh.id === s.id ? { ...sh, name: next.trim().slice(0, 28) } : sh)),
-                    }));
-                  }
-                }}
+                onDoubleClick={() => { if (!readOnly) renameSheet(s.id); }}
                 className={`px-3 py-1 text-xs rounded-md font-medium whitespace-nowrap ${
                   s.id === activeSheet.id
                     ? 'bg-white dark:bg-paper text-[#0B8CD0] dark:text-[#05E1F7] border border-slate-200 dark:border-line'

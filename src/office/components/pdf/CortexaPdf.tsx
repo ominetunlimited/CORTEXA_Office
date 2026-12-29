@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { contextMenu, type MenuEntry } from '../../../components/ContextMenu';
 import { printPdfBytes } from '../../print';
 import { diffWords } from 'diff';
 import {
@@ -255,7 +256,9 @@ export function CortexaPdf({ actor, org, doc, onDocUpdated, onDocCreated, onToas
     }
   };
 
+  const pressed = useRef<{ x: number; y: number } | null>(null);
   const handleCanvasPointerDown = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (e.button !== 0) return; // a right-click opens the menu; it must not stamp or draw
     const rect = e.currentTarget.getBoundingClientRect();
     const x = (e.clientX - rect.left) / rect.width;
     const y = (e.clientY - rect.top) / rect.height;
@@ -346,6 +349,28 @@ export function CortexaPdf({ actor, org, doc, onDocUpdated, onDocCreated, onToas
       setPayload((prev) => ({ ...prev, annotations: [...prev.annotations, ann] }));
     }
   };
+
+  const pageMenu = contextMenu(() => {
+    const at = pressed.current;
+    const under = <T extends { x: number; y: number; width?: number; height?: number; page: number }>(list: T[]) =>
+      at && [...list].reverse().find((a) => a.page === pageNum && at.x >= a.x - 0.005 && at.x <= a.x + (a.width || 0.2) && at.y >= a.y - 0.005 && at.y <= a.y + (a.height || 0.035));
+    const mark = under(payload.annotations), box = under(redactionRects);
+    const entries: MenuEntry[] = [
+      !!box && { label: 'Remove this redaction box', onSelect: () => setRedactionRects((all) => all.filter((r) => r.id !== box.id)) },
+      !!mark && { label: `Remove this ${mark.type}`, danger: true, onSelect: () => setPayload((prev) => ({ ...prev, annotations: prev.annotations.filter((a) => a.id !== mark.id) })) },
+      !!mark && !!mark.text && mark.type !== 'highlight' && { label: 'Copy its words', onSelect: () => void navigator.clipboard.writeText(mark.text!).catch(() => onToast('Your browser did not allow copying.')) },
+      '-',
+      { label: 'Select tool', checked: activeTool === 'view', onSelect: () => setActiveTool('view') },
+      { label: 'Highlight tool', checked: activeTool === 'highlight', onSelect: () => setActiveTool('highlight') },
+      { label: 'Redact tool', checked: activeTool === 'redact', onSelect: () => setActiveTool('redact') },
+      { label: 'Note tool', checked: activeTool === 'note', onSelect: () => setActiveTool('note') },
+      { label: 'Stamp tool', checked: activeTool === 'stamp', onSelect: () => setActiveTool('stamp') },
+      '-',
+      { label: 'Previous page', disabled: pageNum <= 1, onSelect: () => setPageNum((n) => n - 1) },
+      { label: 'Next page', disabled: pageNum >= pageCount, onSelect: () => setPageNum((n) => n + 1) },
+    ];
+    return entries;
+  }, 'PDF actions');
 
   const handleApplyTrueRedaction = async () => {
     if (!pdfBytes || !redactionRects.length) return;
@@ -850,6 +875,10 @@ export function CortexaPdf({ actor, org, doc, onDocUpdated, onDocCreated, onToas
                     />
                   )}
                   <div
+                    {...pageMenu}
+                    tabIndex={0}
+                    onContextMenuCapture={(e) => { const r = e.currentTarget.getBoundingClientRect(); pressed.current = e.clientX ? { x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height } : null; }}
+                    onPointerDownCapture={(e) => { const r = e.currentTarget.getBoundingClientRect(); pressed.current = { x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height }; }}
                     onMouseDown={handleCanvasPointerDown}
                     onMouseMove={handleCanvasPointerMove}
                     onMouseUp={handleCanvasPointerUp}

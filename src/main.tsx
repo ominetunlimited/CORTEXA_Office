@@ -3,6 +3,7 @@ import React from "react";
 import ReactDOM from "react-dom/client";
 import "./index.css";
 import App from "./App.tsx";
+import { MenuHost } from "./components/ContextMenu";
 import { applyTheme, watchSystemTheme } from "./lib/theme";
 import { platform, shouldRegisterServiceWorker } from "./platform";
 
@@ -51,7 +52,7 @@ try {
         {wantsCheck ? (
           <React.Suspense fallback={null}><DeviceCheck /></React.Suspense>
         ) : (
-          <App />
+          <><App /><MenuHost /></>
         )}
       </Started>
     </React.StrictMode>
