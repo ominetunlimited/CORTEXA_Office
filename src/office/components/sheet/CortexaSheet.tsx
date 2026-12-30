@@ -1,4 +1,5 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { usePinchZoom } from '../../usePinchZoom';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { contextMenu, openMenu, type MenuEntry } from '../../../components/ContextMenu';
 import { clearContents, clearFormats, clipOf, inRange, paste as pasteInto, rangeName, rangeOf, shiftSheet, toText, type Axis, type Cell as CellAt, type Clip, type Range } from '../../lib/sheetOps';
 import { OcrCaptureModal } from '../shared/OcrCaptureModal';
@@ -213,6 +214,14 @@ export function CortexaSheet({ actor, org, doc, onDocUpdated, onDocCreated, onTo
   const [ribbonTab, setRibbonTab] = useState<'home' | 'insert' | 'layout' | 'formulas' | 'data' | 'review' | 'view'>('home');
   const [copiedStyle, setCopiedStyle] = useState<CellStyle | null>(null);
   const [gridZoom, setGridZoom] = useState<number>(100);
+  const gridZoomNow = useRef(gridZoom); gridZoomNow.current = gridZoom;
+  const gridPinch = usePinchZoom({
+    value: () => gridZoomNow.current / 100,
+    preview: (z) => { const t = gridRef.current?.querySelector('table'); if (t) t.style.zoom = String(z); },
+    commit: (z) => setGridZoom(Math.round(z * 100)),
+    content: (surface) => surface.querySelector('table'),
+    min: 0.4,
+  });
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [quickCurrencyIdx, setQuickCurrencyIdx] = useState(0);
   const [showValidationModal, setShowValidationModal] = useState(false);
@@ -682,7 +691,8 @@ export function CortexaSheet({ actor, org, doc, onDocUpdated, onDocCreated, onTo
     return () => { window.removeEventListener('keydown', onKey); (['copy', 'cut', 'paste'] as const).forEach((n) => window.removeEventListener(n, onClip)); };
   });
 
-  const gridRef = useRef<HTMLDivElement>(null);
+  const gridRef = useRef<HTMLDivElement | null>(null);
+  const gridAttach = useCallback((el: HTMLDivElement | null) => { gridRef.current = el; gridPinch(el); }, [gridPinch]);
   const onSheet = (change: (x: SheetData) => SheetData) =>
     mutateWorkbook((prev) => ({ ...prev, sheets: prev.sheets.map((x) => (x.id === activeSheet.id ? change(x) : x)) }));
   const clearSelection = (on: Range = sel) => { if (readOnly) return; onSheet((x) => clearContents(x, on)); setFormulaInput(''); setEditing(false); };
@@ -1600,7 +1610,7 @@ export function CortexaSheet({ actor, org, doc, onDocUpdated, onDocCreated, onTo
       {/* Main Split: Grid + Optional Charts/Pivot + Lifecycle Panel */}
       <div className="flex-1 flex overflow-hidden">
         <div className="flex-1 flex flex-col overflow-hidden">
-          <div ref={gridRef} {...gridMenu} className="flex-1 overflow-auto bg-white dark:bg-paper select-none" style={{ WebkitTouchCallout: 'none' }}>
+          <div ref={gridAttach} {...gridMenu} className="flex-1 overflow-auto bg-white dark:bg-paper select-none" style={{ WebkitTouchCallout: 'none' }}>
             <table className="border-collapse table-fixed w-max" style={{ zoom: gridZoom / 100 }}>
               <thead className="sticky top-0 z-10">
                 <tr>

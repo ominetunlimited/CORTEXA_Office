@@ -1,4 +1,5 @@
 /* The PDF workbench: markup, signatures, images, form fields and page assembly, with undo. */
+import { usePinchZoom } from '../usePinchZoom';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { printPdfBytes } from '../print';
 import SignaturePad from './SignaturePad';
@@ -26,6 +27,15 @@ export default function PdfStudio({ bytes, title, onSave, onClose, onEditText, o
   const [page, setPage] = useState(1);
   const [count, setCount] = useState(1);
   const [zoom, setZoom] = useState(100);
+  const zoomNow = useRef(zoom); zoomNow.current = zoom;
+  const pinch = usePinchZoom({
+    value: () => zoomNow.current / 100,
+    preview: (z) => { const el = sheet.current; if (el) { el.style.width = `${z * 100}%`; el.style.maxWidth = z <= 1 ? `${900 * z}px` : 'none'; } },
+    commit: (z) => setZoom(Math.round(z * 100)),
+    content: () => sheet.current,
+    min: 0.4, max: 2.4,
+  });
+  const sheet = useRef<HTMLDivElement>(null);
   const [tool, setTool] = useState<Tool>('select');
   const [color, setColor] = useState('#d11a2a');
   const [width, setWidth] = useState(2);
@@ -95,6 +105,7 @@ export default function PdfStudio({ bytes, title, onSave, onClose, onEditText, o
 
   const hitAt = (x: number, y: number) => [...items].reverse().find((i) => x >= i.x - 6 && x <= i.x + i.w + 6 && y >= i.y - 6 && y <= i.y + i.h + 6);
   const down = (e: React.PointerEvent) => {
+    if (!e.isPrimary) { drag.current = null; return; } // a second finger means zooming, not drawing
     if (!state || e.button !== 0) return; // a right-click opens the menu; it never draws
     const [x, y] = point(e);
     if (tool === 'select') {
@@ -277,8 +288,8 @@ export default function PdfStudio({ bytes, title, onSave, onClose, onEditText, o
             ))}
           </aside>
         )}
-        <div className="min-w-0 flex-1 overflow-auto p-2">
-          <div {...pageMenu} tabIndex={0} aria-label={`Page ${page} of ${count}`}
+        <div ref={pinch} className="min-w-0 flex-1 overflow-auto p-2">
+          <div ref={sheet} {...pageMenu} tabIndex={0} aria-label={`Page ${page} of ${count}`}
             onPointerDownCapture={(e) => { pressed.current = point(e); }} onContextMenuCapture={(e) => { pressed.current = e.clientX ? point(e as unknown as React.PointerEvent) : null; }} onKeyDownCapture={() => { pressed.current = null; }}
             className="office-pdf-page relative mx-auto bg-white" style={{ WebkitTouchCallout: 'none', width: `${zoom}%`, maxWidth: zoom <= 100 ? 900 * (zoom / 100) : 'none' }}>
             <canvas ref={under} className="block h-auto w-full" />

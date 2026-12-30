@@ -286,7 +286,7 @@ function PdfPage({ doc, n, marks, draft, picked, marking, onPick, onDraw }: Page
       {draft?.page === n && <div className="absolute rounded-sm border-2 border-dashed border-sky-600 bg-sky-400/20" style={pct(draft.box)} />}
       {marking && (
         <div data-testid={`draw-${n}`} className="absolute inset-0 cursor-crosshair touch-none"
-          onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); start.current = at(e); setDrag(null); }}
+          onPointerDown={(e) => { if (!e.isPrimary) { start.current = null; setDrag(null); return; } e.currentTarget.setPointerCapture(e.pointerId); start.current = at(e); setDrag(null); }}
           onPointerMove={(e) => { if (start.current) setDrag(boxFrom(start.current, at(e))); }}
           onPointerUp={(e) => { const from = start.current; if (!from) return; start.current = null; setDrag(null); void finish(boxFrom(from, at(e))); }}
           onPointerCancel={() => { start.current = null; setDrag(null); }}>

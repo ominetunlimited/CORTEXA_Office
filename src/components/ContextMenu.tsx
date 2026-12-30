@@ -63,6 +63,7 @@ export function contextMenu(build: (target: HTMLElement) => MenuEntry[] | null |
     },
     onPointerDown: (e: ReactPointer<HTMLElement>) => {
       if (e.pointerType !== 'touch' || typing(e.target)) return;
+      if (!e.isPrimary) { cancelHold(); return; } // a second finger is a pinch, not a long press
       /* events bubble outwards: the innermost menu keeps the hold, or an outer one would cancel it */
       const native = e.nativeEvent as PointerEvent & { menuClaimed?: boolean };
       if (native.menuClaimed) return;

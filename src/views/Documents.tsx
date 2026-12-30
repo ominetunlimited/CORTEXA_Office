@@ -157,6 +157,7 @@ function DocumentsList() {
 }
 
 const OfficeEditor = lazy(() => import('../office/OfficeEditor'));
+const DocPreview = lazy(() => import('../office/DocPreview'));
 const TemplatePicker = lazy(() => import('../office/TemplatePicker'));
 
 /* ── detail ──────────────────────────────────────────────────────────── */
@@ -309,23 +310,7 @@ function DocDetail({ d, onClose }: { d: DocumentRecord; onClose: () => void }) {
         </div>
 
         {/* preview */}
-        <div className="rounded-lg border border-line bg-[#fdfdf9] shadow-[inset_0_1px_4px_rgba(27,38,34,0.05)] overflow-hidden">
-          <div className="flex items-center justify-between px-4 py-2 border-b border-line-soft bg-paper/70">
-            <span className="text-[10.5px] font-bold uppercase tracking-[0.14em] text-ink-faint">Preview</span>
-            <span className="ref text-ink-faint">{d.ocr ? 'OCR source' : 'Record extract'}</span>
-          </div>
-          {d.body ? (
-            <div className="px-6 py-5 max-h-72 overflow-y-auto">
-              <p className="font-mono text-[12px] leading-relaxed text-ink whitespace-pre-wrap">{d.body}</p>
-            </div>
-          ) : (
-            <div className="flex flex-col items-center justify-center py-10 text-center px-6">
-              <span className="text-pine-300"><IcFile size={34} /></span>
-              <p className="text-[13px] font-medium text-ink mt-2">Binary preview renders via the storage service</p>
-              <p className="text-[11.5px] text-ink-faint mt-1 max-w-sm">In production the signed storage URL streams PDF and image previews here. Metadata and versions remain fully managed in Cortexa.</p>
-            </div>
-          )}
-        </div>
+        {!editorId && <Suspense fallback={<p role="status" className="text-[13px] text-ink-faint">Loading the preview…</p>}><DocPreview d={d} /></Suspense>}
 
         <MinutingPanel d={d} />
 

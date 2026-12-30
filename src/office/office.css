@@ -282,3 +282,9 @@
   #office-print .cortexa-page-break::after { display: none; }
   #office-print .office-print-page { display: block; width: 100%; max-height: 100vh; object-fit: contain; break-after: page; }
 }
+
+/* Inside a document screen, two fingers zoom the document (usePinchZoom), never the whole application. */
+.office-editor { touch-action: pan-x pan-y; }
+/* The preview is paper: white with dark writing in both themes. */
+.cx-preview-paper, .cx-preview-paper .cortexa-band { color: #111827; }
+.cx-preview-paper .ProseMirror { outline: none; }
