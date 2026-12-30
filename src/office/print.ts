@@ -1,15 +1,31 @@
 /* Prints the document itself, not the app around it. No pop-up window, so nothing to block. */
 import { sanitizeHtml } from './lib/wordInterop';
 
-export function printDocument(html: string, opts: { header?: string; footer?: string } = {}) {
+export interface PrintPaper { widthMm: number; heightMm: number; margins: { top: number; right: number; bottom: number; left: number }; pageNumbers: boolean }
+
+export function printDocument(html: string, opts: { header?: string; footer?: string; paper?: PrintPaper } = {}) {
   document.getElementById('office-print')?.remove();
   const sheet = document.createElement('div');
   sheet.id = 'office-print';
   sheet.className = 'cortexa-prose';
-  const add = (cls: string, text?: string) => { if (!text) return; const el = document.createElement('div'); el.className = cls; el.innerHTML = sanitizeHtml(text); sheet.appendChild(el); };
-  add('office-print-head', opts.header);
-  const body = document.createElement('div'); body.innerHTML = sanitizeHtml(html); sheet.appendChild(body);
-  add('office-print-foot', opts.footer);
+  /* the paper and margins of the document, so the printer breaks pages where the screen does */
+  if (opts.paper) {
+    const { widthMm, heightMm, margins: m, pageNumbers } = opts.paper;
+    const rule = document.createElement('style');
+    rule.textContent = `@media print { @page { size: ${widthMm}mm ${heightMm}mm; margin: ${m.top}mm ${m.right}mm ${m.bottom}mm ${m.left}mm; ${pageNumbers ? '@bottom-right { content: "Page " counter(page); font-size: 9px; color: #555; }' : ''} } }`;
+    sheet.appendChild(rule);
+  }
+  /* a table's head and foot are repeated on every printed page: that is what carries the header and footer */
+  const layout = document.createElement('table'); layout.className = 'office-print-layout';
+  const part = (tag: 'thead' | 'tbody' | 'tfoot', cls: string, content?: string) => {
+    if (!content) return;
+    const group = layout.appendChild(document.createElement(tag)), cell = group.appendChild(document.createElement('tr')).appendChild(document.createElement('td'));
+    cell.className = cls; cell.innerHTML = sanitizeHtml(content);
+  };
+  part('thead', 'office-print-head', opts.header);
+  part('tbody', 'office-print-body', html);
+  part('tfoot', 'office-print-foot', opts.footer);
+  sheet.appendChild(layout);
   startPrint(sheet);
 }
 

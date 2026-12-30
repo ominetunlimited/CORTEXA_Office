@@ -2,6 +2,7 @@
    bubble is left alone, because replacing it would take away the handles people select text with. */
 import type { KeyboardEvent, MouseEvent, PointerEvent } from 'react';
 import type { Editor } from '@tiptap/react';
+import { insertPageBreak } from './wordKeys';
 import { openMenu, type MenuEntry } from '../../../components/ContextMenu';
 
 interface Extra { readOnly: boolean; onToast: (m: string) => void; onFootnote: () => void }
@@ -74,7 +75,7 @@ export function wordEntries(editor: Editor, { readOnly, onToast, onFootnote }: E
       (!empty || link) && { label: link ? 'Edit link' : 'Add link', hint: 'Ctrl+K', onSelect: () => askLink(editor) },
       link && { label: 'Remove link', onSelect: () => run().extendMarkRange('link').unsetLink().run() },
       { label: 'Insert footnote', onSelect: onFootnote },
-      { label: 'Insert page break', hint: 'Ctrl+Enter', onSelect: () => run().insertContent('<div data-page-break="true"></div><p></p>').run() },
+      { label: 'Insert page break', hint: 'Ctrl+Enter', onSelect: () => insertPageBreak(editor) },
     ]),
   ];
 }
