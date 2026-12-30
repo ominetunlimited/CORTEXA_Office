@@ -5,6 +5,7 @@ import {
   Header,
   HeadingLevel,
   Packer,
+  PageBreak,
   PageNumber,
   Paragraph,
   Table,
@@ -330,7 +331,9 @@ export async function exportWordToDocx(title: string, html: string, pageSetup: W
     const el = node as HTMLElement;
     const tag = el.tagName.toLowerCase();
 
-    if (tag === 'h1') {
+    if (el.getAttribute('data-page-break') === 'true') {
+      children.push(new Paragraph({ children: [new PageBreak()] }));
+    } else if (tag === 'h1') {
       children.push(new Paragraph({ heading: HeadingLevel.HEADING_1, children: parseElementRuns(el), spacing: { after: 140 } }));
     } else if (tag === 'h2') {
       children.push(new Paragraph({ heading: HeadingLevel.HEADING_2, children: parseElementRuns(el), spacing: { before: 160, after: 100 } }));

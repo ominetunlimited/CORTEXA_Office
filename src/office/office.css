@@ -246,6 +246,17 @@
 .cortexa-band[contenteditable='true']:is(:hover, :focus) { outline-color: #0B8CD0; }
 .cortexa-band:empty::before { content: attr(data-placeholder); color: #9a97ad; }
 .cortexa-band[contenteditable='true']:empty:not(:hover, :focus)::before { opacity: 0.6; }
+/* Pages: the spacer between two sheets. It is drawn over the margins and is never part of the document. */
+.cx-paged { --cx-desk: #e7e9f0; }
+.cortexa-word-shell.cx-paged .ProseMirror { min-height: 0; display: flow-root; }
+.cx-gap { display: flow-root; user-select: none; cursor: default; text-indent: 0; text-align: left; font-style: normal; font-weight: 400; }
+.cx-gap > div { position: relative; overflow: visible; }
+.cx-gap > .cortexa-band { min-height: 0; box-sizing: border-box; color: #55536a; pointer-events: none; }
+.cx-gap > .cx-foot { padding-top: 24px; }
+.cx-between::before { content: ''; position: absolute; inset: 0 -100vw; background: var(--cx-desk); border-block: 1px solid #cbd0dc; }
+:root[data-theme='dark'] .office-editor .cx-paged { --cx-desk: #46474d; }
+.cortexa-word-shell .ProseMirror tr.cx-gap-row > td { border: 0; padding: 0; }
+.cx-num { position: absolute; right: 24px; font-size: 10px; color: #6b6980; font-family: system-ui, sans-serif; pointer-events: none; }
 /* Read mode: nothing that changes the document is on screen. */
 .office-reading .office-ribbon, .office-reading .office-titlebar, .office-reading .cortexa-ruler, .office-reading [role='slider'] { display: none !important; }
 /* Theme: the surroundings use the app's white or ash. Pages stay true to the document, softened in dark mode. */
@@ -262,8 +273,11 @@
 @media print {
   body.printing-office > :not(#office-print) { display: none !important; }
   body.printing-office > #office-print { display: block !important; color: #000; }
-  #office-print .office-print-head { margin-bottom: 8mm; font-size: 10px; }
-  #office-print .office-print-foot { margin-top: 8mm; font-size: 10px; }
+  #office-print .office-print-layout { width: 100%; margin: 0; border: 0; border-collapse: collapse; }
+  #office-print .office-print-layout > * > tr > td { border: 0; padding: 0; background: none; vertical-align: top; }
+  #office-print .office-print-layout > * > tr { break-inside: auto; }
+  #office-print .office-print-layout .office-print-head { padding-bottom: 3mm; font-size: 11px; }
+  #office-print .office-print-layout .office-print-foot { padding-top: 6mm; font-size: 11px; }
   #office-print .cortexa-page-break { break-after: page; border: 0 !important; }
   #office-print .cortexa-page-break::after { display: none; }
   #office-print .office-print-page { display: block; width: 100%; max-height: 100vh; object-fit: contain; break-after: page; }

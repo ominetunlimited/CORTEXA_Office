@@ -10,6 +10,8 @@ import Highlight from '@tiptap/extension-highlight';
 import Link from '@tiptap/extension-link';
 import Image from '@tiptap/extension-image';
 import { wordMenu } from './wordMenu';
+import { Pagination, type PageSpec, type PageState } from './pagination';
+import { WordKeys, insertPageBreak } from './wordKeys';
 import { Table, TableCell, TableHeader, TableRow } from '@tiptap/extension-table';
 import Subscript from '@tiptap/extension-subscript';
 import Superscript from '@tiptap/extension-superscript';
@@ -289,8 +291,15 @@ export function CortexaWord({ actor, org, doc, onDocUpdated, onDocCreated, onToa
 
   const readOnly = doc.isArchived || doc.isLocked || Boolean(pageSetup.restrictEditing);
 
+  /* what the page engine and the keys need, read at the moment they need it */
+  const pageSpec = useRef<PageSpec>({ on: false, pageHeight: 0, top: 0, bottom: 0, left: 0, right: 0, header: '', footer: '', pageNumbers: false });
+  const keyHandlers = useRef({ link: () => {}, footnote: (_end: boolean) => {} });
+  const [paging, setPaging] = useState<PageState>({ pages: 1, breaks: [], bodyHeight: 0, lastFill: 0 });
+
   const editor = useEditor({
     extensions: [
+      Pagination.configure({ spec: () => pageSpec.current, onPages: setPaging }),
+      WordKeys.configure({ handlers: () => keyHandlers.current }),
       Proofing,
       StarterKit.configure({
         heading: { levels: [1, 2, 3, 4] },
@@ -649,6 +658,16 @@ export function CortexaWord({ actor, org, doc, onDocUpdated, onDocCreated, onToa
     }
   };
 
+  const printPages = () => {
+    if (!editor) return;
+    const size = resolvePaperDimensions(pageSetup.paperSize, pageSetup.orientation);
+    const margins = pageSetup.margins === 'custom' && pageSetup.customMarginsMm ? pageSetup.customMarginsMm : MARGIN_PRESETS_MM[pageSetup.margins === 'custom' ? 'normal' : pageSetup.margins] || MARGIN_PRESETS_MM.normal;
+    printDocument(editor.getHTML(), {
+      header: pageSetup.headerHtml ?? textToHtml(pageSetup.headerText), footer: pageSetup.footerHtml ?? textToHtml(pageSetup.footerText),
+      paper: { widthMm: size.widthMm, heightMm: size.heightMm, margins, pageNumbers: !!pageSetup.showPageNumbers },
+    });
+  };
+
   // Keyboard shortcuts (Ctrl+S, Ctrl+F)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -660,17 +679,9 @@ export function CortexaWord({ actor, org, doc, onDocUpdated, onDocCreated, onToa
         setShowFind(true);
       } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'p' && editor) {
         e.preventDefault();
-        printDocument(editor.getHTML(), { header: pageSetup.headerHtml ?? textToHtml(pageSetup.headerText), footer: pageSetup.footerHtml ?? textToHtml(pageSetup.footerText) });
+        printPages();
       } else if (e.key === 'F12') {
         e.preventDefault(); setShowSaveAs(true);
-      } else if ((e.metaKey || e.ctrlKey) && editor && !readOnly && !/^(INPUT|TEXTAREA|SELECT)$/.test((e.target as HTMLElement).tagName)) {
-        // The shortcuts people already know from Word.
-        const align = ({ l: 'left', e: 'center', r: 'right', j: 'justify' } as const)[e.key.toLowerCase() as 'l'];
-        const step = e.key === '>' || e.key === ']' ? 1 : e.key === '<' || e.key === '[' ? -1 : 0;
-        if (align && !e.shiftKey && !e.altKey) { e.preventDefault(); editor.chain().focus().setTextAlign(align).run(); }
-        else if (e.key.toLowerCase() === 'k') { e.preventDefault(); const url = window.prompt('Link address (https://...)'); if (url && /^(https?:|mailto:)/i.test(url)) editor.chain().focus().setLink({ href: url }).run(); }
-        else if (e.key === 'Enter') { e.preventDefault(); editor.chain().focus().insertContent('<div data-page-break="true"></div><p></p>').run(); }
-        else if (step) { e.preventDefault(); const now = parseFloat(editor.getAttributes('textStyle').fontSize) || 11; editor.chain().focus().setFontSize(`${Math.max(6, now + step)}pt`).run(); }
       }
     };
     window.addEventListener('keydown', onKey);
@@ -832,6 +843,22 @@ export function CortexaWord({ actor, org, doc, onDocUpdated, onDocCreated, onToa
     pageSetup.margins === 'custom' && pageSetup.customMarginsMm
       ? pageSetup.customMarginsMm
       : MARGIN_PRESETS_MM[pageSetup.margins === 'custom' ? 'normal' : pageSetup.margins] || MARGIN_PRESETS_MM.normal;
+  const paginated = viewMode === 'print' && (pageSetup.columns ?? 1) <= 1;
+  pageSpec.current = {
+    on: paginated, pageHeight: paperDim.pxH,
+    top: Math.round(activeMarginsMm.top * MM_TO_PX), bottom: Math.round(activeMarginsMm.bottom * MM_TO_PX),
+    left: Math.round(activeMarginsMm.left * MM_TO_PX), right: Math.round(activeMarginsMm.right * MM_TO_PX),
+    header: sanitizeHtml(pageSetup.headerHtml ?? textToHtml(pageSetup.headerText)),
+    footer: sanitizeHtml(pageSetup.footerHtml ?? textToHtml(pageSetup.footerText)),
+    pageNumbers: !!pageSetup.showPageNumbers,
+  };
+  const pageSign = JSON.stringify([pageSpec.current, pageSetup.fontFamily, pageSetup.lineNumbers, pageSetup.theme, pageSetup.firstLineIndentMm, zoom]);
+  useEffect(() => { window.dispatchEvent(new Event('cortexa:repaginate')); }, [pageSign, editor]);
+  keyHandlers.current = {
+    link: () => { const url = window.prompt('Link address (https://...)', editor?.getAttributes('link').href ?? ''); if (url && /^(https?:|mailto:)/i.test(url)) editor?.chain().focus().extendMarkRange('link').setLink({ href: url }).run(); },
+    footnote: (end) => handleInsertFootnote(end),
+  };
+  const currentPage = editor ? 1 + paging.breaks.filter((p) => p <= editor.state.selection.head).length : 1;
   const activeFontSpec = resolveFontOption(pageSetup.fontFamily);
   const rulerUnit = pageSetup.rulerUnit || 'cm';
   const showRuler = pageSetup.showRuler !== false;
@@ -1240,7 +1267,7 @@ export function CortexaWord({ actor, org, doc, onDocUpdated, onDocCreated, onToa
               <>
                 <button
                   type="button"
-                  onClick={() => { editor.chain().focus().insertContent({ type: 'pageBreak' }).insertContent('<p></p>').run(); setDirty(true); }}
+                  onClick={() => { insertPageBreak(editor); setDirty(true); }}
                   className="flex items-center gap-1 px-2 py-1 rounded hover:bg-slate-200 dark:hover:bg-line-soft whitespace-nowrap"
                 >
                   <FilePlus2 className="w-3.5 h-3.5" /> Blank Page
@@ -1274,7 +1301,7 @@ export function CortexaWord({ actor, org, doc, onDocUpdated, onDocCreated, onToa
                   )}
                 </div>
 
-                <button type="button" onClick={() => { editor.chain().focus().insertContent({ type: 'pageBreak' }).run(); setDirty(true); }} className="flex items-center gap-1 px-2 py-1 rounded hover:bg-slate-200 dark:hover:bg-line-soft whitespace-nowrap">
+                <button type="button" onClick={() => { insertPageBreak(editor); setDirty(true); }} className="flex items-center gap-1 px-2 py-1 rounded hover:bg-slate-200 dark:hover:bg-line-soft whitespace-nowrap">
                   <SeparatorHorizontal className="w-3.5 h-3.5" /> Page Break
                 </button>
                 <button type="button" onClick={() => editor.chain().focus().setHorizontalRule().run()} className="flex items-center gap-1 px-2 py-1 rounded hover:bg-slate-200 dark:hover:bg-line-soft whitespace-nowrap">
@@ -1711,7 +1738,7 @@ export function CortexaWord({ actor, org, doc, onDocUpdated, onDocCreated, onToa
                 <button type="button" onClick={() => handleExport('epub')} className="px-2 py-1 rounded hover:bg-slate-200 dark:hover:bg-line-soft">Export EPUB</button>
                 <button type="button" onClick={handleCreateLinkedPdf} className="flex items-center gap-1 px-2 py-1 rounded hover:bg-slate-200 dark:hover:bg-line-soft"><FileOutput className="w-3.5 h-3.5" /> To PDF Record</button>
                 <button type="button" onClick={() => setShowMailMerge(true)} className="flex items-center gap-1 px-2 py-1 rounded hover:bg-slate-200 dark:hover:bg-line-soft"><Mail className="w-3.5 h-3.5" /> Mail Merge</button>
-                <button type="button" onClick={() => printDocument(editor.getHTML(), { header: pageSetup.headerHtml ?? textToHtml(pageSetup.headerText), footer: pageSetup.footerHtml ?? textToHtml(pageSetup.footerText) })} className="flex items-center gap-1 px-2 py-1 rounded hover:bg-slate-200 dark:hover:bg-line-soft"><Printer className="w-3.5 h-3.5" /> Print</button>
+                <button type="button" onClick={() => printPages()} className="flex items-center gap-1 px-2 py-1 rounded hover:bg-slate-200 dark:hover:bg-line-soft"><Printer className="w-3.5 h-3.5" /> Print</button>
               </>
             )}
           </div>
@@ -1799,7 +1826,7 @@ export function CortexaWord({ actor, org, doc, onDocUpdated, onDocCreated, onToa
             <div className="mt-auto pt-4 border-t border-slate-200 dark:border-line space-y-1.5 text-[11px] text-slate-500 tabular-nums">
               <div>Words: {wordCount.toLocaleString()}</div>
               <div>Characters: {charCount.toLocaleString()}</div>
-              <div>Est. Pages: {estPages}</div>
+              <div>Pages: {paginated ? paging.pages : `about ${estPages}`}</div>
             </div>
           </aside>
         )}
@@ -1844,13 +1871,14 @@ export function CortexaWord({ actor, org, doc, onDocUpdated, onDocCreated, onToa
 
             <div
               dir={pageSetup.textDirection || 'ltr'}
-              className={`print-sheet cortexa-word-shell relative shadow-sm border border-slate-300 dark:border-line h-fit transition-transform origin-top ${
+              className={`print-sheet cortexa-word-shell ${paginated ? 'cx-paged' : ''} relative shadow-sm border border-slate-300 dark:border-line h-fit transition-transform origin-top ${
                 pageSetup.lineNumbers ? 'cortexa-line-numbers' : ''
               } ${pageSetup.imported ? 'cortexa-imported' : ''
               } ${pageSetup.theme ? `cortexa-theme-${pageSetup.theme}` : ''}`}
               style={{
                 width: viewMode === 'continuous' ? '100%' : `${paperDim.pxW}px`,
                 minHeight: viewMode === 'continuous' ? '820px' : `${paperDim.pxH}px`,
+                overflow: paginated ? 'clip' : undefined,
                 maxWidth: viewMode === 'continuous' ? '1100px' : undefined,
                 backgroundColor: pageSetup.pageBgColor || '#FFFFFF',
                 fontFamily: activeFontSpec.cssStack,
@@ -1884,8 +1912,13 @@ export function CortexaWord({ actor, org, doc, onDocUpdated, onDocCreated, onToa
 
               <div {...wordMenu(editor, { readOnly, onToast, onFootnote: () => handleInsertFootnote(false) })} className="relative z-10" style={{ fontFamily: activeFontSpec.cssStack }}>
                 <EditorContent editor={editor} />
+                {/* room below the last line, so the last page is a whole page too */}
+                {paginated && <div aria-hidden="true" style={{ height: paging.lastFill }} />}
               </div>
 
+              {paginated && pageSetup.showPageNumbers && (
+                <span aria-hidden="true" className="cx-num" style={{ bottom: Math.max(4, (pageSpec.current.bottom) / 2 - 8) }}>Page {paging.pages}</span>
+              )}
               {viewMode === 'print' && (
                 <PageBand label="Footer" readOnly={readOnly} html={pageSetup.footerHtml ?? textToHtml(pageSetup.footerText)} onChange={(footerHtml, footerText) => { setPageSetup((p) => ({ ...p, footerHtml, footerText })); setDirty(true); }} />
               )}
@@ -2214,7 +2247,7 @@ export function CortexaWord({ actor, org, doc, onDocUpdated, onDocCreated, onToa
       {/* Bottom Status Bar */}
       <div className="no-print flex items-center justify-between gap-3 px-4 py-1 bg-white dark:bg-card border-t border-slate-200 dark:border-line text-[11px] text-slate-500 dark:text-ink-soft tabular-nums">
         <div className="flex items-center gap-3 overflow-x-auto whitespace-nowrap">
-          <span>Page 1 of {estPages}</span>
+          <span>{paginated ? `Page ${currentPage} of ${paging.pages}` : `About ${estPages} page${estPages === 1 ? '' : 's'}`}</span>
           <span>Words: {wordCount.toLocaleString()}</span>
           <span>Chars: {charCount.toLocaleString()}</span>
           <button
