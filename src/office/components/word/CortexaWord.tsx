@@ -2,19 +2,9 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Proofing } from '../../proofing/extension';
 import { OcrCaptureModal } from '../shared/OcrCaptureModal';
 import { EditorContent, useEditor } from '@tiptap/react';
-import StarterKit from '@tiptap/starter-kit';
-import Underline from '@tiptap/extension-underline';
-import TextAlign from '@tiptap/extension-text-align';
-import { Color, FontFamily, FontSize, LineHeight, TextStyle } from '@tiptap/extension-text-style';
-import Highlight from '@tiptap/extension-highlight';
-import Link from '@tiptap/extension-link';
-import Image from '@tiptap/extension-image';
 import { wordMenu } from './wordMenu';
 import { Pagination, type PageSpec, type PageState } from './pagination';
 import { WordKeys, insertPageBreak } from './wordKeys';
-import { Table, TableCell, TableHeader, TableRow } from '@tiptap/extension-table';
-import Subscript from '@tiptap/extension-subscript';
-import Superscript from '@tiptap/extension-superscript';
 import Placeholder from '@tiptap/extension-placeholder';
 import CharacterCount from '@tiptap/extension-character-count';
 import { diffWords } from 'diff';
@@ -121,8 +111,9 @@ import { WritingIntelligencePanel } from '../shared/WritingIntelligencePanel';
 import { ColorPalettePopover } from '../shared/ColorPalettePopover';
 import { HorizontalRuler, VerticalRuler } from '../shared/DocumentRuler';
 import { printDocument } from '../../print';
+import { usePinchZoom } from '../../usePinchZoom';
 import { PageBand, textToHtml } from '../shared/PageBand';
-import { PageBreakNode, ParagraphFormat } from '../../lib/wordExtensions';
+import { wordContent } from './wordContent';
 import {
   FONT_SIZE_PT_OPTIONS,
   HIGHLIGHT_QUICK_SWATCHES,
@@ -223,6 +214,15 @@ export function CortexaWord({ actor, org, doc, onDocUpdated, onDocCreated, onToa
   const [saving, setSaving] = useState(false);
   const [zoom, setZoom] = useState(() => (window.innerWidth < 860 ? Math.max(40, Math.floor(((window.innerWidth - 20) / 794) * 100)) : 100));
   const [viewMode, setViewMode] = useState<'print' | 'continuous'>('print');
+  const zoomNow = useRef(zoom); zoomNow.current = zoom;
+  const pageEl = (surface: HTMLElement) => surface.querySelector<HTMLElement>('.cortexa-word-shell');
+  const sheetRef = useRef<HTMLDivElement>(null);
+  const pinch = usePinchZoom({
+    value: () => zoomNow.current / 100,
+    preview: (z) => { if (sheetRef.current) sheetRef.current.style.zoom = String(z); },
+    commit: (z) => setZoom(Math.round(z * 100)),
+    content: pageEl,
+  });
   const [showOutline, setShowOutline] = useState(true);
   const [showLayout, setShowLayout] = useState(false);
   const [showWriting, setShowWriting] = useState(false);
@@ -301,33 +301,9 @@ export function CortexaWord({ actor, org, doc, onDocUpdated, onDocCreated, onToa
       Pagination.configure({ spec: () => pageSpec.current, onPages: setPaging }),
       WordKeys.configure({ handlers: () => keyHandlers.current }),
       Proofing,
-      StarterKit.configure({
-        heading: { levels: [1, 2, 3, 4] },
-      }),
-      Underline,
-      TextStyle,
-      Color,
-      FontFamily,
-      FontSize,
-      LineHeight,
-      Highlight.configure({ multicolor: true }),
-      TextAlign.configure({ types: ['heading', 'paragraph'] }),
-      Link.configure({ openOnClick: false }),
-      Image.extend({
-        addAttributes() {
-          return { ...this.parent?.(), width: { default: null, parseHTML: (el) => el.style.width || null, renderHTML: (a) => (a.width ? { style: `width: ${a.width}; max-width: 100%` } : {}) } };
-        },
-      }).configure({ inline: false, allowBase64: true }),
-      Table.configure({ resizable: true }),
-      TableRow,
-      TableHeader,
-      TableCell,
-      Subscript,
-      Superscript,
+      ...wordContent(),
       Placeholder.configure({ placeholder: 'Begin drafting your institutional document...' }),
       CharacterCount,
-      ParagraphFormat,
-      PageBreakNode,
     ],
     content: initialPayload.html,
     editable: !readOnly,
@@ -1855,7 +1831,7 @@ export function CortexaWord({ actor, org, doc, onDocUpdated, onDocCreated, onToa
             />
           )}
 
-          <div className="flex-1 overflow-auto p-2 md:p-8 flex items-start" style={{ justifyContent: 'safe center' }}>
+          <div ref={pinch} data-testid="word-canvas" className="flex-1 overflow-auto p-2 md:p-8 flex items-start" style={{ justifyContent: 'safe center' }}>
             {viewMode === 'print' && showRuler && (
               <VerticalRuler
                 readOnly={readOnly}
@@ -1870,6 +1846,7 @@ export function CortexaWord({ actor, org, doc, onDocUpdated, onDocCreated, onToa
             )}
 
             <div
+              ref={sheetRef}
               dir={pageSetup.textDirection || 'ltr'}
               className={`print-sheet cortexa-word-shell ${paginated ? 'cx-paged' : ''} relative shadow-sm border border-slate-300 dark:border-line h-fit transition-transform origin-top ${
                 pageSetup.lineNumbers ? 'cortexa-line-numbers' : ''

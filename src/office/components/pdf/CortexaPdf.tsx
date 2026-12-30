@@ -1,3 +1,4 @@
+import { usePinchZoom } from '../../usePinchZoom';
 import React, { useEffect, useRef, useState } from 'react';
 import { contextMenu, type MenuEntry } from '../../../components/ContextMenu';
 import { printPdfBytes } from '../../print';
@@ -107,6 +108,15 @@ export function CortexaPdf({ actor, org, doc, onDocUpdated, onDocCreated, onToas
   const [pageNum, setPageNum] = useState(1);
   const [pageTexts, setPageTexts] = useState<string[]>([]);
   const [scale, setScale] = useState(1.2);
+  const scaleNow = useRef(scale); scaleNow.current = scale;
+  const pageBox = useRef<HTMLDivElement>(null);
+  const pinch = usePinchZoom({
+    value: () => scaleNow.current,
+    preview: (z) => { if (pageBox.current) pageBox.current.style.zoom = String(z / scaleNow.current); },
+    commit: (z) => { if (pageBox.current) pageBox.current.style.zoom = ''; setScale(Math.round(z * 100) / 100); },
+    content: () => pageBox.current,
+    min: 0.7, max: 2,
+  });
   const [searchQuery, setSearchQuery] = useState('');
   const [searchHits, setSearchHits] = useState<PdfSearchHit[]>([]);
   const [activeTool, setActiveTool] = useState<'view' | 'redact' | 'stamp' | 'highlight' | 'note'>('view');
@@ -847,7 +857,7 @@ export function CortexaPdf({ actor, org, doc, onDocUpdated, onDocCreated, onToas
         {(() => {
           const dims = resolvePaperDimensions(paperSize, orientation);
           return (
-            <div className="flex-1 overflow-auto flex flex-col">
+            <div ref={pinch} className="flex-1 overflow-auto flex flex-col">
               {showRuler && (
                 <HorizontalRuler
                   paperWidthPx={dims.pxW}
@@ -875,6 +885,7 @@ export function CortexaPdf({ actor, org, doc, onDocUpdated, onDocCreated, onToas
                     />
                   )}
                   <div
+                    ref={pageBox}
                     {...pageMenu}
                     tabIndex={0}
                     onContextMenuCapture={(e) => { const r = e.currentTarget.getBoundingClientRect(); pressed.current = e.clientX ? { x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height } : null; }}

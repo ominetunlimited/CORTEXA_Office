@@ -5,6 +5,8 @@ const { chromium } = require('playwright');
 const { spawn } = require('node:child_process');
 const crypto = require('node:crypto');
 const corp = require('../src/config/sectors/corporate.json');
+const { PDFDocument } = require('pdf-lib');
+let REPORT;
 
 const DIST = process.env.DIST || '/tmp/work/dist-backend';
 const PORT = 4181, UID = '11111111-1111-4111-8111-111111111111';
@@ -14,6 +16,9 @@ let pass = 0, fail = 0;
 const ok = (c, m) => { c ? pass++ : fail++; console.log(`${c ? 'PASS' : 'FAIL'}  ${m}`); };
 
 (async () => {
+  const made = await PDFDocument.create();
+  for (let i = 1; i <= 3; i++) made.addPage([595, 842]).drawText(`Page ${i} of the framework`, { x: 60, y: 760 });
+  REPORT = Buffer.from(await made.save());
   const srv = spawn('npx', ['vite', 'preview', '--outDir', DIST, '--port', String(PORT), '--strictPort'], { stdio: 'ignore' });
   await new Promise((r) => setTimeout(r, 2500));
   const browser = await chromium.launch();
@@ -33,7 +38,7 @@ const ok = (c, m) => { c ? pass++ : fail++; console.log(`${c ? 'PASS' : 'FAIL'} 
     if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: { ...H, 'access-control-allow-methods': '*' } });
     const body = () => { try { return JSON.parse(req.postData() || '{}'); } catch { return {}; } };
     if (p.includes('/storage/v1/object/sign/')) {
-      if (req.method() === 'GET') return route.fulfill({ status: 200, headers: { ...H, 'content-type': 'application/pdf', 'content-disposition': 'attachment; filename="framework.pdf"' }, body: '%PDF-1.4' });
+      if (req.method() === 'GET') return route.fulfill({ status: 200, headers: { ...H, 'content-type': 'application/pdf', 'content-disposition': 'attachment; filename="framework.pdf"' }, body: REPORT });
       calls.push({ n: 'sign' }); return json(route, { signedURL: `/object/sign/org-documents/x?token=t` });
     }
     if (p.includes('/storage/v1/object/org-documents/')) { calls.push({ n: 'storage_upload', path: decodeURIComponent(p.split('/org-documents/')[1]), bytes: (req.postDataBuffer() || Buffer.alloc(0)).length }); return json(route, { Key: 'org-documents/x' }); }
@@ -79,6 +84,17 @@ const ok = (c, m) => { c ? pass++ : fail++; console.log(`${c ? 'PASS' : 'FAIL'} 
   await page.waitForSelector('text=Minutes and instructions', { timeout: 8000 });
   ok(await page.getByRole('button', { name: /Compress file/ }).count() === 0, 'the compress button is not offered against real storage');
   ok(await page.locator('#mn-files').count() === 0, 'minute attachments are not offered until the server supports them');
+
+  const preview = page.getByRole('region', { name: 'Preview' });
+  await preview.locator('canvas').nth(2).waitFor({ timeout: 15000 }).catch(() => {});
+  ok(await preview.locator('canvas').count() === 3, `the record previews the stored PDF, every page (${await preview.locator('canvas').count()})`);
+  await page.setViewportSize({ width: 390, height: 780 }); await page.waitForTimeout(800);
+  const sheet = preview.locator('canvas').first(), narrow = (await sheet.boundingBox()).width;
+  ok(narrow > 200 && narrow <= 390, `fitted to a phone (${Math.round(narrow)}px)`);
+  await sheet.evaluate((c) => c.parentElement.parentElement.dispatchEvent(new WheelEvent('wheel', { ctrlKey: true, deltaY: -100, bubbles: true, cancelable: true, clientX: 190, clientY: 400 })));
+  await page.waitForTimeout(500);
+  ok((await sheet.boundingBox()).width > narrow * 1.2, 'and zooms on its own');
+  await page.setViewportSize({ width: 1360, height: 900 }); await page.waitForTimeout(500);
 
   // lock
   await page.getByRole('button', { name: /Lock for editing/ }).click();
