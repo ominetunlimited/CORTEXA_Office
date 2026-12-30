@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { useStore } from '../lib/store';
-import { Modal, Field } from './ui';
+import { Modal, Field, Skeleton } from './ui';
 import { PasswordField, Spinner, Alert } from './authbits';
 import * as acct from '../lib/account';
 import { fmtDateTime } from '../lib/utils';
@@ -111,7 +111,7 @@ export function AccountTab() {
   };
 
   if (err) return <Alert>{err}</Alert>;
-  if (!st) return <p className="text-[13px] text-ink-faint" role="status">Loading…</p>;
+  if (!st) return <div className="space-y-2.5 max-w-xl" role="status" aria-label="Loading account status"><Skeleton className="h-5 w-48" /><Skeleton className="h-20 w-full rounded-xl" /></div>;
   const blocked = st.blockers.length > 0;
   const email = me?.email ?? '';
   return (

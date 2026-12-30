@@ -1,6 +1,8 @@
 import { OpenInEditor } from '../components/OpenInEditor';
 import { TemplateLauncher } from '../components/TemplateLauncher';
-import React, { useMemo, useState } from 'react';
+import { FileJacketModal } from '../components/FileJacketModal';
+import { GOVERNANCE_EVENT, loadGovernance } from '../lib/governance';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useStore, canSee } from '../lib/store';
 import { PageHead, Chip, Drawer, Field, Modal, EmptyState, KV, Tabs, Seg, Avatar, Confirm, Hi } from '../components/ui';
 import {
@@ -9,7 +11,7 @@ import {
   type CorrStatus, type Priority, type ResponseOption, type DispatchMethod, type DeliveryStatus, type Correspondence,
 } from '../lib/types';
 import { cx, daysUntil, dueLabel, fmtDate, fmtDateTime, relTime, dateOnly } from '../lib/utils';
-import { IcEnvelope, IcSearch, IcSend, IcCheckSquare, IcSeal, IcArchive, IcPaperclip, IcMail, IcStamp, IcScan, IcRestore } from '../components/icons';
+import { IcEnvelope, IcSearch, IcSend, IcCheckSquare, IcSeal, IcArchive, IcPaperclip, IcMail, IcStamp, IcScan, IcRestore, IcCalendar } from '../components/icons';
 
 type DirTab = 'incoming' | 'outgoing' | 'email';
 
@@ -21,10 +23,21 @@ export function Correspondence() {
   const [type, setType] = useState('');
   const [priority, setPriority] = useState('');
   const [deptId, setDeptId] = useState('');
-  const [quick, setQuick] = useState<'all' | 'response' | 'overdue' | 'invites'>('all');
+  const [quick, setQuick] = useState<'all' | 'response' | 'overdue' | 'invites' | 'kiv'>('all');
   const [limit, setLimit] = useState(30);
+  const [gov, setGov] = useState(loadGovernance);
+  const [jacketMode, setJacketMode] = useState(true);
+  const [jacketResp, setJacketResp] = useState<Correspondence | null>(null);
+  const [jacketTask, setJacketTask] = useState<Correspondence | null>(null);
+  const [jacketArch, setJacketArch] = useState<Correspondence | null>(null);
 
-  const { departments, users } = useStore();
+  useEffect(() => {
+    const sync = () => setGov(loadGovernance());
+    window.addEventListener(GOVERNANCE_EVENT, sync);
+    return () => window.removeEventListener(GOVERNANCE_EVENT, sync);
+  }, []);
+
+  const { departments, users, respondCorrespondence, createTask, archiveRecord } = useStore();
 
   const all = useMemo(() => {
     const base = db.correspondence.filter((c) => c.orgId === me?.orgId && !c.archived && canSee(me, c.security));
@@ -39,21 +52,26 @@ export function Correspondence() {
         if (quick === 'response') return c.responseRequired && !['Responded', 'Closed'].includes(c.status);
         if (quick === 'overdue') return c.responseRequired && !!c.responseDeadline && daysUntil(c.responseDeadline) < 0 && !['Responded', 'Closed'].includes(c.status);
         if (quick === 'invites') return c.type === 'Invitation';
+        if (quick === 'kiv') return Boolean(gov.kiv[c.id]);
         return true;
       })
       .filter((c) => !qq || [c.ref, c.subject, c.sender, c.senderOrg, c.recipient, c.recipientOrg, c.externalRef, c.notes].some((s) => s?.toLowerCase().includes(qq)))
       .sort((a, b) => b.dateReceived.localeCompare(a.dateReceived));
-  }, [db.correspondence, me, tab, q, status, type, priority, deptId, quick]);
+  }, [db.correspondence, me, tab, q, status, type, priority, deptId, quick, gov.kiv]);
 
   const sel = route.id ? db.correspondence.find((c) => c.id === route.id) : undefined;
+  const kivCount = useMemo(() => Object.keys(gov.kiv).length, [gov.kiv]);
 
   return (
     <div>
-      <PageHead kicker="Registry · incoming & outgoing" title="Correspondence register"
-        sub="Every letter, invitation, memo and notice — registered, assigned, deadline-tracked and threaded into matters.">
+      <PageHead kicker="Registry · In-Tray & Out-Tray" title="Correspondence & File Jackets"
+        sub="Every letter, memo and notice opens in a split-view Digital File Jacket with chronological minutes, KIV/Bring-Up reminders, and watermarked letterhead.">
         <TemplateLauncher module="Correspondence" category="Communication" />
+        <button type="button" className="btn-ghost btn-sm" onClick={() => setJacketMode((v) => !v)}>
+          <IcSeal size={13} /> {jacketMode ? 'File Jacket view' : 'Classic drawer'}
+        </button>
         <Seg value={tab} onChange={(t) => { setTab(t); setLimit(30); }} options={[
-          { v: 'incoming', label: `Incoming` }, { v: 'outgoing', label: `Outgoing` }, { v: 'email', label: `Email` },
+          { v: 'incoming', label: `In-Tray` }, { v: 'outgoing', label: `Out-Tray` }, { v: 'email', label: `Email` },
         ]} />
       </PageHead>
 
@@ -79,11 +97,11 @@ export function Correspondence() {
               </select>
             </div>
             <div className="flex flex-wrap gap-1.5">
-              {([['all', 'All'], ['response', 'Needs response'], ['overdue', 'Overdue'], ['invites', 'Invitations']] as const).map(([v, l]) => (
+              {([['all', 'All'], ['response', 'Needs response'], ['overdue', 'Overdue'], ['kiv', `KIV / Bring-Up (${kivCount})`], ['invites', 'Invitations']] as const).map(([v, l]) => (
                 <button key={v} onClick={() => setQuick(v)}
                   className={cx('chip cursor-pointer transition-colors', quick === v ? 'bg-pine-700 text-pine-50' : 'bg-line-soft text-ink-faint hover:text-ink')}>{l}</button>
               ))}
-              <span className="ml-auto ref text-ink-faint self-center">{all.length} record{all.length === 1 ? '' : 's'}</span>
+              <span className="ml-auto ref text-ink-faint self-center">{all.length} jacket{all.length === 1 ? '' : 's'}</span>
             </div>
           </div>
 
@@ -110,7 +128,14 @@ export function Correspondence() {
                           className="cursor-pointer hover:bg-pine-50/70 transition-colors">
                           <td className="td ref whitespace-nowrap text-pine-700 font-medium">{c.ref}</td>
                           <td className="td min-w-[260px]">
-                            <p className="font-medium text-ink leading-snug"><Hi text={c.subject} q={q} /></p>
+                            <p className="font-medium text-ink leading-snug flex flex-wrap items-center gap-1.5">
+                              <span><Hi text={c.subject} q={q} /></span>
+                              {gov.kiv[c.id] && (
+                                <span className="font-mono text-[9.5px] px-1.5 py-0.5 rounded bg-brass-100 text-brass-700 inline-flex items-center gap-1">
+                                  <IcCalendar size={9} /> BU {gov.kiv[c.id].bringUpDate}
+                                </span>
+                              )}
+                            </p>
                             <p className="text-[11.5px] text-ink-faint mt-0.5">{tab === 'incoming' ? c.senderOrg ?? c.sender ?? '—' : c.recipientOrg ?? c.recipient} · {fmtDate(c.dateReceived)}</p>
                           </td>
                           <td className="td whitespace-nowrap text-ink-soft">{c.type}</td>
@@ -142,7 +167,28 @@ export function Correspondence() {
       )}
 
       {tab === 'email' && <EmailTab />}
-      {sel && <CorrDetail key={sel.id} c={sel} onClose={() => nav({ name: 'correspondence', tab })} />}
+      {sel && jacketMode && (
+        <FileJacketModal
+          key={`jk-${sel.id}`}
+          c={sel}
+          onClose={() => nav({ name: 'correspondence', tab })}
+          onRespond={() => setJacketResp(sel)}
+          onCreateTask={() => setJacketTask(sel)}
+          onArchive={() => setJacketArch(sel)}
+        />
+      )}
+      {sel && !jacketMode && <CorrDetail key={sel.id} c={sel} onClose={() => nav({ name: 'correspondence', tab })} />}
+      {jacketResp && (
+        <RespondModal open c={jacketResp} onClose={() => setJacketResp(null)} onSend={(f) => { respondCorrespondence(jacketResp.id, f); setJacketResp(null); }} />
+      )}
+      {jacketTask && (
+        <TaskModal open onClose={() => setJacketTask(null)} onSave={(t) => { createTask({ ...t, relatedType: 'correspondence', relatedId: jacketTask.id, departmentId: jacketTask.departmentId }); setJacketTask(null); }} />
+      )}
+      {jacketArch && (
+        <Confirm open onClose={() => setJacketArch(null)} title="Archive this File Jacket?"
+          body={<>Archiving moves <span className="font-semibold text-ink">{jacketArch.ref}</span> to the institutional archive. It remains searchable and can be restored; it is never deleted.</>}
+          confirmLabel="Archive jacket" onConfirm={() => { archiveRecord('correspondence', jacketArch.id); setJacketArch(null); nav({ name: 'correspondence', tab }); }} />
+      )}
     </div>
   );
 }

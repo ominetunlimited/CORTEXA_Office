@@ -852,7 +852,7 @@ export type RouteName =
   | 'correspondence' | 'matters' | 'matter' | 'documents' | 'meetings' | 'meeting'
   | 'tasks' | 'calendar' | 'contacts' | 'departments' | 'reports' | 'archive'
   | 'admin' | 'search' | 'account'
-  | 'finance' | 'assets' | 'announcements' | 'deadlines' | 'approvals' | 'notes' | 'workflows' | 'scan' | 'connect';
+  | 'finance' | 'assets' | 'announcements' | 'deadlines' | 'approvals' | 'notes' | 'workflows' | 'scan' | 'connect' | 'chat' | 'ominet-admin';
 
 export interface Route {
   name: RouteName;

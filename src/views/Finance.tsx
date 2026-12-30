@@ -5,7 +5,11 @@ import { PageHead, Stat, Chip, EmptyState, Tabs, Modal, Field, Seg, Avatar, Reve
 import { cx, fmtDate, lastNMonthKeys, monthKey, monthLabel, dateOnly } from '../lib/utils';
 import { EXP_STATUSES, INVOICE_STATUSES, type FinanceTxn, type ExpStatus, type InvoiceStatus } from '../lib/types';
 import { IssueDocuments } from '../components/IssueDocuments';
-import { IcPlus, IcDownload, IcChart, IcColumns, IcFile, IcUsers } from '../components/icons';
+import { AdaptiveFinanceLedger } from '../components/AdaptiveFinanceLedger';
+import { ChartsStudio } from '../components/ChartsStudio';
+import { FinanceSecurityGuard } from '../components/FinanceSecurityGuard';
+import { GOVERNANCE_EVENT, loadGovernance, recordPrePaymentAudit, type ApprovalThreshold } from '../lib/governance';
+import { IcPlus, IcDownload, IcChart, IcColumns, IcFile, IcUsers, IcShield, IcCheck } from '../components/icons';
 
 const EXP_META: Record<ExpStatus, { chip: string; dot: string }> = {
   Draft: { chip: 'bg-line-soft text-ink-soft', dot: 'bg-ink-faint' },
@@ -26,7 +30,7 @@ const INV_META: Record<InvoiceStatus, { chip: string; dot: string }> = {
   Cancelled: { chip: 'bg-line-soft text-ink-faint', dot: 'bg-ink-faint' },
 };
 
-type Tab = 'overview' | 'income' | 'expenditure' | 'budget' | 'pettycash' | 'vendors' | 'invoices' | 'issue';
+type Tab = 'overview' | 'records' | 'charts' | 'income' | 'expenditure' | 'budget' | 'pettycash' | 'vendors' | 'invoices' | 'issue';
 
 export function FinanceView() {
   const { db, me, org, users, departments, canUser, fmtMoney, budgetSpent, pettyCashBalance } = useStore();
@@ -53,6 +57,8 @@ export function FinanceView() {
 
   const TABS = [
     { id: 'overview', label: 'Overview' },
+    { id: 'records', label: 'All record types' },
+    { id: 'charts', label: 'Graphs & charts' },
     { id: 'income', label: 'Income', count: fin.filter((t) => t.kind === 'income').length },
     { id: 'expenditure', label: 'Expenditure', count: fin.filter((t) => t.kind === 'expenditure').length },
     { id: 'budget', label: 'Budget', count: budgets.length },
@@ -63,17 +69,20 @@ export function FinanceView() {
   ];
 
   return (
+    <FinanceSecurityGuard>
     <div>
       <PageHead kicker="Finance & bookkeeping" title="Institutional finance"
-        sub={`Income, expenditure, budgets and procurement for ${org?.name ?? 'the organisation'} — every transaction traceable to an officer and an audit entry.`}>
+        sub={`Income, expenditure, vouchers, grants, budgets, procurement and visual charts for ${org?.name ?? 'the organisation'} — adapted to your office posture.`}>
         <TemplateLauncher module="Finance" category="Financial" />
-        <span className="chip bg-pine-100 text-pine-700 !text-[12px]">Currency · {org?.currency?.code} ({org?.currency?.symbol})</span>
+        <span className="text-[12px] font-mono text-ink-faint">Currency · {org?.currency?.code} ({org?.currency?.symbol})</span>
       </PageHead>
 
       <Tabs tabs={TABS} active={tab} onChange={(id) => setTab(id as Tab)} />
 
       <div className="mt-4">
         {tab === 'overview' && <Overview stats={stats} fin={fin} budgets={budgets} budgetSpent={budgetSpent} fmtMoney={fmtMoney} deptName={deptName} />}
+        {tab === 'records' && <AdaptiveFinanceLedger />}
+        {tab === 'charts' && <ChartsStudio mode="finance" />}
         {tab === 'income' && <TxnTable kind="income" rows={fin.filter((t) => t.kind === 'income')} fmtMoney={fmtMoney} deptName={deptName} userName={userName} />}
         {tab === 'expenditure' && <TxnTable kind="expenditure" rows={fin.filter((t) => t.kind === 'expenditure')} fmtMoney={fmtMoney} deptName={deptName} userName={userName} />}
         {tab === 'budget' && <BudgetTab budgets={budgets} budgetSpent={budgetSpent} fmtMoney={fmtMoney} deptName={deptName} />}
@@ -83,6 +92,7 @@ export function FinanceView() {
         {tab === 'invoices' && <InvoicesTab invoices={invoices} vendors={vendors} fmtMoney={fmtMoney} />}
       </div>
     </div>
+    </FinanceSecurityGuard>
   );
 }
 
@@ -216,25 +226,48 @@ function ChartTitle({ t, s }: { t: string; s: string }) {
   );
 }
 
+function matchThreshold(amount: number, thresholds: ApprovalThreshold[]): ApprovalThreshold | undefined {
+  return thresholds.find((th) => amount >= th.minAmount && (th.maxAmount === null || amount < th.maxAmount));
+}
+
 /* ── income / expenditure table ── */
 function TxnTable({ kind, rows, fmtMoney, deptName, userName }: {
   kind: 'income' | 'expenditure'; rows: FinanceTxn[]; fmtMoney: (n: number) => string;
   deptName: (id?: string) => string; userName: (id?: string) => string;
 }) {
-  const { canUser, addFinanceTxn, setFinanceStatus, departments, db, me } = useStore();
+  const { canUser, addFinanceTxn, setFinanceStatus, departments, db, me, toast } = useStore();
   const budgets = useMemo(() => db.budgets.filter((b) => b.orgId === me?.orgId), [db.budgets, me]);
   const [q, setQ] = useState('');
   const [status, setStatus] = useState('');
   const [open, setOpen] = useState(false);
   const [rejecting, setRejecting] = useState<FinanceTxn | null>(null);
+  const [auditing, setAuditing] = useState<FinanceTxn | null>(null);
+  const [auditNote, setAuditNote] = useState('');
   const [reason, setReason] = useState('');
+  const [gov, setGov] = useState(() => loadGovernance());
+  React.useEffect(() => {
+    const sync = () => setGov(loadGovernance());
+    window.addEventListener(GOVERNANCE_EVENT, sync);
+    return () => window.removeEventListener(GOVERNANCE_EVENT, sync);
+  }, []);
+
   const can = canUser('finance');
   const canApprove = canUser('approve');
+  const canAudit = canUser('viewAudit') || canApprove;
 
   const list = rows.filter((t) => (!status || t.status === status) && (!q || [t.party, t.description, t.ref, t.category].some((s) => s.toLowerCase().includes(q.toLowerCase()))));
 
   return (
     <div>
+      {kind === 'expenditure' && (
+        <div className="mb-3 rounded-lg border border-line bg-card px-3.5 py-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11.5px] text-ink-soft">
+          <span className="inline-flex items-center gap-1.5 font-semibold text-ink">
+            <IcShield size={13} className="text-pine-600" /> Maker → Auditor → Checker → Paid
+          </span>
+          <span>A voucher creator cannot approve it, high-value spends require pre-payment audit clearance, and payment release requires a different officer.</span>
+        </div>
+      )}
+
       <div className="card p-3 mb-3 flex flex-wrap items-center gap-2">
         <input className="input !w-auto flex-1 min-w-[180px]" placeholder={`Search ${kind}…`} value={q} onChange={(e) => setQ(e.target.value)} />
         <select className="input !w-auto" value={status} onChange={(e) => setStatus(e.target.value)}>
@@ -244,41 +277,115 @@ function TxnTable({ kind, rows, fmtMoney, deptName, userName }: {
       </div>
 
       <div className="card overflow-x-auto">
-        <table className="w-full min-w-[820px]">
+        <table className="w-full min-w-[940px]">
           <thead><tr>
             <th className="th">Ref</th><th className="th">Date</th><th className="th">{kind === 'income' ? 'Source' : 'Payee'}</th>
-            <th className="th">Description</th><th className="th">Department</th><th className="th">Category</th>
-            <th className="th text-right">Amount</th><th className="th">Status</th><th className="th">Actions</th>
+            <th className="th">Description</th><th className="th">Department</th>
+            <th className="th text-right">Amount</th><th className="th">Controls</th><th className="th">Status</th><th className="th">Actions</th>
           </tr></thead>
           <tbody>
             {list.length === 0 && <tr><td colSpan={9} className="td text-center text-ink-faint py-8">No {kind} records match.</td></tr>}
-            {list.map((t) => (
+            {list.map((t) => {
+              const threshold = kind === 'expenditure' ? matchThreshold(t.amount, gov.thresholds) : undefined;
+              const audit = gov.auditedTxnIds[t.id];
+              const needsPreAudit = Boolean(kind === 'expenditure' && threshold?.requiresPreAudit && !audit);
+              const makerName = userName(t.requestedById);
+              const checkerName = t.approvedById ? userName(t.approvedById) : null;
+              return (
               <tr key={t.id} className="tr-hover">
                 <td className="td ref text-pine-700 whitespace-nowrap">{t.ref}</td>
                 <td className="td whitespace-nowrap text-ink-soft">{fmtDate(t.date)}</td>
-                <td className="td font-medium text-ink">{t.party}</td>
+                <td className="td font-medium text-ink">{t.party}<span className="block text-[10.5px] text-ink-faint font-normal">{t.category}</span></td>
                 <td className="td text-ink-soft min-w-[180px]">{t.description}</td>
                 <td className="td text-ink-soft whitespace-nowrap">{deptName(t.departmentId)}</td>
-                <td className="td text-ink-soft whitespace-nowrap">{t.category}</td>
-                <td className={cx('td ref text-right font-bold whitespace-nowrap', t.kind === 'income' ? 'text-pine-700' : 'text-clay-600')}>{fmtMoney(t.amount)}</td>
-                <td className="td"><Chip meta={{ label: t.status, chip: EXP_META[t.status].chip, dot: EXP_META[t.status].dot }} /></td>
-                <td className="td whitespace-nowrap">
-                  {canApprove && ['Submitted', 'Pending Approval'].includes(t.status) && t.requestedById !== me?.id && (
-                    <span className="flex gap-1">
-                      <button className="btn-ghost btn-sm" onClick={() => setFinanceStatus(t.id, 'Approved')}>Approve</button>
-                      <button className="btn-ghost btn-sm !text-clay-600" onClick={() => { setReason(''); setRejecting(t); }}>Reject</button>
+                <td className={cx('td ref text-right font-bold whitespace-nowrap', t.kind === 'income' ? 'text-pine-700' : 'text-clay-600')}>
+                  {fmtMoney(t.amount)}
+                  {threshold && (
+                    <span className="block text-[10px] font-sans font-normal text-ink-faint mt-0.5 truncate max-w-[160px] ml-auto" title={threshold.approvers.join(' → ')}>
+                      {threshold.approvers.length}-step band
                     </span>
                   )}
-                  {['Submitted', 'Pending Approval'].includes(t.status) && t.requestedById === me?.id && <span className="text-[11px] text-ink-faint">Awaiting another approver</span>}
-                  {can && t.status === 'Approved' && t.approvedById !== me?.id && <button className="btn-ghost btn-sm" onClick={() => setFinanceStatus(t.id, 'Paid')}>Mark paid</button>}
-                  {t.status === 'Approved' && t.approvedById === me?.id && <span className="text-[11px] text-ink-faint">Another officer records payment</span>}
+                </td>
+                <td className="td min-w-[155px]">
+                  <div className="text-[10.5px] leading-snug space-y-0.5 text-ink-faint">
+                    <span className="block truncate">Maker: <span className="text-ink-soft">{makerName}</span></span>
+                    {kind === 'expenditure' && (
+                      audit ? (
+                        <span className="inline-flex items-center gap-1 text-moss-700 font-medium">
+                          <IcCheck size={10} /> Audited: {audit.byName}
+                        </span>
+                      ) : needsPreAudit ? (
+                        <span className="inline-flex items-center gap-1 text-brass-700 font-medium">
+                          Pre-audit required
+                        </span>
+                      ) : (
+                        <span className="block">Pre-audit optional</span>
+                      )
+                    )}
+                    {checkerName && <span className="block truncate">Checker: <span className="text-ink-soft">{checkerName}</span></span>}
+                  </div>
+                </td>
+                <td className="td"><Chip meta={{ label: t.status, chip: EXP_META[t.status].chip, dot: EXP_META[t.status].dot }} /></td>
+                <td className="td whitespace-nowrap">
+                  <div className="flex flex-wrap items-center gap-1">
+                    {kind === 'expenditure' && canAudit && ['Submitted', 'Pending Approval', 'Approved'].includes(t.status) && !audit && t.requestedById !== me?.id && (
+                      <button className="btn-ghost btn-sm !text-pine-700" onClick={() => { setAuditNote(''); setAuditing(t); }}>
+                        Audit OK
+                      </button>
+                    )}
+                    {canApprove && ['Submitted', 'Pending Approval'].includes(t.status) && t.requestedById !== me?.id && (
+                      <>
+                        <button
+                          className="btn-ghost btn-sm"
+                          disabled={needsPreAudit}
+                          title={needsPreAudit ? 'Complete pre-payment audit verification first' : undefined}
+                          onClick={() => setFinanceStatus(t.id, 'Approved')}
+                        >
+                          Approve
+                        </button>
+                        <button className="btn-ghost btn-sm !text-clay-600" onClick={() => { setReason(''); setRejecting(t); }}>Reject</button>
+                      </>
+                    )}
+                    {['Submitted', 'Pending Approval'].includes(t.status) && t.requestedById === me?.id && <span className="text-[11px] text-ink-faint">Awaiting auditor/checker</span>}
+                    {can && t.status === 'Approved' && t.approvedById !== me?.id && (
+                      <button
+                        className="btn-ghost btn-sm"
+                        disabled={needsPreAudit}
+                        title={needsPreAudit ? 'Pre-payment audit required before releasing funds' : undefined}
+                        onClick={() => setFinanceStatus(t.id, 'Paid')}
+                      >
+                        Mark paid
+                      </button>
+                    )}
+                    {t.status === 'Approved' && t.approvedById === me?.id && <span className="text-[11px] text-ink-faint">Another officer pays</span>}
+                  </div>
                 </td>
               </tr>
-            ))}
+              );
+            })}
           </tbody>
         </table>
       </div>
 
+      {auditing && (
+        <Modal open onClose={() => setAuditing(null)} title="Pre-payment audit check" subtitle={`${auditing.ref} · ${auditing.party} · ${fmtMoney(auditing.amount)}`} w="max-w-md"
+          footer={<><button className="btn-ghost" onClick={() => setAuditing(null)}>Cancel</button>
+            <button className="btn-primary" onClick={() => {
+              if (!me) return;
+              recordPrePaymentAudit(auditing.id, me.id, me.name, auditNote);
+              toast(`Pre-payment audit stamped for ${auditing.ref}`);
+              setAuditing(null);
+            }}>Stamp Audit OK</button></>}>
+          <div className="space-y-3">
+            <p className="text-[12px] text-ink-soft leading-relaxed">
+              Confirm supporting invoice, budget allocation, and procurement documentation before funds can be approved or released.
+            </p>
+            <Field label="Audit note (optional)">
+              <textarea className="input" rows={3} value={auditNote} onChange={(e) => setAuditNote(e.target.value)} placeholder="e.g. Verified vendor invoice, TIN, and budget line balance." />
+            </Field>
+          </div>
+        </Modal>
+      )}
       {rejecting && (
         <Modal open onClose={() => setRejecting(null)} title="Reject transaction" subtitle={`${rejecting.ref} · ${rejecting.party}`} w="max-w-md"
           footer={<><button className="btn-ghost" onClick={() => setRejecting(null)}>Cancel</button>

@@ -102,7 +102,7 @@ export async function renderPdfPageToCanvas(
   if (!ctx) throw new Error('Canvas 2D context unavailable');
   ctx.fillStyle = '#ffffff';
   ctx.fillRect(0, 0, canvas.width, canvas.height);
-  await page.render({ canvasContext: ctx, viewport }).promise;
+  await page.render({ canvas, canvasContext: ctx, viewport }).promise;
   return { width: viewport.width, height: viewport.height };
 }
 
@@ -296,7 +296,7 @@ export async function applyDestructiveRedaction(
     if (!ctx) throw new Error('Canvas unavailable for rasterized redaction.');
     ctx.fillStyle = '#FFFFFF';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
-    await pageJs.render({ canvasContext: ctx, viewport }).promise;
+    await pageJs.render({ canvas, canvasContext: ctx, viewport }).promise;
 
     // Burn solid opaque black over redacted regions at pixel level
     ctx.fillStyle = '#000000';

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useStore } from '../lib/store';
 import * as idn from '../lib/identity';
-import { Field, Confirm, EmptyState } from './ui';
+import { Field, Confirm, EmptyState, TableSkeleton, Skeleton } from './ui';
 import { Alert, Spinner } from './authbits';
 import { IcClock, IcLock } from './icons';
 import { fmtDateTime, relTime } from '../lib/utils';
@@ -92,7 +92,7 @@ export function AccessGrantsAdmin() {
       <div className="card p-4 lg:col-span-3">
         <h3 className="font-display font-bold text-[14px] mb-2">Temporary access in this organisation</h3>
         {loadErr && <Alert>{loadErr}</Alert>}
-        {grants === null ? <p className="text-[12.5px] text-ink-faint">Loading…</p> : grants.length === 0 ? (
+        {grants === null ? <TableSkeleton rows={3} cols={4} /> : grants.length === 0 ? (
           <EmptyState icon={<IcClock size={20} />} title="Nothing issued yet" body="When you give someone temporary access it is listed here until it ends, with who gave it and why." />
         ) : (
           <div className="overflow-x-auto"><table className="w-full">
@@ -125,7 +125,7 @@ export function MyTemporaryAccess() {
       <p className="font-display font-bold text-[15px] text-ink">Temporary access you hold</p>
       <p className="text-[12.5px] text-ink-faint mt-0.5 mb-3">Access an administrator has lent you for a limited time. It ends by itself.</p>
       {err && <Alert>{err}</Alert>}
-      {grants === null ? <p className="text-[12.5px] text-ink-faint">Loading…</p> : mine.length === 0 ? <p className="text-[13px] text-ink-soft">You hold no temporary access right now.</p> : (
+      {grants === null ? <div className="space-y-2.5"><Skeleton className="h-4 w-2/3" /><Skeleton className="h-4 w-1/2" /></div> : mine.length === 0 ? <p className="text-[13px] text-ink-soft">You hold no temporary access right now.</p> : (
         <ul className="divide-y divide-line-soft">{mine.map((g) => (
           <li key={g.id} className="py-2.5"><p className="text-[13px] font-semibold">{perms.find((p) => p.key === g.permission)?.description ?? g.permission}</p>
             <p className="text-[12px] text-ink-faint">{g.purpose} · ends {relTime(g.expiresAt)}{g.singleUse ? ' · single use' : ''}</p></li>))}</ul>

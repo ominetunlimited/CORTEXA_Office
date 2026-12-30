@@ -197,9 +197,9 @@ function PdfPages({ blob, ...p }: PageProps & { blob: Blob }) {
     let live = true;
     let opened: PdfDoc | null = null;
     setDoc(null); setError('');
-    blob.arrayBuffer().then((b) => openPdf(new Uint8Array(b))).then((d) => { opened = d; if (live) setDoc(d); else void d.destroy(); })
+    blob.arrayBuffer().then((b) => openPdf(new Uint8Array(b))).then((d) => { opened = d; if (live) setDoc(d); else void (d as { destroy?: () => Promise<void> }).destroy?.(); })
       .catch(() => { if (live) setError('This PDF could not be displayed. It may be damaged or password protected.'); });
-    return () => { live = false; void opened?.destroy(); };
+    return () => { live = false; void (opened as { destroy?: () => Promise<void> } | null)?.destroy?.(); };
   }, [blob]);
   /* Opened from a comment: bring its mark into view once the pages exist. */
   const first = useRef(p.picked);
@@ -259,7 +259,7 @@ function PdfPage({ doc, n, marks, draft, picked, marking, onPick, onDraw }: Page
       const view = page.getViewport({ scale: 1.5 });
       c.width = view.width; c.height = view.height;
       setRatio(view.width / view.height);
-      task = page.render({ canvasContext: c.getContext('2d')!, viewport: view });
+      task = page.render({ canvas: c, canvasContext: c.getContext('2d')!, viewport: view });
       task.promise.catch(() => {});
     }).catch(() => {});
     return () => { live = false; task?.cancel(); };

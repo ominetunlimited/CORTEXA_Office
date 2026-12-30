@@ -11,7 +11,7 @@ export default function PdfPages({ blob }: { blob: Blob }) {
         const pdfjs = await import('pdfjs-dist');
         const worker = (await import('pdfjs-dist/build/pdf.worker.min.mjs?url')).default;
         pdfjs.GlobalWorkerOptions.workerSrc = worker;
-        const doc = await pdfjs.getDocument({ data: new Uint8Array(await blob.arrayBuffer()), isEvalSupported: false }).promise;
+        const doc = await pdfjs.getDocument({ data: new Uint8Array(await blob.arrayBuffer()) }).promise;
         el.replaceChildren();
         const scale = Math.min(2, Math.max(1, (window.devicePixelRatio || 1))) * ((el.clientWidth || 340) / 595);
         for (let i = 1; i <= doc.numPages && live; i++) {
@@ -19,7 +19,7 @@ export default function PdfPages({ blob }: { blob: Blob }) {
           const c = document.createElement('canvas'); c.width = Math.floor(vp.width); c.height = Math.floor(vp.height);
           c.style.cssText = 'width:100%;height:auto;display:block;margin-bottom:8px;background:#fff;border:1px solid #E2E5ED;border-radius:4px';
           c.setAttribute('role', 'img'); c.setAttribute('aria-label', `Page ${i} of ${doc.numPages}`);
-          el.appendChild(c); await page.render({ canvasContext: c.getContext('2d')!, viewport: vp }).promise;
+          el.appendChild(c); await page.render({ canvas: c, canvasContext: c.getContext('2d')!, viewport: vp }).promise;
         }
         if (live) setState('ready');
       } catch { if (live) setState('failed'); }
