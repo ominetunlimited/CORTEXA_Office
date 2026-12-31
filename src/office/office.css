@@ -20,7 +20,71 @@
   font-family: "Source Serif 4", Georgia, serif;
   font-size: 15px;
   line-height: 1.65;
-  color: #1a1829;
+  color: var(--doc-canvas-ink, #14122b);
+}
+
+.office-editor[data-doc-canvas="white"] .cortexa-page,
+.office-editor[data-doc-canvas="white"] .cortexa-word-shell {
+  background-color: #fffefa !important;
+  color: #201d2a !important;
+  border-color: #e4e0d7 !important;
+}
+.office-editor[data-doc-canvas="paper"] .bg-white,
+.office-editor[data-doc-canvas="paper"] .cortexa-page,
+.office-editor[data-doc-canvas="paper"] .cortexa-word-shell,
+.office-editor[data-doc-canvas="paper"] section.docx {
+  background-color: #fbf6e9 !important;
+  color: #302a29 !important;
+  border-color: #d9d0c0 !important;
+}
+.office-editor[data-doc-canvas="sage"] .bg-white,
+.office-editor[data-doc-canvas="sage"] .cortexa-page,
+.office-editor[data-doc-canvas="sage"] .cortexa-word-shell,
+.office-editor[data-doc-canvas="sage"] section.docx {
+  background-color: #eef3ee !important;
+  color: #263438 !important;
+  border-color: #ccd8d5 !important;
+}
+.office-editor[data-doc-canvas="dark"] .cortexa-page,
+.office-editor[data-doc-canvas="dark"] .cortexa-word-shell,
+.office-editor[data-doc-canvas="dark"] .cortexa-prose,
+.office-editor[data-doc-canvas="dark"] section.docx {
+  background-color: #222429 !important;
+  color: #ece9e2 !important;
+  border-color: #3a3d45 !important;
+}
+.office-editor[data-doc-canvas="dark"] .cortexa-prose h1,
+.office-editor[data-doc-canvas="dark"] .cortexa-prose h2,
+.office-editor[data-doc-canvas="dark"] .cortexa-prose h3 {
+  color: #f4f2ed !important;
+}
+.office-editor[data-doc-canvas="dark"] .cortexa-prose table th {
+  background-color: #2d3036 !important;
+  color: #f4f2ed !important;
+}
+.office-editor[data-doc-canvas="paper"] .cortexa-prose h1,
+.office-editor[data-doc-canvas="paper"] .cortexa-prose h2,
+.office-editor[data-doc-canvas="paper"] .cortexa-prose h3 {
+  color: #302a29;
+}
+.office-editor[data-doc-canvas="paper"] .cortexa-prose table th {
+  background-color: #efe9d8;
+  color: #302a29;
+}
+.office-editor[data-doc-canvas="sage"] .cortexa-prose h1,
+.office-editor[data-doc-canvas="sage"] .cortexa-prose h2,
+.office-editor[data-doc-canvas="sage"] .cortexa-prose h3 {
+  color: #1f2e32;
+}
+.office-editor[data-doc-canvas="sage"] .cortexa-prose table th {
+  background-color: #e0eae3;
+  color: #1f2e32;
+}
+.office-editor[data-doc-focus="on"] :is(.cortexa-word-shell, section.docx, .office-pdf-page, canvas:not(.office-pdf-page canvas)) {
+  filter: sepia(0.14) brightness(0.95) contrast(0.96);
+}
+.office-editor[data-doc-canvas="dark"][data-doc-focus="on"] :is(.cortexa-word-shell, section.docx, .office-pdf-page) {
+  filter: brightness(0.9) sepia(0.08);
 }
 
 .dark .cortexa-prose-dark {
@@ -259,10 +323,10 @@
 .cx-num { position: absolute; right: 24px; font-size: 10px; color: #6b6980; font-family: system-ui, sans-serif; pointer-events: none; }
 /* Read mode: nothing that changes the document is on screen. */
 .office-reading .office-ribbon, .office-reading .office-titlebar, .office-reading .cortexa-ruler, .office-reading [role='slider'] { display: none !important; }
-/* Theme: the surroundings use the app's white or ash. Pages stay true to the document, softened in dark mode. */
-.office-editor .cortexa-word-shell { background: #fff !important; }
-.office-editor .cortexa-word-shell, .office-editor .cortexa-word-shell .cortexa-prose { color: #111; }
-:root[data-theme='dark'] .office-editor :is(.cortexa-word-shell, section.docx, .office-pdf-page, canvas:not(.office-pdf-page canvas)) { filter: brightness(0.86) sepia(0.06); }
+/* Theme: page surface respects the independent document reading mode (white / paper / sage / dark). */
+.office-editor .cortexa-word-shell { background: var(--doc-canvas-bg, #fffefa); color: var(--doc-canvas-ink, #201d2a); }
+.office-editor .cortexa-word-shell .cortexa-prose { color: var(--doc-canvas-ink, #201d2a); }
+:root[data-theme='dark'] .office-editor[data-doc-canvas='white'] :is(.cortexa-word-shell, section.docx, .office-pdf-page, canvas:not(.office-pdf-page canvas)) { filter: brightness(0.92) sepia(0.04); }
 .cortexa-misspelt { text-decoration: underline wavy #d11a2a 1px; text-underline-offset: 2px; }
 .office-reading .cortexa-misspelt { text-decoration: none; }
 /* A narrower page (side panel open) wraps the buttons below the title instead of over it. */

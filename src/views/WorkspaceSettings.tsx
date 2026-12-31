@@ -5,7 +5,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import * as idn from '../lib/identity';
 import { useStore } from '../lib/store';
 import { SECTORS } from '../lib/sectors';
-import { Toggle, Field } from '../components/ui';
+import { Toggle, Field, Skeleton } from '../components/ui';
 import { cx, fmtDateTime } from '../lib/utils';
 
 /* Server-backed workspace settings. Shown in backend mode only: in demo mode
@@ -160,7 +160,7 @@ function Specialisation({ orgId }: { orgId: string }) {
       <p id="cfg-subsector" className="text-[13px] font-semibold text-ink">Specialisation</p>
       <p className="text-[12px] text-ink-soft mt-1 mb-3">A specialisation adds departments, workflows, document types and reports that suit your kind of organisation. It only adds. Nothing you have is removed, and any module it suggests stays switched off until you turn it on. You can undo it from the configuration history.</p>
       {list.err && <p className="text-[11.5px] text-clay-600" role="alert">{list.err}</p>}
-      {!list.err && !list.data && <p className="text-[12px] text-ink-faint">Loading…</p>}
+      {!list.err && !list.data && <div className="space-y-2 py-2" role="status" aria-label="Loading"><Skeleton className="h-4 w-2/3" /><Skeleton className="h-4 w-1/2" /></div>}
       {applied && <p className="text-[12.5px] text-ink mb-2">Applied: <span className="font-semibold">{applied.label}</span></p>}
       {!applied && rows.length > 0 && (
         <ul className="divide-y divide-line">
@@ -414,9 +414,29 @@ function LockPolicySection({ orgId }: { orgId: string }) {
         <label className="flex items-center gap-2 text-[13px] cursor-pointer"><input type="radio" name="lock-mode" checked={mode === 'fixed'} onChange={() => setMode('fixed')} /> The same background for everyone</label>
       </fieldset>
       {mode === 'fixed' && (
-        <div className="mt-3 max-w-xs"><Field label="Background">
-          <select className="input" value={bg} onChange={(e) => setBg(e.target.value)}>{LOCK_BACKGROUNDS.map((b) => <option key={b.key} value={b.key}>{b.label}</option>)}</select>
-        </Field></div>
+        <div className="mt-3">
+          <p className="label mb-1.5">Choose fixed organisation wallpaper</p>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+            {LOCK_BACKGROUNDS.map((b) => (
+              <button
+                key={b.key}
+                type="button"
+                onClick={() => setBg(b.key)}
+                className={cx(
+                  'rounded-lg overflow-hidden border-2 text-left cursor-pointer transition-all',
+                  bg === b.key ? 'border-pine-600 shadow-sm' : 'border-line hover:border-line-strong',
+                )}
+              >
+                {b.src ? (
+                  <img src={b.src} alt={b.label} className="h-14 w-full object-cover" />
+                ) : (
+                  <span className="block h-14 w-full" style={{ background: b.css }} aria-hidden="true" />
+                )}
+                <span className="block text-[11px] font-medium px-2 py-1 text-ink truncate">{b.label}</span>
+              </button>
+            ))}
+          </div>
+        </div>
       )}
       <button className="btn btn-primary btn-sm mt-3" disabled={!changed || busy} onClick={save}>Save lock screen setting</button>
     </section>

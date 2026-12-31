@@ -13,7 +13,8 @@ import PdfStudio from './pdf/PdfStudio';
 import MinutesPanel from './MinutesPanel';
 import Shortcuts from './Shortcuts';
 import { ProofMenu, WordFinder } from './proofing/Proofing';
-import { setThemeChoice } from '../lib/theme';
+import { DOC_CANVAS_OPTIONS, getDocCanvas, setDocCanvas, type DocCanvasMode } from '../lib/theme';
+import { Keyboard, X } from 'lucide-react';
 import { editorHost } from './services/host';
 import OcrPanel from './OcrPanel';
 import { fromBase64, loadBody, toBase64, wordBody } from './loadBody';
@@ -51,9 +52,10 @@ export default function OfficeEditor({ docId, onClose, onOpen, startEditing }: {
   // Existing records open for reading; only a brand-new one starts in edit.
   const [editing, setEditing] = useState(!!startEditing);
   const [reload, setReload] = useState(0);
-  // The editors follow the app's own theme: white in light, ash in dark.
-  const [dark, setDark] = useState(() => document.documentElement.getAttribute('data-theme') === 'dark');
-  const toggleTheme = () => { setThemeChoice(dark ? 'light' : 'dark'); setDark(!dark); };
+  // Independent Document Canvas appearance (White / Warm Paper / Soft Sage / Dark Ash) decoupled from app theme
+  const [canvas, setCanvas] = useState<DocCanvasMode>(() => getDocCanvas());
+  const [comfortFocus, setComfortFocus] = useState(false);
+  const pickCanvas = (next: DocCanvasMode) => { setCanvas(next); setDocCanvas(next); };
   const [textEdit, setTextEdit] = useState(false);
   const [side, setSide] = useState<'minutes' | 'words' | null>(null);
   const [help, setHelp] = useState(false);
@@ -171,20 +173,48 @@ export default function OfficeEditor({ docId, onClose, onOpen, startEditing }: {
   const officeOrg = useMemo(() => ({ id: org?.id ?? '', name: org?.name ?? '', code: '', letterheadLine1: org?.name ?? '', retentionYears: 7, aiAssistEnabled: false }) as unknown as Organisation, [org?.id, org?.name]);
 
   return createPortal(
-    <div ref={dialog} tabIndex={-1} className={`office-editor ${isEditing ? '' : 'office-reading'} fixed inset-0 z-[60] bg-paper flex flex-col`} role="dialog" aria-modal="true" aria-label={`CORTEXA ${EDITOR_NAME[kind]}`}>
-      <div className="flex items-center gap-2 border-b border-line px-3 py-2">
-        <span className="mr-auto truncate font-bold text-sm">CORTEXA {EDITOR_NAME[kind]}<span className="hidden sm:inline font-normal text-ink-soft"> · {record?.title}</span></span>
-        <div role="group" aria-label="Mode" className="flex rounded-lg border border-line p-0.5">
-          <button aria-pressed={!isEditing} className={`btn-sm ${!isEditing ? 'btn-primary' : 'btn-ghost'}`} onClick={() => void setMode(false)}>Read</button>
-          <button aria-pressed={isEditing} disabled={!mayEdit} title={mayEdit ? '' : 'You cannot edit this record at the moment'} className={`btn-sm ${isEditing ? 'btn-primary' : 'btn-ghost'}`} onClick={() => void setMode(true)}>Edit</button>
+    <div ref={dialog} tabIndex={-1} data-doc-canvas={canvas} data-doc-focus={comfortFocus ? 'on' : 'off'} className={`office-editor ${isEditing ? '' : 'office-reading'} fixed inset-0 z-[60] bg-paper flex flex-col`} role="dialog" aria-modal="true" aria-label={`CORTEXA ${EDITOR_NAME[kind]}`}>
+      <div className="flex items-center gap-2 border-b border-line bg-card px-4 py-2.5 flex-wrap sm:flex-nowrap">
+        <span className="mr-auto truncate font-editorial font-medium text-[15px] text-ink">
+          CORTEXA {EDITOR_NAME[kind]}
+          <span className="hidden sm:inline font-sans text-[12px] font-normal text-ink-faint"> · {record?.title}</span>
+        </span>
+        <div role="group" aria-label="Editor mode" className="flex rounded-[10px] border border-line bg-surface-elevated p-0.5 gap-0.5">
+          <button aria-pressed={!isEditing} className={`px-2.5 h-7 rounded-[8px] text-[11.5px] font-semibold cursor-pointer transition-colors ${!isEditing ? 'bg-card text-ink shadow-xs' : 'text-ink-faint hover:text-ink'}`} onClick={() => void setMode(false)}>Read</button>
+          <button aria-pressed={isEditing} disabled={!mayEdit} title={mayEdit ? '' : 'You cannot edit this record at the moment'} className={`px-2.5 h-7 rounded-[8px] text-[11.5px] font-semibold cursor-pointer transition-colors disabled:opacity-40 ${isEditing ? 'bg-card text-ink shadow-xs' : 'text-ink-faint hover:text-ink'}`} onClick={() => void setMode(true)}>Edit</button>
         </div>
         {kind === 'pdf' && doc && isEditing && classic && <button className="btn-primary btn-sm whitespace-nowrap" onClick={() => { if (window.confirm('Unsaved marks on this screen will be lost. Continue?')) setClassic(false); }}>Markup and sign</button>}
         {kind === 'pdf' && doc && <button className="btn-ghost btn-sm" onClick={() => setOcrOpen(true)}>OCR</button>}
         <button className={`btn-sm whitespace-nowrap ${side === 'minutes' ? 'btn-primary' : 'btn-ghost'}`} aria-pressed={side === 'minutes'} onClick={() => setSide(side === 'minutes' ? null : 'minutes')}>Minutes</button>
         {kind === 'word' && <button className={`btn-sm ${side === 'words' ? 'btn-primary' : 'btn-ghost'}`} aria-label="Dictionary and thesaurus" title="Dictionary and thesaurus (Shift+F7)" onMouseDown={(e) => e.preventDefault()} onClick={() => (side === 'words' ? setSide(null) : openWords())}>Aa</button>}
-        <button className="btn-ghost btn-sm hidden sm:inline-flex" aria-label="Keyboard shortcuts" title="Keyboard shortcuts (Ctrl+/)" onClick={() => setHelp(true)}>⌨</button>
-        <button className="btn-ghost btn-sm" aria-pressed={dark} aria-label="Dark mode" title={dark ? 'Light mode' : 'Dark mode'} onClick={toggleTheme}>🔆</button>
-        <button className="btn-ghost btn-sm" onClick={() => { if (!isEditing || window.confirm('Close the editor? Unsaved changes will be lost.')) onClose(); }}>Close</button>
+        <div role="radiogroup" aria-label="Document reading mode" className="hidden md:flex items-center gap-1 rounded-[10px] border border-line bg-surface-elevated p-0.5" title="Eye-friendly document reading mode (independent of app theme)">
+          {DOC_CANVAS_OPTIONS.map((o) => (
+            <button
+              key={o.value}
+              type="button"
+              role="radio"
+              aria-checked={canvas === o.value}
+              aria-label={`Reading mode: ${o.label}`}
+              title={o.label}
+              onClick={() => pickCanvas(o.value)}
+              className={`h-7 px-2 rounded-[8px] border flex items-center gap-1.5 text-[10.5px] font-mono cursor-pointer transition-all ${canvas === o.value ? 'border-pine-600 bg-card text-ink font-medium' : 'border-transparent text-ink-faint hover:text-ink'}`}
+            >
+              <span className="size-3 rounded-full border border-black/20 shrink-0" style={{ background: o.swatch }} />
+              <span>{o.shortLabel}</span>
+            </button>
+          ))}
+        </div>
+        <button
+          type="button"
+          aria-pressed={comfortFocus}
+          onClick={() => setComfortFocus((v) => !v)}
+          className={`btn-sm hidden lg:inline-flex ${comfortFocus ? 'btn-primary' : 'btn-ghost'}`}
+          title="Warm eye-comfort reading filter"
+        >
+          Eye comfort
+        </button>
+        <button className="btn-ghost btn-sm !px-2 hidden sm:inline-flex" aria-label="Keyboard shortcuts" title="Keyboard shortcuts (Ctrl+/)" onClick={() => setHelp(true)}><Keyboard size={15} strokeWidth={1.6} /></button>
+        <button className="btn-ghost btn-sm !px-2" aria-label="Close editor" onClick={() => { if (!isEditing || window.confirm('Close the editor? Unsaved changes will be lost.')) onClose(); }}><X size={15} strokeWidth={1.6} /></button>
       </div>
       {ocrOpen && doc && pdfBytes && <OcrPanel bytes={pdfBytes!} canCreate={canUser('create')} onClose={() => setOcrOpen(false)}
         onWord={(text) => void createFrom('word', `${doc.title} (text)`, wordBody(text.split(/\n{2,}/).map((p) => `<p>${p.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/\n/g, '<br>')}</p>`).join('')))}

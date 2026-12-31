@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { useStore } from '../lib/store';
-import { Modal, Field, Toggle, EmptyState } from './ui';
+import { Modal, Field, Toggle, EmptyState, Skeleton } from './ui';
 import { BACKEND_MODE } from '../lib/supabase';
 import * as cs from '../lib/storage-service';
 import * as docsvc from '../lib/docs-service';
@@ -68,7 +68,7 @@ export function CloudConnections({ scope }: { scope: cs.Connection['scope'] }) {
       </div>
       {!allowed && <p role="status" className="text-[12.5px] text-clay-700">Your organisation has switched {scope} cloud storage off.</p>}
       {msg && <p role="status" className="text-[12.5px] text-ink">{msg}</p>}
-      {rows === null ? <p className="text-[13px] text-ink-soft">Loading…</p> : rows.length === 0 ? (
+      {rows === null ? <div className="space-y-2.5" role="status" aria-label="Loading cloud storage"><Skeleton className="h-14 w-full rounded-xl" /><Skeleton className="h-14 w-full rounded-xl" /></div> : rows.length === 0 ? (
         <EmptyState icon={<IcArchive size={20} />} title="No cloud storage connected" body="Choose from Google Drive, OneDrive, Dropbox, Box, Amazon S3, Cloudflare R2, Backblaze B2, Wasabi, DigitalOcean Spaces, MinIO, Nextcloud or ownCloud." />
       ) : (
         <ul className="divide-y divide-line border border-line rounded-xl bg-paper">

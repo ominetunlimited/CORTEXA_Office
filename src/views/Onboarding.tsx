@@ -102,7 +102,7 @@ export function Onboarding({ onSignIn, onReset, onHome, onVerify, invite }: { on
             <span className="text-[11px] text-ink-faint" aria-live="polite">Step {step} of 3</span>
           </div>
           <div className="h-1 rounded-full bg-line-soft overflow-hidden mb-6" role="progressbar" aria-valuemin={1} aria-valuemax={3} aria-valuenow={step} aria-label="Onboarding progress">
-            <div className="h-full rounded-full bg-gradient-to-r from-[#05cde8] to-[#8e0fef] transition-all" style={{ width: `${(step / 3) * 100}%` }} />
+            <div className="h-full rounded-full bg-cortexa-blue transition-all" style={{ width: `${(step / 3) * 100}%` }} />
           </div>
 
           {step === 1 && (
@@ -210,7 +210,7 @@ export function Onboarding({ onSignIn, onReset, onHome, onVerify, invite }: { on
           <span aria-hidden className="absolute -right-[170px] -top-[100px] size-[330px] rounded-full border border-white/10 -z-10" />
           {/* flush with the top edge so the pendant lamps hang from the panel itself */}
           <img aria-hidden src={deskArt} alt="" width={773} height={875} className="w-full h-[250px] object-contain object-top mb-6 shrink-0" />
-          <p className="flex items-center gap-2 text-[9px] font-extrabold tracking-[0.18em] text-[#a7eefa]"><span className="w-[18px] h-0.5 bg-gradient-to-r from-[#05cde8] to-[#8e0fef]" />BUILT FOR YOUR KIND OF WORK</p>
+          <p className="flex items-center gap-2 text-[11px] font-medium tracking-wide text-[#8ecff0]"><span className="w-[18px] h-0.5 bg-cortexa-cyan" />Built for your kind of work</p>
           <h2 className="font-display font-extrabold text-[clamp(26px,2.8vw,35px)] leading-[1.13] tracking-[-0.03em] mt-4 mb-3">One platform.<br /><em className="not-italic text-[#78e4f1]">Every kind of office.</em></h2>
           <p className="text-[12px] leading-[1.75] text-[#d2d1e8] max-w-[20rem] mb-6">From a growing business to a public institution, shape a workspace around the way your people work.</p>
           <ul className="grid grid-cols-3 gap-2.5">

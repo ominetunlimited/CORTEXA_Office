@@ -2,12 +2,13 @@
 <html lang="en-GB">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>CORTEXA Office</title>
-    <meta name="description" content="Cortexa is a digital secretariat: correspondence registry, matters, documents, meetings, tasks and institutional memory in one platform." />
-    <!-- Content-Security-Policy, HSTS and frame protection are set by the
-         web server / reverse proxy in production (see SECURITY.md) — a
-         hardcoded meta CSP here would conflict with hosting environments. -->
+    <meta name="description" content="CORTEXA Office is an institutional digital secretariat and operating environment for correspondence registry, matters, documents, meetings, approvals, finance, native Word/Sheet/PDF suites and inter-organisational collaboration." />
+    <meta property="og:title" content="CORTEXA Office" />
+    <meta property="og:description" content="Institutional digital secretariat: correspondence registry, matters, documents, meetings, tasks, finance and collaboration in one environment." />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
     <meta http-equiv="X-Content-Type-Options" content="nosniff" />
     <meta name="referrer" content="strict-origin-when-cross-origin" />
     <meta name="theme-color" content="#170F42" />
@@ -22,51 +23,45 @@
     <link rel="icon" href="brand/png/cortexa-office-favicon-32.png" type="image/png" sizes="32x32" />
     <link rel="icon" href="brand/png/cortexa-office-favicon-16.png" type="image/png" sizes="16x16" />
     <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
-    <link rel="preload" href="fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
     <style>
-      /* Inline boot styles — independent of the app bundle so a startup
-         failure always produces visible feedback, never a blank page. */
       html, body { margin: 0; padding: 0; }
       #boot-splash {
         position: fixed; inset: 0; display: flex; flex-direction: column;
         align-items: center; justify-content: center; gap: 18px;
-        background: #170F42; color: #F4F1E8;
-        font-family: "Inter Variable", Inter, system-ui, "Segoe UI", Roboto, sans-serif;
+        background: #170f42; color: #f4f2ed;
+        font-family: "Onest", system-ui, -apple-system, sans-serif;
       }
-      #boot-splash img { width: 72px; height: 72px; animation: bootpulse 1.4s ease-in-out infinite; }
+      #boot-splash img { width: 64px; height: 64px; animation: bootpulse 1.4s ease-in-out infinite; }
       #boot-splash .on-light { display: none; }
-      html[data-theme="light"] #boot-splash { background: #F6F4FF; color: #170F42; }
-      html[data-theme="light"] #boot-splash .on-dark { display: none; }
-      html[data-theme="light"] #boot-splash .on-light { display: block; }
-      #boot-splash .bar { width: 140px; height: 3px; background: rgba(128,128,160,0.25); border-radius: 3px; overflow: hidden; }
-      #boot-splash .bar i { display: block; height: 100%; width: 40%; background: #0B8CD0; border-radius: 3px; animation: bootslide 1.2s ease-in-out infinite; }
-      @keyframes bootpulse { 0%,100% { opacity: 0.75; transform: scale(1); } 50% { opacity: 1; transform: scale(1.04); } }
+      #boot-splash .bar { width: 140px; height: 2px; background: rgba(255,255,255,0.14); border-radius: 2px; overflow: hidden; }
+      #boot-splash .bar i { display: block; height: 100%; width: 42%; background: linear-gradient(90deg, #05e1f7, #2b58e8, #8e0fef); border-radius: 2px; animation: bootslide 1.1s ease-in-out infinite; }
+      @keyframes bootpulse { 0%,100% { opacity: 0.78; transform: scale(1); } 50% { opacity: 1; transform: scale(1.03); } }
       @keyframes bootslide { 0% { transform: translateX(-120%); } 100% { transform: translateX(420%); } }
       @media (prefers-reduced-motion: reduce) { #boot-splash img, #boot-splash .bar i { animation: none; } }
       #boot-error {
         position: fixed; inset: 0; display: none; flex-direction: column;
         align-items: center; justify-content: center; gap: 12px; padding: 24px; text-align: center;
         background: #170F42; color: #F4F1E8; box-sizing: border-box;
-        font-family: "Inter Variable", Inter, system-ui, "Segoe UI", Roboto, sans-serif;
+        font-family: "DM Sans", system-ui, -apple-system, sans-serif;
       }
-      #boot-error h1 { font-family: "Inter Variable", Inter, system-ui, "Segoe UI", sans-serif; font-weight: 700; font-size: 19px; margin: 0; }
-      #boot-error p { font-size: 13px; opacity: 0.8; margin: 0; max-width: 520px; line-height: 1.6; }
+      #boot-error h1 { font-weight: 700; font-size: 19px; margin: 0; }
+      #boot-error p { font-size: 13px; opacity: 0.82; margin: 0; max-width: 520px; line-height: 1.6; }
       #boot-error code {
-        display: inline-block; background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.15);
+        display: inline-block; background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.16);
         border-radius: 6px; padding: 6px 12px; font-size: 12px; max-width: 90vw; overflow: auto;
       }
-      #boot-error button.secondary { background: transparent; color: #F4F1E8; border: 1px solid rgba(255,255,255,0.3); font-weight: 600; }
       #boot-error button {
-        background: #05E1F7; color: #170F42; border: 0; border-radius: 8px;
-        padding: 10px 22px; font-weight: 700; font-size: 13px; cursor: pointer;
+        background: #0B8CD0; color: #ffffff; border: 0; border-radius: 8px;
+        padding: 10px 22px; font-weight: 600; font-size: 13px; cursor: pointer;
       }
+      #boot-error button.secondary { background: transparent; color: #F4F1E8; border: 1px solid rgba(255,255,255,0.3); }
     </style>
     <script src="boot.js"></script>
   </head>
   <body>
     <div id="boot-splash">
-      <img class="on-dark" src="brand/svg/cortexa-office-symbol-on-dark.svg" alt="" width="72" height="72" />
-      <img class="on-light" src="brand/svg/cortexa-office-symbol-on-light.svg" alt="" width="72" height="72" />
+      <img class="on-dark" src="brand/svg/cortexa-office-symbol-on-dark.svg" alt="" width="64" height="64" />
+      <img class="on-light" src="brand/svg/cortexa-office-symbol-on-light.svg" alt="" width="64" height="64" />
       <div class="bar"><i></i></div>
       <span style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">Loading CORTEXA Office</span>
     </div>
@@ -74,15 +69,12 @@
       <h1 id="boot-error-title">CORTEXA hit a startup error</h1>
       <p>Something prevented the application from starting. The details below can help diagnose it.</p>
       <code id="boot-error-detail"></code>
-      <p style="font-size:11px;opacity:0.6">If this keeps happening, press Repair and reload. It clears this device's cached copy of the app.</p>
       <button id="boot-reload" type="button">Repair and reload</button>
       <button id="boot-reset" type="button" class="secondary">Clear saved demo data and reload</button>
-      <p style="font-size:11px;opacity:0.6;max-width:420px">Repair removes the cached copy of the app on this device. Clearing demo data also removes demo records saved in this browser. Real organisation data lives on the server and is never touched.</p>
     </div>
     <noscript>
       <div style="padding:40px;font-family:sans-serif;max-width:640px;line-height:1.6">
-        <p>CORTEXA requires JavaScript to run. Please enable JavaScript and reload.</p>
-        <p>Demo workspace (no password): open <a href="/?demo=admin">/?demo=admin</a>, <a href="/?demo=secretary">/?demo=secretary</a>, <a href="/?demo=executive">/?demo=executive</a> or <a href="/?demo=records">/?demo=records</a> in a browser that can run JavaScript. See <a href="/demo-access.txt">/demo-access.txt</a>.</p>
+        <p>CORTEXA Office requires JavaScript to run. Please enable JavaScript and reload.</p>
       </div>
     </noscript>
     <div id="root"></div>
