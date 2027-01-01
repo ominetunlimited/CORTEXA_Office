@@ -1,49 +1,33 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { DEMO_MODE } from '../lib/config';
 import { useStore } from '../lib/store';
-import { BrandHorizontal, BrandHorizontalAuto, BrandSymbol } from '../components/brand';
-import { IcChevL, IcShield, IcCheck, IcMail, IcClock, IcPlus, IcX, IcSeal } from '../components/icons';
-import { Field, RoleBadge, ToastHost, Tabs, Modal } from '../components/ui';
-import { OtpInput, CountrySelect, PasswordMeter, PasswordField, Spinner, Alert } from '../components/authbits';
+import { BrandHorizontal, BrandHorizontalAuto } from '../components/brand';
+import { GeometricField } from '../components/GeometricField';
+import { IcChevL, IcChevR, IcCheck, IcMail, IcClock, IcSeal, IcPlus, IcX } from '../components/icons';
+import { Field, RoleBadge, ToastHost, Tabs } from '../components/ui';
+import { OtpInput, PasswordField, Spinner, Alert } from '../components/authbits';
 import { cx, pad } from '../lib/utils';
-import { maskEmail, OTP_RULES, isValidEmail, checkPassword, COUNTRIES, ORG_TYPE_LIST } from '../lib/security';
+import { maskEmail, OTP_RULES, isValidEmail, COUNTRIES } from '../lib/security';
 import { requestPasswordReset } from '../lib/identity';
 import { Onboarding } from './Onboarding';
-import signinArt from '../assets/signin-office.webp';
+import {
+  WELCOME_BACK_SHOWCASE,
+  ORG_BRANDING_EVENT,
+  loadOrgBranding,
+  hasCustomOrgBranding,
+  brandInitials,
+  type OrgBranding,
+} from '../lib/org-branding';
 
 type AuthScreen = 'signin' | 'register' | 'verify' | 'forgot';
 
-/* ── optional sign-in page branding ─────────────────────────────────────
-   Preview only: the choices are kept in this browser. Once the secure
-   backend is connected, an organisation's branding will come from its
-   workspace settings and apply to everyone who signs in to it.            */
-type SigninBrand = { name: string; desc: string; accent: string; logo: string };
-const BRAND_DEFAULT: SigninBrand = { name: '', desc: '', accent: '#0b8cd0', logo: '' };
-const BRAND_KEY = 'cortexa.signin-brand';
-const ACCENTS = ['#0b8cd0', '#8e0fef', '#05b8c9', '#e23a7e', '#f5a04f', '#170f42'];
-const LOGO_TYPES = ['image/png', 'image/jpeg', 'image/svg+xml', 'image/webp'];
-
-function loadBrand(): SigninBrand {
-  try {
-    const raw = window.localStorage.getItem(BRAND_KEY);
-    if (!raw) return BRAND_DEFAULT;
-    const v = JSON.parse(raw) as Partial<SigninBrand>;
-    return {
-      name: typeof v.name === 'string' ? v.name.slice(0, 48) : '',
-      desc: typeof v.desc === 'string' ? v.desc.slice(0, 60) : '',
-      accent: typeof v.accent === 'string' && /^#[0-9a-f]{6}$/i.test(v.accent) ? v.accent : BRAND_DEFAULT.accent,
-      logo: typeof v.logo === 'string' && v.logo.startsWith('data:image/') ? v.logo : '',
-    };
-  } catch { return BRAND_DEFAULT; }
-}
-
-const initialsOf = (name: string) => (name.trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join('') || 'YO').toUpperCase();
-
-function OrgMark({ brand, size }: { brand: SigninBrand; size: number }) {
+function OrgMark({ brand, size }: { brand: OrgBranding; size: number }) {
   return (
-    <span className="rounded-[13px] grid place-items-center overflow-hidden shrink-0 font-display font-extrabold border border-line bg-card text-[var(--accent)]"
-      style={{ width: size, height: size, fontSize: size * 0.3 }}>
-      {brand.logo ? <img src={brand.logo} alt="" className="w-full h-full object-contain p-1.5" /> : initialsOf(brand.name || 'Your Organisation')}
+    <span
+      className="rounded-[13px] grid place-items-center overflow-hidden shrink-0 font-display font-extrabold border border-line bg-card text-[var(--accent)]"
+      style={{ width: size, height: size, fontSize: size * 0.32 }}
+    >
+      {brand.logo ? <img src={brand.logo} alt={brand.name || 'Organisation logo'} className="w-full h-full object-contain p-1.5" /> : brandInitials(brand.name || 'CO')}
     </span>
   );
 }
@@ -52,51 +36,103 @@ export function Login({ initialScreen = 'signin', onHome, invite }: { initialScr
   const { db, demoLogin, backend } = useStore();
   const [screen, setScreen] = useState<AuthScreen>(initialScreen);
   const [verifyEmail, setVerifyEmail] = useState('');
-  const [brand, setBrand] = useState<SigninBrand>(loadBrand);
-  const [brandOpen, setBrandOpen] = useState(false);
+  const [brand, setBrand] = useState<OrgBranding>(loadOrgBranding);
+  const [slideIdx, setSlideIdx] = useState(0);
+
+  useEffect(() => {
+    const sync = () => setBrand(loadOrgBranding());
+    window.addEventListener(ORG_BRANDING_EVENT, sync);
+    return () => window.removeEventListener(ORG_BRANDING_EVENT, sync);
+  }, []);
+
+  useEffect(() => {
+    const reduced = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    if (reduced) return;
+    const iv = window.setInterval(() => {
+      setSlideIdx((i) => (i + 1) % WELCOME_BACK_SHOWCASE.length);
+    }, 6500);
+    return () => window.clearInterval(iv);
+  }, []);
 
   const demoAccounts = useMemo(
     () => db.users.filter((u) => u.orgId === 'org_demo' && ['u_1', 'u_2', 'u_3', 'u_4'].includes(u.id)),
     [db.users],
   );
-  const saveBrand = (b: SigninBrand) => {
-    setBrand(b);
-    try { window.localStorage.setItem(BRAND_KEY, JSON.stringify(b)); } catch { /* storage blocked: applies for this visit only */ }
-  };
-  const orgName = brand.name || 'Your Organisation';
-  const orgDesc = brand.desc || 'A workspace powered by CORTEXA';
+  const branded = hasCustomOrgBranding(brand) && brand.placements.signIn !== false;
+  const orgName = brand.name || 'CORTEXA Office';
+  const orgDesc = brand.desc || 'Sign in with your institutional account';
+  const activeSlide = WELCOME_BACK_SHOWCASE[slideIdx];
 
   if (screen === 'register') return <><Onboarding invite={invite} onReset={backend ? (em) => { setVerifyEmail(em); setScreen('forgot'); } : undefined} onSignIn={() => setScreen('signin')} onHome={onHome} onVerify={(em) => { setVerifyEmail(em); setScreen('verify'); }} /><ToastHost /></>;
 
   return (
-    <div className="min-h-screen bg-paper md:grid md:grid-cols-[minmax(300px,.8fr)_1.2fr] lg:grid-cols-[minmax(380px,.95fr)_1.05fr] md:gap-5 md:p-5"
-      style={{ '--accent': brand.accent } as React.CSSProperties}>
-      <BrandPanel brand={brand} orgName={orgName} orgDesc={orgDesc} onBranding={() => setBrandOpen(true)} />
-      <main id="main-content" tabIndex={-1} className="grid grid-cols-[minmax(0,1fr)] place-items-start md:place-items-center px-5 py-6 md:px-6 md:py-8 outline-none min-w-0">
+    <div
+      className="min-h-screen bg-paper relative overflow-x-clip md:grid md:grid-cols-[minmax(320px,.92fr)_1.08fr] lg:grid-cols-[minmax(400px,1fr)_1fr] md:gap-5 md:p-5"
+      style={{ '--accent': brand.accent } as React.CSSProperties}
+    >
+      <GeometricField variant="workspace" className="opacity-[0.1]" />
+      <BrandPanel
+        brand={brand}
+        branded={branded}
+        orgName={orgName}
+        orgDesc={orgDesc}
+        slideIdx={slideIdx}
+        onSelectSlide={setSlideIdx}
+      />
+      <main id="main-content" tabIndex={-1} className="relative z-10 grid grid-cols-[minmax(0,1fr)] place-items-start md:place-items-center px-5 py-6 md:px-6 md:py-8 outline-none min-w-0">
         <div className="w-full max-w-[430px] anim-rise">
-          <div className="md:hidden mb-6"><BrandHorizontalAuto height={36} /></div>
+          <div className="md:hidden mb-5 flex items-center justify-between gap-3">
+            {branded ? (
+              <div className="flex items-center gap-2.5 min-w-0">
+                <OrgMark brand={brand} size={36} />
+                <span className="font-display font-bold text-[15px] text-ink truncate">{orgName}</span>
+              </div>
+            ) : (
+              <BrandHorizontalAuto height={34} />
+            )}
+          </div>
           {onHome && <button type="button" onClick={onHome} className="inline-flex items-center gap-1 text-[11.5px] font-semibold text-ink-soft hover:text-ink mb-4 cursor-pointer"><IcChevL size={13} /> Back to welcome</button>}
 
-          <section className="md:hidden card flex items-center gap-3 !p-3 mb-5" aria-label="Your organisation workspace">
-            <OrgMark brand={brand} size={44} />
-            <div className="min-w-0 flex-1"><p className="font-display font-bold text-[13px] text-ink truncate">{orgName}</p><p className="text-[10.5px] text-ink-faint truncate">Sign in with your work account</p></div>
-            <button type="button" className="btn-ghost btn-sm shrink-0" onClick={() => setBrandOpen(true)}>Branding</button>
-          </section>
-
-          {/* small screens have no side panel, so the artwork sits on its own blue band under the organisation card */}
-          <div aria-hidden className="md:hidden rounded-2xl px-3 py-2 mb-5" style={{ background: PANEL_BG }}>
-            <img src={signinArt} alt="" width={1328} height={843} className="w-full h-auto max-h-[220px] object-contain" />
+          {/* Mobile rotating office visual */}
+          <div className="md:hidden relative rounded-2xl overflow-hidden mb-5 aspect-[16/9] border border-line bg-[#170f42]">
+            {WELCOME_BACK_SHOWCASE.map((img, i) => (
+              <img
+                key={img.key}
+                src={img.src}
+                alt=""
+                aria-hidden="true"
+                className={cx('absolute inset-0 w-full h-full object-cover transition-opacity duration-1000', i === slideIdx ? 'opacity-100' : 'opacity-0')}
+              />
+            ))}
+            <div className="absolute inset-0 bg-gradient-to-t from-[#130e36]/85 via-[#130e36]/20 to-transparent" />
+            <div className="absolute bottom-3 left-3.5 right-3.5 flex items-end justify-between gap-2 text-white">
+              <div className="min-w-0">
+                <p className="font-display font-bold text-[14px] leading-tight">Welcome back.</p>
+                <p className="text-[11px] text-white/80 truncate">{activeSlide.caption}</p>
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                {WELCOME_BACK_SHOWCASE.map((img, i) => (
+                  <button
+                    key={img.key}
+                    type="button"
+                    aria-label={`View image ${i + 1}: ${img.label}`}
+                    onClick={() => setSlideIdx(i)}
+                    className={cx('h-1.5 rounded-full transition-all cursor-pointer', i === slideIdx ? 'w-5 bg-[#05e1f7]' : 'w-1.5 bg-white/50')}
+                  />
+                ))}
+              </div>
+            </div>
           </div>
 
           {screen === 'signin' && <SignIn onForgot={backend ? (em) => { setVerifyEmail(em); setScreen('forgot'); } : undefined} onRegister={() => setScreen('register')} onVerify={(em) => { setVerifyEmail(em); setScreen('verify'); }} demoAccounts={demoAccounts} demoLogin={demoLogin} />}
           {screen === 'forgot' && <Forgot initialEmail={verifyEmail} onBack={() => setScreen('signin')} />}
           {screen === 'verify' && <Verify email={verifyEmail} onChangeEmail={() => setScreen('register')} onDone={() => setScreen('signin')} />}
 
-          <p className="text-center text-[10.5px] text-ink-faint mt-6">Access is managed by your organisation administrator. · Powered by CORTEXA Office</p>
-          <p className="md:hidden text-center text-[10px] text-ink-faint mt-1.5">Illustration by <a className="underline" href="http://www.vige.co/" target="_blank" rel="noopener noreferrer">Visual Generation</a></p>
+          <p className="text-center text-[10.5px] text-ink-faint mt-6">
+            Organisation branding is configured inside Organisation Admin once signed in.
+          </p>
         </div>
       </main>
-      <BrandModal open={brandOpen} onClose={() => setBrandOpen(false)} brand={brand} onSave={saveBrand} />
       <ToastHost />
     </div>
   );
@@ -117,99 +153,112 @@ function AuthTabs({ screen, onChange }: { screen: AuthScreen; onChange: (s: Auth
   );
 }
 
-const PANEL_BG = 'linear-gradient(145deg,#170f42,#25206b 65%,color-mix(in srgb,var(--accent) 55%,#087ca7))';
-
-/* ── sign-in aside (approved design): welcome, organisation identity, CORTEXA lockup ── */
-function BrandPanel({ brand, orgName, orgDesc, onBranding }: { brand: SigninBrand; orgName: string; orgDesc: string; onBranding: () => void }) {
+/* ── Welcome Back side panel: 5 rotating office images + dynamic geometry + org logo once configured inside ── */
+function BrandPanel({
+  brand,
+  branded,
+  orgName,
+  orgDesc,
+  slideIdx,
+  onSelectSlide,
+}: {
+  brand: OrgBranding;
+  branded: boolean;
+  orgName: string;
+  orgDesc: string;
+  slideIdx: number;
+  onSelectSlide: (idx: number) => void;
+}) {
+  const slide = WELCOME_BACK_SHOWCASE[slideIdx];
   return (
-    <aside className="hidden md:flex flex-col relative overflow-hidden rounded-[22px] text-white p-7 lg:p-10 min-h-[calc(100vh-40px)]"
-      style={{ background: PANEL_BG }}>
-      <span aria-hidden className="pointer-events-none absolute -right-[190px] -bottom-[200px] size-[480px] rounded-full border border-white/10 shadow-[0_0_0_32px_rgba(255,255,255,0.03),0_0_0_68px_rgba(255,255,255,0.02)]" />
-      <span aria-hidden className="pointer-events-none absolute -right-[135px] -bottom-[145px] size-[370px] rounded-full border border-white/10" />
-      <div className="relative mt-3 mb-6">
-        <p className="text-[9px] font-extrabold tracking-[0.2em] text-[#8de7f3]">YOUR WORKSPACE AWAITS</p>
-        <h1 className="font-display font-extrabold text-[clamp(34px,3.4vw,44px)] leading-[1.05] tracking-[-0.04em] mt-3 mb-3">Welcome back.</h1>
-        <p className="text-[13px] leading-[1.75] text-[#d4d4e8] max-w-[20.5rem]">Pick up where your team left off. Your work, people and priorities are ready.</p>
+    <aside
+      className="hidden md:flex flex-col relative overflow-hidden rounded-[22px] text-white p-8 lg:p-10 min-h-[calc(100vh-40px)]"
+      style={{ background: '#140e38' }}
+    >
+      {/* 5 Rotating State-of-the-Art Office Images */}
+      {WELCOME_BACK_SHOWCASE.map((img, i) => (
+        <img
+          key={img.key}
+          src={img.src}
+          alt=""
+          aria-hidden="true"
+          className={cx(
+            'pointer-events-none absolute inset-0 w-full h-full object-cover transition-all duration-[1200ms] ease-out',
+            i === slideIdx ? 'opacity-72 scale-100' : 'opacity-0 scale-105',
+          )}
+        />
+      ))}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#130e36]/86 via-[#130e36]/38 to-[#130e36]/92"
+      />
+      <GeometricField variant="hero" />
+
+      {/* Top identity: displays the organisation's logo once configured inside the app */}
+      <div className="relative z-10 flex items-center gap-3">
+        {branded ? (
+          <>
+            <span className="size-[48px] rounded-xl bg-white grid place-items-center overflow-hidden shrink-0 shadow-lg font-display font-extrabold text-[15px]" style={{ color: brand.accent }}>
+              {brand.logo ? <img src={brand.logo} alt={orgName} className="w-full h-full object-contain p-1.5" /> : brandInitials(orgName)}
+            </span>
+            <div className="min-w-0">
+              <p className="font-display font-bold text-[15px] leading-tight truncate">{orgName}</p>
+              <p className="text-[11px] text-white/75 truncate">{orgDesc}</p>
+            </div>
+          </>
+        ) : (
+          <BrandHorizontal surface="onDark" height={38} />
+        )}
       </div>
-      <section aria-label="Your organisation workspace" className="relative flex items-center gap-3 rounded-2xl border border-white/25 bg-white/10 backdrop-blur p-3.5">
-        <span className="size-[54px] rounded-xl bg-white grid place-items-center overflow-hidden shrink-0 text-[12px] font-display font-extrabold text-[#0b80bd]">
-          {brand.logo ? <img src={brand.logo} alt="" className="w-full h-full object-contain p-1" /> : initialsOf(orgName)}
-        </span>
-        <div className="min-w-0 flex-1">
-          <p className="text-[8px] font-extrabold tracking-[0.14em] uppercase text-[#b9d7ed]">Your organisation workspace</p>
-          <p className="font-display font-bold text-[13px] truncate mt-1">{orgName}</p>
-          <p className="text-[10px] text-[#d2d2e6] truncate mt-0.5">{orgDesc}</p>
+
+      {/* Middle editorial greeting */}
+      <div className="relative z-10 my-auto py-8">
+        <p className="font-mono text-[9.5px] tracking-[0.18em] text-[#05e1f7]">YOUR WORKSPACE AWAITS</p>
+        <h1 className="font-editorial font-medium text-[clamp(40px,4vw,58px)] leading-[1.01] tracking-[-0.045em] mt-3.5 mb-3.5">
+          Welcome back.
+        </h1>
+        <p className="text-[13.5px] leading-[1.75] text-[#dcdaec] max-w-[24rem]">
+          Pick up where your team left off. Documents, correspondence, messages, approvals, and records are ready when you are.
+        </p>
+      </div>
+
+      {/* Bottom rotating image caption & controls */}
+      <div className="relative z-10 flex items-center justify-between gap-4 pt-4 border-t border-white/15">
+        <div className="min-w-0">
+          <p className="font-mono text-[10px] tracking-[0.1em] uppercase text-[#05e1f7]">{slide.label}</p>
+          <p className="text-[12px] text-white/80 truncate mt-0.5">{slide.caption}</p>
         </div>
-        <button type="button" onClick={onBranding} className="shrink-0 rounded-lg border border-white/25 bg-white/10 hover:bg-white/20 px-2.5 py-2 text-[10px] font-bold cursor-pointer">Branding</button>
-      </section>
-      {/* fills whatever height is left between the organisation card and the CORTEXA lockup */}
-      <div aria-hidden className="relative flex-1 min-h-[190px] my-4 -mx-4 lg:-mx-5">
-        <img src={signinArt} alt="" width={1328} height={843} className="absolute inset-0 w-full h-full object-contain" />
-      </div>
-      <div className="relative flex flex-col items-start gap-2">
-        <BrandHorizontal surface="onDark" height={62} />
-        <span className="text-[8px] tracking-[0.17em] text-[#aaa9cb]">THE CONNECTED OFFICE PLATFORM</span>
-        <span className="text-[9px] text-[#c4c4df]">Illustration by <a className="underline hover:text-white" href="http://www.vige.co/" target="_blank" rel="noopener noreferrer">Visual Generation</a></span>
+        <div className="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            aria-label="Previous office image"
+            onClick={() => onSelectSlide((slideIdx - 1 + WELCOME_BACK_SHOWCASE.length) % WELCOME_BACK_SHOWCASE.length)}
+            className="w-8 h-8 rounded-lg border border-white/25 bg-white/10 hover:bg-white/20 grid place-items-center cursor-pointer transition-colors"
+          >
+            <IcChevL size={14} />
+          </button>
+          <div className="flex items-center gap-1.5 px-1">
+            {WELCOME_BACK_SHOWCASE.map((img, i) => (
+              <button
+                key={img.key}
+                type="button"
+                aria-label={`Show ${img.label}`}
+                onClick={() => onSelectSlide(i)}
+                className={cx('h-1.5 rounded-full transition-all cursor-pointer', i === slideIdx ? 'w-5 bg-[#05e1f7]' : 'w-1.5 bg-white/45 hover:bg-white/80')}
+              />
+            ))}
+          </div>
+          <button
+            type="button"
+            aria-label="Next office image"
+            onClick={() => onSelectSlide((slideIdx + 1) % WELCOME_BACK_SHOWCASE.length)}
+            className="w-8 h-8 rounded-lg border border-white/25 bg-white/10 hover:bg-white/20 grid place-items-center cursor-pointer transition-colors"
+          >
+            <IcChevR size={14} />
+          </button>
+        </div>
       </div>
     </aside>
-  );
-}
-
-function BrandModal({ open, onClose, brand, onSave }: { open: boolean; onClose: () => void; brand: SigninBrand; onSave: (b: SigninBrand) => void }) {
-  const [d, setD] = useState<SigninBrand>(brand);
-  const [err, setErr] = useState('');
-  const fileRef = useRef<HTMLInputElement>(null);
-  useEffect(() => { if (open) { setD(brand); setErr(''); } }, [open, brand]);
-
-  const pick = (f?: File) => {
-    if (!f) return;
-    if (!LOGO_TYPES.includes(f.type)) { setErr('Choose a PNG, JPG, SVG or WebP image.'); return; }
-    if (f.size > 3 * 1024 * 1024) { setErr('Please choose a logo smaller than 3 MB.'); return; }
-    const r = new FileReader();
-    r.onload = () => { setErr(''); setD((p) => ({ ...p, logo: String(r.result) })); };
-    r.readAsDataURL(f);
-  };
-
-  return (
-    <Modal open={open} onClose={onClose} title="Organisation branding" w="max-w-md"
-      subtitle="Preview how this sign-in page represents your team. Your choices are kept in this browser."
-      footer={<>
-        <button className="btn-ghost" onClick={onClose}>Cancel</button>
-        <button className="btn-primary" onClick={() => { onSave({ ...d, name: d.name.trim(), desc: d.desc.trim() }); onClose(); }}>Apply branding</button>
-      </>}>
-      <div className="space-y-4">
-        {err && <Alert>{err}</Alert>}
-        <div className="flex items-center gap-3.5 rounded-xl border-[1.5px] border-dashed border-line p-3.5 bg-paper">
-          <OrgMark brand={d} size={54} />
-          <div className="min-w-0">
-            <p className="text-[12px] font-bold text-ink">Organisation logo</p>
-            <p className="text-[10.5px] text-ink-faint">PNG, JPG, SVG or WebP, up to 3 MB. Transparent images work best.</p>
-            <input ref={fileRef} type="file" accept={LOGO_TYPES.join(',')} hidden onChange={(e) => { pick(e.target.files?.[0]); e.target.value = ''; }} />
-            <div className="flex gap-2 mt-2">
-              <button type="button" className="btn-ghost btn-sm" onClick={() => fileRef.current?.click()}>Choose logo</button>
-              {d.logo && <button type="button" className="btn-ghost btn-sm" onClick={() => setD((p) => ({ ...p, logo: '' }))}>Remove</button>}
-            </div>
-          </div>
-        </div>
-        <Field label="Organisation name">
-          <input className="input" maxLength={48} value={d.name} placeholder="Your Organisation" onChange={(e) => setD((p) => ({ ...p, name: e.target.value }))} />
-        </Field>
-        <Field label="Workspace descriptor">
-          <input className="input" maxLength={60} value={d.desc} placeholder="e.g. Staff workspace" onChange={(e) => setD((p) => ({ ...p, desc: e.target.value }))} />
-        </Field>
-        <div>
-          <p className="label">Accent colour</p>
-          <div className="flex items-center gap-2.5">
-            {ACCENTS.map((c) => (
-              <button key={c} type="button" aria-label={`Accent ${c}`} aria-pressed={d.accent === c} onClick={() => setD((p) => ({ ...p, accent: c }))}
-                className={cx('size-7 rounded-full border-2 border-card cursor-pointer', d.accent === c ? 'outline outline-2 outline-pine-900' : 'outline outline-1 outline-line')}
-                style={{ background: c }} />
-            ))}
-            <input type="color" aria-label="Custom colour" value={d.accent} onChange={(e) => setD((p) => ({ ...p, accent: e.target.value }))} className="size-8 p-0 border-0 bg-transparent cursor-pointer" />
-          </div>
-        </div>
-      </div>
-    </Modal>
   );
 }
 

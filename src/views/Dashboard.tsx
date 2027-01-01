@@ -1,375 +1,711 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useStore } from '../lib/store';
-import { Chip, EmptyState, Reveal } from '../components/ui';
+import { Modal, Toggle } from '../components/ui';
 import { QAHost, type QAKey } from '../components/quick';
 import { QuickAccess } from '../components/QuickAccess';
 import { OrgIdentity } from '../components/OrgIdentity';
 import { SectorPriorities } from '../components/SectorPriorities';
 import {
-  IcCalendar, IcEnvelope, IcCheckSquare, IcStamp, IcAlert, IcSeal, IcClock, IcChevR,
-  IcFile, IcBook, IcChart, IcCheck, IcPlus, IcUsers,
+  IcCalendar, IcEnvelope, IcCheckSquare, IcStamp, IcSeal,
+  IcFile, IcChart, IcLink, IcFilters, IcChevR, IcAlert, IcCheck, IcChat,
 } from '../components/icons';
+import { cx, daysUntil, fmtTime12, dateOnly, fmtDate } from '../lib/utils';
+import { CHAT_EVENT, getUnreadCount, loadChatState } from '../lib/chat-service';
+import {
+  ORG_BRANDING_EVENT,
+  brandInitials,
+  buildHeroGradient,
+  hasCustomOrgBranding,
+  isLightColor,
+  loadOrgBranding,
+  type OrgBranding,
+} from '../lib/org-branding';
 
-const IcArrowLike = () => <span className="text-ink-faint"><IcChevR size={14} /></span>;
-import { cx, daysUntil, fmtTime12, relTime, dateOnly, fmtDate } from '../lib/utils';
-import { MEETING_STATUS_META, APPROVAL_META } from '../lib/types';
+type DashPrefs = {
+  showPulse: boolean;
+  showConstellation: boolean;
+  showQueue: boolean;
+  showInstruments: boolean;
+  showHorizon: boolean;
+};
+
+const PREFS_KEY = 'cortexa.dashboard.prefs.v3';
+const DEFAULT_PREFS: DashPrefs = {
+  showPulse: true,
+  showConstellation: true,
+  showQueue: true,
+  showInstruments: true,
+  showHorizon: true,
+};
+
+function loadPrefs(): DashPrefs {
+  try {
+    const raw = localStorage.getItem(PREFS_KEY);
+    if (!raw) return DEFAULT_PREFS;
+    return { ...DEFAULT_PREFS, ...JSON.parse(raw) };
+  } catch {
+    return DEFAULT_PREFS;
+  }
+}
+
+const pad2 = (n: number) => String(n).padStart(2, '0');
 
 export function Dashboard() {
-  const { me, org, db, users, nav, canUser, updateTask } = useStore();
-  const [justDone, setJustDone] = useState<Set<string>>(new Set());
+  const { me, org, db, nav, canUser, updateTask, backend } = useStore();
   const [qa, setQa] = useState<QAKey>(null);
+  const [prefsOpen, setPrefsOpen] = useState(false);
+  const [prefs, setPrefs] = useState<DashPrefs>(loadPrefs);
+  const [chatTick, setChatTick] = useState(0);
+  const [brand, setBrand] = useState<OrgBranding>(loadOrgBranding);
+
+  useEffect(() => {
+    const onChat = () => setChatTick((n) => n + 1);
+    const onBrand = () => setBrand(loadOrgBranding());
+    window.addEventListener(CHAT_EVENT, onChat);
+    window.addEventListener(ORG_BRANDING_EVENT, onBrand);
+    return () => {
+      window.removeEventListener(CHAT_EVENT, onChat);
+      window.removeEventListener(ORG_BRANDING_EVENT, onBrand);
+    };
+  }, []);
+
+  const hasBrand = hasCustomOrgBranding(brand);
+  const displayOrgName = (hasBrand && brand.name) || org?.name || 'Your institutional workspace';
+  const displayLogo = brand.logo || org?.logoUrl || '';
+  const showHomeLogo = brand.placements.home !== false;
+  const heroBg = brand.heroBg || '';
+  const heroIsLight = heroBg ? isLightColor(heroBg) : false;
+  const heroAccent = brand.heroAccent || (heroBg ? (heroIsLight ? brand.accent : '#05e1f7') : '#05e1f7');
+  const heroStyle: React.CSSProperties | undefined = heroBg || brand.heroBanner
+    ? { background: heroBg ? buildHeroGradient(heroBg) : '#170f42' }
+    : undefined;
+  const heroBtnTextColor = isLightColor(heroAccent) ? '#09202b' : '#ffffff';
+
+  const chatUnread = useMemo(() => {
+    if (!me || backend) return 0;
+    const st = loadChatState();
+    return getUnreadCount(st, me);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [me, backend, chatTick]);
+
+  const savePrefs = (patch: Partial<DashPrefs>) => {
+    setPrefs((prev) => {
+      const next = { ...prev, ...patch };
+      try { localStorage.setItem(PREFS_KEY, JSON.stringify(next)); } catch { /* ignore */ }
+      return next;
+    });
+  };
 
   const data = useMemo(() => {
     const corr = db.correspondence.filter((c) => c.orgId === me?.orgId && !c.archived);
-    const incoming = corr.filter((c) => c.direction === 'incoming');
-    const outgoing = corr.filter((c) => c.direction === 'outgoing');
     const openStatuses = ['Received', 'Registered', 'Pending Review', 'Assigned', 'In Progress', 'Awaiting Response'];
-    const pending = corr.filter((c) => openStatuses.includes(c.status));
-    const overdueCorr = corr.filter((c) => c.responseRequired && c.responseDeadline && daysUntil(c.responseDeadline) < 0 && !['Responded', 'Closed', 'Archived'].includes(c.status));
+    const pendingCorr = corr.filter((c) => openStatuses.includes(c.status));
+    const overdueCorr = corr.filter(
+      (c) => c.responseRequired && c.responseDeadline && daysUntil(c.responseDeadline) < 0 && !['Responded', 'Closed', 'Archived'].includes(c.status),
+    );
     const docs = db.documents.filter((d) => d.orgId === me?.orgId && !d.archived);
     const meetings = db.meetings.filter((m) => m.orgId === me?.orgId && !m.archived);
     const today = dateOnly(0);
-    const agenda = meetings.filter((m) => m.date === today && m.status !== 'Cancelled' && m.status !== 'Completed');
-    const upcoming = meetings.filter((m) => m.status !== 'Cancelled' && m.status !== 'Completed' && daysUntil(m.date) >= 0);
+    const upcoming = meetings
+      .filter((m) => m.status !== 'Cancelled' && m.status !== 'Completed' && daysUntil(m.date) >= 0)
+      .sort((a, b) => (a.date + a.startTime).localeCompare(b.date + b.startTime));
+    const agendaToday = upcoming.filter((m) => m.date === today);
     const tasks = db.tasks.filter((t) => t.orgId === me?.orgId && !t.archived);
-    const activeTasks = tasks.filter((t) => ['Not Started', 'In Progress', 'Pending'].includes(t.status));
-    const overdueTasks = tasks.filter((t) => !['Completed', 'Cancelled'].includes(t.status) && t.dueDate && daysUntil(t.dueDate) < 0);
+    const openTasks = tasks.filter((t) => !['Completed', 'Cancelled'].includes(t.status));
+    const myOpenTasks = openTasks.filter((t) => t.assigneeId === me?.id);
+    const overdueTasks = openTasks.filter((t) => t.dueDate && daysUntil(t.dueDate) < 0);
     const approvals = db.approvals.filter((a) => a.orgId === me?.orgId && a.overall === 'Pending');
-    const myApprovals = approvals.filter((a) => canUser('approve') && (a.chain[a.currentStep]?.role === me?.role || me?.role === 'Organisation Admin' || me?.role === 'Super Admin'));
-    const pendingInvites = corr.filter((c) => c.type === 'Invitation' && c.responseStatus === 'Pending');
-    const meetingsToAnswer = meetings.filter((m) => m.isInvitation && m.response === 'Pending' && m.participantIds.includes(me?.id ?? ''));
-    const tasksDueToday = tasks.filter((t) => t.assigneeId === me?.id && !['Completed', 'Cancelled'].includes(t.status) && t.dueDate && daysUntil(t.dueDate) === 0);
-    const activity = db.audit.filter((a) => a.orgId === me?.orgId).slice(0, 9);
-    const weekAgo = Date.now() - 7 * 86400000;
-    const completedWeek = tasks.filter((t) => t.status === 'Completed' && t.completedAt && +new Date(t.completedAt) >= weekAgo).length;
-    const openMatters = db.matters.filter((m) => m.orgId === me?.orgId && !m.archived && !['Closed', 'Archived'].includes(String(m.status))).length;
+    const myApprovals = approvals.filter(
+      (a) => canUser('approve') && (a.chain[a.currentStep]?.role === me?.role || me?.role === 'Organisation Admin' || me?.role === 'Super Admin'),
+    );
+    const openMatters = db.matters.filter((m) => m.orgId === me?.orgId && !m.archived && !['Closed', 'Archived'].includes(String(m.status)));
     const recentDocs = [...docs].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, 4);
-    const mine = tasks.some((t) => t.assigneeId === me?.id && !['Completed', 'Cancelled'].includes(t.status));
-    const myTasks = tasks
-      .filter((t) => (mine ? t.assigneeId === me?.id : true) && (!['Completed', 'Cancelled'].includes(t.status) || justDone.has(t.id)))
-      .sort((a, b) => (a.dueDate ?? '9999').localeCompare(b.dueDate ?? '9999'))
-      .slice(0, 5);
-    const next = [...upcoming].sort((a, b) => (a.date + a.startTime).localeCompare(b.date + b.startTime));
-    return { mine, completedWeek, openMatters, recentDocs, myTasks, next, corr, incoming, outgoing, pending, overdueCorr, docs, agenda, upcoming, activeTasks, overdueTasks, approvals, myApprovals, pendingInvites, meetingsToAnswer, tasksDueToday, activity };
-  }, [db, me, canUser, justDone]);
 
-  const hour = new Date().getHours();
-  const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
+    /* Decision queue: real actionable items from approvals, correspondence, and tasks */
+    const queue: {
+      id: string;
+      title: string;
+      meta: string;
+      state: string;
+      urgent?: boolean;
+      icon: React.ReactElement;
+      go: () => void;
+      taskToggle?: () => void;
+    }[] = [];
+
+    myApprovals.slice(0, 2).forEach((a) => {
+      queue.push({
+        id: `app-${a.id}`,
+        title: a.title || 'Pending approval',
+        meta: `${a.recordType} · Step ${a.currentStep + 1} of ${a.chain.length}`,
+        state: 'Review',
+        icon: <IcStamp size={16} />,
+        go: () => nav({ name: 'approvals' }),
+      });
+    });
+
+    overdueCorr.slice(0, 2).forEach((c) => {
+      queue.push({
+        id: `corr-${c.id}`,
+        title: c.subject,
+        meta: `${c.ref} · ${c.sender || 'Correspondence'}`,
+        state: 'Overdue',
+        urgent: true,
+        icon: <IcEnvelope size={16} />,
+        go: () => nav({ name: 'correspondence', id: c.id }),
+      });
+    });
+
+    if (queue.length < 3) {
+      pendingCorr.filter((c) => !overdueCorr.some((o) => o.id === c.id)).slice(0, 3 - queue.length).forEach((c) => {
+        queue.push({
+          id: `pcorr-${c.id}`,
+          title: c.subject,
+          meta: `${c.ref} · ${c.status}`,
+          state: 'Register',
+          icon: <IcEnvelope size={16} />,
+          go: () => nav({ name: 'correspondence', id: c.id }),
+        });
+      });
+    }
+
+    if (queue.length < 3) {
+      (myOpenTasks.length ? myOpenTasks : openTasks)
+        .sort((a, b) => (a.dueDate ?? '9999').localeCompare(b.dueDate ?? '9999'))
+        .slice(0, 3 - queue.length)
+        .forEach((t) => {
+          queue.push({
+            id: `task-${t.id}`,
+            title: t.title,
+            meta: `${t.priority} · ${t.dueDate ? fmtDate(t.dueDate) : 'No date'}`,
+            state: 'Action',
+            icon: <IcCheckSquare size={16} />,
+            go: () => nav({ name: 'tasks', id: t.id }),
+            taskToggle: () => updateTask(t.id, { status: 'Completed' }, 'Marked complete from Command Centre'),
+          });
+        });
+    }
+
+    /* Horizon timeline: meetings + soonest due tasks */
+    const horizon: { time: string; title: string; sub: string; go: () => void }[] = [];
+    upcoming.slice(0, 3).forEach((m) => {
+      const isToday = m.date === today;
+      const d = new Date(m.date + 'T00:00:00');
+      const timeLabel = isToday
+        ? m.startTime
+        : d.toLocaleDateString('en-GB', { month: 'short', day: '2-digit' }).toUpperCase();
+      horizon.push({
+        time: timeLabel,
+        title: m.title,
+        sub: `${m.venue || 'Calendar'}${isToday ? ` · ${fmtTime12(m.startTime)}` : ''}`,
+        go: () => nav({ name: 'meeting', id: m.id }),
+      });
+    });
+
+    if (horizon.length < 3) {
+      openTasks
+        .filter((t) => t.dueDate && daysUntil(t.dueDate) >= 0)
+        .sort((a, b) => (a.dueDate ?? '').localeCompare(b.dueDate ?? ''))
+        .slice(0, 3 - horizon.length)
+        .forEach((t) => {
+          const d = new Date(t.dueDate + 'T00:00:00');
+          horizon.push({
+            time: t.dueDate === today ? 'TODAY' : d.toLocaleDateString('en-GB', { month: 'short', day: '2-digit' }).toUpperCase(),
+            title: t.title,
+            sub: `${t.priority} task · Due`,
+            go: () => nav({ name: 'tasks', id: t.id }),
+          });
+        });
+    }
+
+    const totalAttention = myApprovals.length + overdueCorr.length + overdueTasks.length;
+
+    return {
+      docs, corr, pendingCorr, overdueCorr, openMatters, recentDocs,
+      upcoming, agendaToday, openTasks, myOpenTasks, overdueTasks,
+      approvals, myApprovals, queue, horizon, totalAttention,
+    };
+  }, [db, me, canUser, nav, updateTask]);
+
+  const now = new Date();
+  const weekdayLong = now.toLocaleDateString('en-GB', { weekday: 'long' });
+  const dayMonth = now.toLocaleDateString('en-GB', { day: 'numeric', month: 'long' });
+  const yearStr = now.getFullYear();
   const firstName = (me?.name.split(' ').find((w) => !/^(dr|prof|mr|mrs|ms|mx|engr|barr|rev|hon|chief)\.?$/i.test(w)) ?? me?.name ?? '').trim();
 
-  type Tone = 'clay' | 'brass' | 'pine' | 'steel';
-  const attentionAll: { icon: React.ReactNode; label: string; count: number; tone: Tone; route: () => void }[] = [
-    { icon: <IcStamp size={16} />, label: 'Documents awaiting your approval', count: data.myApprovals.length, tone: 'brass' as Tone, route: () => nav({ name: 'desk-executive' }) },
-    { icon: <IcAlert size={16} />, label: 'Overdue correspondence responses', count: data.overdueCorr.length, tone: 'clay' as Tone, route: () => nav({ name: 'correspondence' }) },
-    { icon: <IcEnvelope size={16} />, label: 'Invitations awaiting a response', count: data.pendingInvites.length + data.meetingsToAnswer.length, tone: 'brass' as Tone, route: () => nav({ name: 'correspondence' }) },
-    { icon: <IcCheckSquare size={16} />, label: 'Your tasks due today', count: data.tasksDueToday.length, tone: 'steel' as Tone, route: () => nav({ name: 'tasks' }) },
-    { icon: <IcCalendar size={16} />, label: 'Overdue tasks on the register', count: data.overdueTasks.length, tone: 'clay' as Tone, route: () => nav({ name: 'tasks' }) },
+  const instruments: { label: string; sub: string; icon: React.ReactElement; go: () => void }[] = [
+    { label: 'Office Chat', sub: chatUnread > 0 ? `${chatUnread} unread` : 'Team & Connect', icon: <IcChat size={19} variant="branded" />, go: () => nav({ name: 'chat' }) },
+    { label: 'Documents', sub: 'Records & files', icon: <IcFile size={19} variant="branded" />, go: () => nav({ name: 'documents' }) },
+    { label: 'Correspondence', sub: 'Registry desk', icon: <IcEnvelope size={19} variant="branded" />, go: () => nav({ name: 'correspondence' }) },
+    { label: 'Connect', sub: 'Partner spaces', icon: <IcLink size={19} variant="branded" />, go: () => nav({ name: 'connect' }) },
+    { label: 'Tasks', sub: 'Personal queue', icon: <IcCheckSquare size={19} variant="branded" />, go: () => nav({ name: 'tasks' }) },
+    { label: 'Reports', sub: 'Insight & data', icon: <IcChart size={19} variant="branded" />, go: () => nav({ name: 'reports' }) },
   ];
-  const attention = attentionAll.filter((a) => a.count > 0);
-
-  const canCreate = canUser('create') || canUser('register');
-  const today = new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
-  const fileBadge = (name: string, mime: string) => {
-    const ext = (name.split('.').pop() ?? '').toLowerCase();
-    if (ext === 'pdf' || mime.includes('pdf')) return { t: 'PDF', c: 'bg-[#fff0ef] text-[#c23a37]' };
-    if (['xls', 'xlsx', 'csv'].includes(ext)) return { t: 'XLS', c: 'bg-[#e9f8f0] text-[#0f7a58]' };
-    if (['ppt', 'pptx'].includes(ext)) return { t: 'PPT', c: 'bg-[#fff1e6] text-[#a8500c]' };
-    if (['png', 'jpg', 'jpeg', 'webp', 'gif'].includes(ext) || mime.startsWith('image/')) return { t: 'IMG', c: 'bg-[#f3eaff] text-[#8e0fef]' };
-    return { t: ext ? ext.slice(0, 3).toUpperCase() : 'DOC', c: 'bg-[#eaf3ff] text-[#1260ab]' };
-  };
-  const dueLabel = (iso?: string) => {
-    if (!iso) return { t: 'No date', today: false };
-    const d = daysUntil(iso);
-    if (d < 0) return { t: `${Math.abs(d)}d overdue`, today: false, late: true };
-    if (d === 0) return { t: 'Today', today: true };
-    if (d === 1) return { t: 'Tomorrow', today: false };
-    return { t: fmtDate(iso), today: false };
-  };
-  const toggleTask = (id: string, done: boolean) => {
-    setJustDone((prev) => { const n = new Set(prev); if (done) n.add(id); else n.delete(id); return n; });
-    updateTask(id, { status: done ? 'Completed' : 'Not Started' }, 'Status changed');
-  };
-
-  const QUICK_LAUNCH: { label: string; tone: string; icon: React.ReactNode; go: () => void }[] = [
-    { label: 'Documents', tone: 'bg-[#1688d1]', icon: <IcFile size={16} />, go: () => nav({ name: 'documents' }) },
-    { label: 'Matters', tone: 'bg-[#8e0fef]', icon: <IcSeal size={16} />, go: () => nav({ name: 'matters' }) },
-    { label: 'Calendar', tone: 'bg-[#12ad83]', icon: <IcCalendar size={16} />, go: () => nav({ name: 'calendar' }) },
-    { label: 'Contacts', tone: 'bg-[#1688d1]', icon: <IcBook size={16} />, go: () => nav({ name: 'contacts' }) },
-    { label: 'Reports', tone: 'bg-[#8e0fef]', icon: <IcChart size={16} />, go: () => nav({ name: 'reports' }) },
-    { label: 'Correspondence', tone: 'bg-[#12ad83]', icon: <IcEnvelope size={16} />, go: () => nav({ name: 'correspondence' }) },
-  ];
-  const MOBILE_ACTIONS: { key: Exclude<QAKey, null>; label: string; tone: string; icon: React.ReactNode }[] = [
-    { key: 'doc', label: 'Document', tone: 'from-[#168ee1] to-[#0865c9]', icon: <IcFile size={17} /> },
-    { key: 'task', label: 'New task', tone: 'from-[#20c994] to-[#0a9e74]', icon: <IcCheck size={17} /> },
-    { key: 'meeting', label: 'Meeting', tone: 'from-[#a64aff] to-[#7515d7]', icon: <IcCalendar size={17} /> },
-    { key: 'corr', label: 'Register', tone: 'from-[#ffb34d] to-[#f08a12]', icon: <IcEnvelope size={17} /> },
-  ];
-  const total = attention.reduce((n, a) => n + a.count, 0);
-
-  const PanelHead = ({ title, sub, action, to }: { title: string; sub?: string; action?: string; to?: () => void }) => (
-    <header className="flex items-center justify-between gap-3 px-4.5 pt-4 pb-3 px-[18px]">
-      <div className="min-w-0">
-        <h3 className="font-display font-bold text-[14.5px] text-ink tracking-[-0.01em]">{title}</h3>
-        {sub && <p className="text-[11px] text-ink-faint mt-0.5">{sub}</p>}
-      </div>
-      {action && to && <button className="text-[11px] font-bold text-steel-600 hover:underline cursor-pointer shrink-0" onClick={to}>{action} →</button>}
-    </header>
-  );
 
   return (
-    <div>
-      {/* page head (desktop) */}
-      <section className="hidden sm:flex items-end justify-between mb-5">
+    <div className="space-y-4 anim-rise">
+      {/* ── A. Editorial Intro Masthead with Strategic Org Logo Home ── */}
+      <section className="grid grid-cols-1 md:grid-cols-[minmax(0,1fr)_280px] items-end gap-6 md:gap-9 mb-8">
         <div>
-          <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-ink-faint">{today}</p>
-          <h1 className="font-display font-extrabold text-[28px] tracking-[-0.04em] text-ink mt-1.5">Your work, in good order.</h1>
-          <p className="text-[12.5px] text-ink-faint mt-1">A clear view of what matters today, and what comes next.</p>
-        </div>
-        <OrgIdentity />
-      </section>
-
-      {/* hero */}
-      <section className="relative overflow-hidden rounded-2xl text-white mb-5 px-5 sm:px-8 py-6 sm:py-7 min-h-[150px] shadow-[0_14px_32px_rgba(23,15,66,0.18)]"
-        style={{ background: 'linear-gradient(110deg,#170f42 0%,#20215f 58%,#0a6e9e 100%)' }}>
-        <span aria-hidden className="pointer-events-none absolute -right-24 -top-40 size-[340px] rounded-full border border-white/10" />
-        <span aria-hidden className="pointer-events-none absolute right-10 -top-28 size-[250px] rounded-full border border-white/10" />
-        <span aria-hidden className="pointer-events-none absolute right-6 sm:right-16 top-6 size-28 rounded-full opacity-60"
-          style={{ background: 'radial-gradient(circle at 35% 30%,#8ceeff,#1787c4 48%,#39218e 75%)' }} />
-        <span aria-hidden className="pointer-events-none absolute right-24 sm:right-40 top-14 size-20 rounded-full opacity-50"
-          style={{ background: 'linear-gradient(140deg,#05d9ee,#8e0fef)' }} />
-        <div className="relative lg:flex lg:items-end lg:justify-between lg:gap-8">
-         <div>
-          <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#75dff0] sm:hidden">{today}</p>
-          <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#75dff0] hidden sm:block">A little more clarity, every day</p>
-          <h2 className="font-display font-bold text-[22px] sm:text-[24px] tracking-[-0.03em] mt-2">{greeting}, {firstName}.</h2>
-          <p className="text-[12.5px] text-[#c8c8e2] mt-1.5 max-w-[16rem] sm:max-w-xl">
-            {total > 0 ? `${total} item${total === 1 ? '' : 's'} need your attention today.` : 'Nothing is waiting on you right now. Your workspace is in good order.'}
+          <div className="flex flex-wrap items-center gap-2.5">
+            {showHomeLogo && (
+              <div
+                className="w-9 h-9 rounded-[11px] bg-card border border-line grid place-items-center overflow-hidden shrink-0 shadow-xs font-display font-extrabold text-[12px]"
+                style={{ color: brand.accent || '#0b8cd0' }}
+                title={displayOrgName}
+              >
+                {displayLogo ? (
+                  <img src={displayLogo} alt={displayOrgName} className="w-full h-full object-contain p-1" />
+                ) : (
+                  brandInitials(displayOrgName)
+                )}
+              </div>
+            )}
+            <p className="cx-overline">
+              {weekdayLong} / {dayMonth} {yearStr} &nbsp;·&nbsp; {displayOrgName}
+            </p>
+          </div>
+          <h1 className="font-editorial font-medium text-[clamp(42px,5.2vw,76px)] leading-[0.98] tracking-[-0.055em] text-ink mt-3.5 mb-3.5 max-w-[820px] text-balance">
+            Make room for<br />
+            <em className="not-italic" style={{ color: hasBrand && brand.accent ? brand.accent : 'var(--cx-accent)' }}>meaningful work.</em>
+          </h1>
+          <p className="text-[13.5px] leading-[1.75] text-ink-soft max-w-[560px]">
+            Welcome back, {firstName}. {brand.desc || 'One considered space for the documents, decisions, people and processes that move your organisation forward.'}
           </p>
-          <div className="flex flex-wrap gap-2 mt-4">
-            {canCreate && <button className="btn bg-white text-pine-900 hover:bg-pine-100 font-semibold" onClick={() => setQa('doc')}><IcPlus size={14} /> Create a document</button>}
-            <button className="btn border border-white/30 bg-white/10 text-white hover:bg-white/20" onClick={() => nav({ name: 'tasks' })}>Open my tasks</button>
+        </div>
+
+        <div className="border-t md:border-t-0 md:border-l border-line pt-4 md:pt-1.5 md:pb-1.5 md:pl-5 flex md:block items-center justify-between gap-3">
+          <div>
+            <small className="font-mono text-[9.5px] tracking-[0.14em] text-ink-faint uppercase">Today&rsquo;s date</small>
+            <strong className="block font-editorial font-medium text-[26px] md:text-[31px] text-ink mt-1 md:mt-1.5 leading-tight tracking-[-0.03em]">
+              {dayMonth}
+            </strong>
+            <span className="text-[10.5px] text-ink-faint">{weekdayLong} · {yearStr}</span>
           </div>
-         </div>
-         <div className="hidden lg:block shrink-0 relative z-10"><QuickAccess variant="hero" /></div>
+          <div className="flex flex-wrap items-center gap-1.5 md:mt-4">
+            <button
+              type="button"
+              onClick={() => setPrefsOpen(true)}
+              className="btn-ghost btn-sm"
+              aria-label="Personalise dashboard"
+            >
+              <IcFilters size={13} />
+              Customize
+            </button>
+            {canUser('manageOrg') && (
+              <button
+                type="button"
+                onClick={() => nav({ name: 'admin' })}
+                className="btn-ghost btn-sm"
+                title="Customise organisation logo and hero colour"
+              >
+                Brand &amp; colour
+              </button>
+            )}
+          </div>
         </div>
       </section>
 
-      <SectorPriorities />
+      {/* ── B. Asymmetric Command Deck: Customisable Org Hero + Office Pulse ── */}
+      <section className={cx('grid gap-4 items-stretch', prefs.showPulse ? 'grid-cols-1 xl:grid-cols-[minmax(0,1.7fr)_minmax(290px,0.8fr)]' : 'grid-cols-1')}>
+        <article
+          className="cx-focus-card min-h-[320px] p-7 sm:p-9 flex flex-col justify-between overflow-hidden"
+          style={heroStyle}
+        >
+          {/* Optional cropped organisation hero banner image */}
+          {brand.heroBanner && (
+            <>
+              <img
+                src={brand.heroBanner}
+                alt=""
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 w-full h-full object-cover opacity-35"
+              />
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0"
+                style={{
+                  background: heroIsLight
+                    ? `linear-gradient(125deg, ${heroBg}e6 0%, ${heroBg}b8 60%, ${heroBg}cc 100%)`
+                    : `linear-gradient(125deg, ${(heroBg || '#170f42')}eb 0%, ${(heroBg || '#170f42')}b0 55%, ${(heroBg || '#170f42')}d4 100%)`,
+                }}
+              />
+            </>
+          )}
 
-      <QuickAccess variant="rail" />
-
-      {/* mobile quick actions */}
-      {canCreate && (
-        <section className="sm:hidden mb-5" aria-label="Quick actions">
-          <h3 className="font-display font-bold text-[14px] text-ink mb-2.5">Quick actions</h3>
-          <div className="grid grid-cols-4 gap-2.5">
-            {MOBILE_ACTIONS.map((a) => (
-              <button key={a.key} onClick={() => setQa(a.key)} className="card py-3 px-1 text-center cursor-pointer min-w-0">
-                <span className={cx('mx-auto mb-1.5 size-[34px] rounded-[11px] grid place-items-center text-white bg-gradient-to-br', a.tone)}>{a.icon}</span>
-                <span className="text-[10px] font-semibold text-ink block truncate">{a.label}</span>
-              </button>
-            ))}
+          {/* Top Bar: Strategic Org Logo & Descriptor + Briefing label */}
+          <div className="relative z-10 flex items-center justify-between gap-4">
+            <div className="flex items-center gap-3 min-w-0">
+              {showHomeLogo && (
+                <div
+                  className={cx(
+                    'w-12 h-12 sm:w-14 sm:h-14 rounded-2xl grid place-items-center overflow-hidden shrink-0 shadow-md font-display font-extrabold text-[17px]',
+                    heroIsLight ? 'bg-white border border-black/10' : 'bg-white/95 border border-white/25',
+                  )}
+                  style={{ color: brand.accent || '#0b8cd0' }}
+                >
+                  {displayLogo ? (
+                    <img src={displayLogo} alt={displayOrgName} className="w-full h-full object-contain p-1.5" />
+                  ) : (
+                    brandInitials(displayOrgName)
+                  )}
+                </div>
+              )}
+              <div className="min-w-0">
+                <span
+                  className="block font-mono text-[9.5px] tracking-[0.15em] uppercase truncate"
+                  style={{ color: heroAccent }}
+                >
+                  {showHomeLogo ? displayOrgName : 'Your office, in motion'}
+                </span>
+                <span className={cx('block text-[11px] truncate mt-0.5', heroIsLight ? 'text-[#2c3442]/75' : 'text-white/70')}>
+                  {showHomeLogo ? 'Your office, in motion' : displayOrgName}
+                </span>
+              </div>
+            </div>
+            <span className={cx('font-mono text-[10px] tracking-[0.12em] shrink-0 hidden sm:inline', heroIsLight ? 'text-[#2c3442]/65' : 'text-[#aaa6d2]')}>
+              BRIEFING / 001
+            </span>
           </div>
-        </section>
-      )}
 
-      {/* metrics */}
-      <Reveal>
-        <section className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 mb-5" aria-label="Workspace figures">
-          {([
-            { label: 'Documents', value: data.docs.length, sub: 'in the vault', tone: 'bg-[#e9f4ff] text-[#1684d2]', icon: <IcFile size={18} />, go: () => nav({ name: 'documents' }) },
-            { label: 'Open matters', value: data.openMatters, sub: 'case files', tone: 'bg-[#f3eaff] text-[#8e0fef]', icon: <IcSeal size={18} />, go: () => nav({ name: 'matters' }) },
-            { label: 'Done this week', value: data.completedWeek, sub: `${data.activeTasks.length} active`, tone: 'bg-[#e6f8f1] text-[#0ca87b]', icon: <IcCheck size={18} />, go: () => nav({ name: 'tasks' }) },
-            { label: 'Meetings ahead', value: data.upcoming.length, sub: `${data.approvals.length} approvals open`, tone: 'bg-[#fff1e4] text-[#e68a28]', icon: <IcUsers size={18} />, go: () => nav({ name: 'calendar' }) },
-          ]).map((m) => (
-            <button key={m.label} onClick={m.go} className="card p-3.5 flex items-center gap-3 text-left cursor-pointer hover:border-pine-300 transition-colors min-w-0">
-              <span className={cx('size-[38px] rounded-[10px] grid place-items-center shrink-0', m.tone)}>{m.icon}</span>
-              <span className="min-w-0">
-                <span className="block text-[10.5px] text-ink-faint truncate">{m.label}</span>
-                <span className="block font-display font-extrabold text-[20px] tracking-[-0.03em] text-ink leading-tight">{m.value}</span>
-                <span className="block text-[10px] text-ink-faint truncate">{m.sub}</span>
-              </span>
+          <div className="relative z-10 max-w-[580px] my-6">
+            <h2 className={cx('font-editorial font-medium text-[clamp(34px,3.8vw,52px)] leading-[1.03] tracking-[-0.04em] text-balance', heroIsLight ? 'text-[#121622]' : 'text-white')}>
+              Clarity first.<br />Then everything moves.
+            </h2>
+            <p className={cx('text-[12.5px] leading-[1.7] mt-3 max-w-[460px]', heroIsLight ? 'text-[#283040]/85' : 'text-white/80')}>
+              {data.totalAttention > 0
+                ? `${data.totalAttention} priority item${data.totalAttention === 1 ? ' is' : 's are'} waiting for your attention. ${data.agendaToday.length > 0 ? `${data.agendaToday.length} meeting${data.agendaToday.length === 1 ? '' : 's'} scheduled today.` : 'Your next step is already in view.'}`
+                : 'All urgent items are clear. Stay ahead across your active documents, correspondence and upcoming horizon.'}
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5 relative z-10">
+            <button
+              type="button"
+              onClick={() => nav({ name: data.myApprovals.length ? 'approvals' : 'desk-executive' })}
+              className="rounded-[10px] px-4 py-2.5 text-[11px] font-bold tracking-[0.01em] cursor-pointer transition-opacity hover:opacity-90"
+              style={{ background: heroAccent, color: heroBtnTextColor }}
+            >
+              Review priorities &nbsp;↗
             </button>
-          ))}
-        </section>
-      </Reveal>
+            <button
+              type="button"
+              onClick={() => nav({ name: 'tasks' })}
+              className={cx(
+                'rounded-[10px] border px-4 py-2.5 text-[11px] font-medium cursor-pointer transition-colors',
+                heroIsLight
+                  ? 'bg-black/5 hover:bg-black/10 border-black/15 text-[#121622]'
+                  : 'bg-white/10 hover:bg-white/16 border-white/25 text-white',
+              )}
+            >
+              My worklist
+            </button>
+            {(canUser('create') || canUser('register')) && (
+              <button
+                type="button"
+                onClick={() => setQa('doc')}
+                className="rounded-[10px] bg-transparent hover:bg-white/10 px-3 py-2.5 text-[11px] font-semibold cursor-pointer transition-colors"
+                style={{ color: heroAccent }}
+              >
+                + New document
+              </button>
+            )}
+          </div>
 
-      {/* requires attention: only when something does */}
-      {attention.length > 0 && (
-        <Reveal>
-          <section className="card mb-5" aria-label="Requires your attention">
-            <PanelHead title="Requires your attention" sub={`${total} item${total === 1 ? '' : 's'}`} />
-            <div className="divide-y divide-line-soft border-t border-line-soft">
-              {attention.map((a) => (
-                <button key={a.label} onClick={a.route} className="w-full flex items-center gap-3 px-4 py-3 hover:bg-pine-50/60 transition-colors cursor-pointer text-left">
-                  <span className={cx('w-8 h-8 rounded-md flex items-center justify-center shrink-0',
-                    a.tone === 'clay' && 'bg-clay-100 text-clay-600', a.tone === 'brass' && 'bg-brass-100 text-brass-600',
-                    a.tone === 'pine' && 'bg-pine-100 text-pine-600', a.tone === 'steel' && 'bg-steel-100 text-steel-600')}>{a.icon}</span>
-                  <span className="flex-1 text-[13px] font-medium text-ink">{a.label}</span>
-                  <span className={cx('font-display font-extrabold text-[17px]', a.tone === 'clay' ? 'text-clay-600' : a.tone === 'brass' ? 'text-brass-600' : 'text-pine-700')}>{a.count}</span>
-                  <IcArrowLike />
+          {/* Orbital floating sheet & ring graphic */}
+          <div className="hidden sm:block absolute right-[6%] bottom-6 w-[210px] h-[184px] opacity-85 pointer-events-none" aria-hidden="true">
+            <div className="cx-focus-ring" style={{ borderColor: heroIsLight ? 'rgba(18,22,34,0.18)' : undefined }} />
+            <div
+              className="cx-focus-sheet"
+              style={heroIsLight ? { background: 'rgba(255,255,255,0.72)', borderColor: 'rgba(18,22,34,0.12)' } : undefined}
+            >
+              <i className="w-full" />
+              <i className="w-3/4" />
+              <i className="w-11/12" />
+              <i className="w-3/5" />
+              <i className="w-4/5" />
+            </div>
+          </div>
+        </article>
+
+        {prefs.showPulse && (
+          <aside className="card p-6 flex flex-col">
+            <div className="flex items-center justify-between gap-2">
+              <b className="font-display font-semibold text-[12px] text-ink">Office pulse</b>
+              <span className="cx-kicker">Live overview</span>
+            </div>
+
+            <div className="font-editorial font-medium text-[60px] leading-[0.95] tracking-[-0.06em] text-ink mt-6 mb-1 tabular-nums">
+              {pad2(data.totalAttention)}
+              <span className="font-sans text-[14px] font-normal text-ink-faint tracking-normal ml-2">/ items</span>
+            </div>
+            <p className="text-[11px] text-ink-faint mb-5">Need your attention today</p>
+
+            <div className="mt-auto">
+              {([
+                { label: 'Approvals awaiting you', val: data.myApprovals.length, hot: data.myApprovals.length > 0, go: () => nav({ name: 'approvals' }) },
+                { label: 'Tasks assigned to you', val: data.myOpenTasks.length || data.openTasks.length, hot: data.overdueTasks.length > 0, go: () => nav({ name: 'tasks' }) },
+                { label: 'Meetings ahead', val: data.upcoming.length, hot: false, go: () => nav({ name: 'calendar' }) },
+                { label: 'Open correspondence', val: data.pendingCorr.length, hot: data.overdueCorr.length > 0, go: () => nav({ name: 'correspondence' }) },
+              ]).map((row) => (
+                <button
+                  key={row.label}
+                  type="button"
+                  onClick={row.go}
+                  className="w-full flex items-center justify-between py-3 border-t border-line-soft text-[11px] hover:text-ink transition-colors cursor-pointer text-left group"
+                >
+                  <span className="text-ink-soft group-hover:text-ink transition-colors">{row.label}</span>
+                  <b className={cx('font-mono text-[11.5px] font-medium tabular-nums', row.hot ? 'text-brass-600' : 'text-ink')}>
+                    {pad2(row.val)}
+                  </b>
                 </button>
               ))}
             </div>
-          </section>
-        </Reveal>
-      )}
+          </aside>
+        )}
+      </section>
 
-      {/* priority tasks + coming up */}
-      <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1.28fr)_minmax(300px,0.9fr)] gap-4 mb-4">
-        <Reveal className="min-w-0">
-          <section className="card h-full min-w-0" aria-label="Priority tasks">
-            <PanelHead title="Priority tasks" sub={data.mine ? 'Your focus list' : 'Active tasks on the register'} action="View all" to={() => nav({ name: 'tasks' })} />
-            {data.myTasks.length === 0 ? (
-              <EmptyState icon={<IcCheckSquare size={20} />} title="No active tasks" body="Tasks appear here, soonest due first." />
-            ) : (
-              <ul className="px-[18px] pb-2">
-                {data.myTasks.map((t) => {
-                  const done = t.status === 'Completed';
-                  const due = dueLabel(t.dueDate);
-                  return (
-                    <li key={t.id} data-record={t.title} data-ref={t.ref} className="flex items-center gap-3 py-3 border-t border-line-soft">
-                      <button role="checkbox" aria-checked={done} aria-label={`${done ? 'Reopen' : 'Complete'} task: ${t.title}`}
-                        onClick={() => toggleTask(t.id, !done)}
-                        className={cx('size-[18px] rounded-[5px] border-[1.5px] grid place-items-center shrink-0 cursor-pointer', done ? 'bg-[#10b68a] border-[#10b68a] text-white' : 'border-[#c7c5d7] bg-card')}>
-                        {done && <IcCheck size={11} />}
-                      </button>
-                      <button data-open onClick={() => nav({ name: 'tasks', id: t.id })} className={cx('flex-1 min-w-0 text-left text-[12.5px] font-semibold truncate cursor-pointer', done ? 'line-through text-ink-faint' : 'text-ink')}>{t.title}</button>
-                      {(t.priority === 'Urgent' || t.priority === 'Important') && !done && <span title={`${t.priority} priority`} className="size-[6px] rounded-full bg-[#e98a48] shrink-0" />}
-                      <span className={cx('text-[10px] px-2 py-1 rounded-full whitespace-nowrap',
-                        due.late ? 'bg-clay-100 text-clay-700' : due.today ? 'bg-pine-50 text-pine-700' : 'bg-pine-50 text-ink-faint')}>{due.t}</span>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-          </section>
-        </Reveal>
+      {/* ── C. Mid Row: Connected Office Constellation + Decision Queue ── */}
+      {(prefs.showConstellation || prefs.showQueue) && (
+        <section className={cx('grid gap-4', prefs.showConstellation && prefs.showQueue ? 'grid-cols-1 lg:grid-cols-[minmax(0,1.12fr)_minmax(0,1fr)]' : 'grid-cols-1')}>
+          {prefs.showConstellation && (
+            <article className="card p-6 flex flex-col justify-between min-h-[248px]">
+              <div className="flex items-start justify-between gap-3 mb-5">
+                <div>
+                  <p className="cx-kicker">The connected office</p>
+                  <h3 className="font-display font-bold text-[13.5px] text-ink mt-1.5">One system. Every workstream.</h3>
+                </div>
+                <span className="cx-kicker tabular-nums">01 — 04</span>
+              </div>
 
-        <Reveal delay={60} className="min-w-0">
-          <section className="card h-full min-w-0" aria-label="Coming up">
-            <PanelHead title="Coming up" sub="Meetings on your calendar" action="Calendar" to={() => nav({ name: 'calendar' })} />
-            {data.next.length === 0 ? (
-              <EmptyState icon={<IcCalendar size={20} />} title="Nothing scheduled" body="Upcoming meetings appear here with time and venue." />
-            ) : (
-              <ul className="px-[18px] pb-3">
-                {data.next.slice(0, 3).map((m) => {
-                  const d = new Date(m.date + 'T00:00:00');
-                  return (
-                    <li key={m.id} className="border-t border-line-soft">
-                      <button data-record={m.title} data-open onClick={() => nav({ name: 'meeting', id: m.id })} className="w-full flex gap-3.5 py-3 text-left cursor-pointer">
-                        <span className="w-12 h-[51px] rounded-[9px] bg-pine-50 text-pine-700 flex flex-col items-center justify-center shrink-0">
-                          <span className="font-display font-extrabold text-[19px] leading-none">{String(d.getDate()).padStart(2, '0')}</span>
-                          <span className="text-[8px] font-bold uppercase tracking-wider">{d.toLocaleDateString(undefined, { weekday: 'short' })}</span>
-                        </span>
-                        <span className="min-w-0">
-                          <span className="block text-[10px] text-ink-faint">{fmtTime12(m.startTime)} to {fmtTime12(m.endTime)}</span>
-                          <span className="block text-[12px] font-semibold text-ink truncate my-1">{m.title}</span>
-                          <span className="block text-[10px] text-ink-faint truncate">{m.venue}</span>
-                        </span>
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-          </section>
-        </Reveal>
-      </div>
+              <div className="grid grid-cols-1 sm:grid-cols-[164px_minmax(0,1fr)] items-center gap-6">
+                <div className="cx-orbit">
+                  <div className="cx-orbit-core" aria-hidden="true">
+                    <IcLink size={24} variant="branded" />
+                  </div>
+                  <button type="button" onClick={() => nav({ name: 'documents' })} title="Documents" className="cx-orbit-node cursor-pointer" style={{ top: -2, left: 60 }}>
+                    <IcFile size={13} />
+                  </button>
+                  <button type="button" onClick={() => nav({ name: 'tasks' })} title="Tasks" className="cx-orbit-node cursor-pointer" style={{ right: -2, top: 60 }}>
+                    <IcCheckSquare size={13} />
+                  </button>
+                  <button type="button" onClick={() => nav({ name: backend ? 'connect' : 'matters' })} title={backend ? 'Connect' : 'Matters'} className="cx-orbit-node cursor-pointer" style={{ bottom: -2, left: 60 }}>
+                    {backend ? <IcLink size={13} /> : <IcSeal size={13} />}
+                  </button>
+                  <button type="button" onClick={() => nav({ name: 'reports' })} title="Reports" className="cx-orbit-node cursor-pointer" style={{ left: -2, top: 60 }}>
+                    <IcChart size={13} />
+                  </button>
+                </div>
 
-      {/* awaiting decision (approvers) */}
-      {canUser('approve') && data.myApprovals.length > 0 && (
-        <Reveal>
-          <section className="card mb-4" aria-label="Awaiting decision">
-            <PanelHead title="Awaiting decision" sub="Documents waiting on you" action="Executive desk" to={() => nav({ name: 'desk-executive' })} />
-            <div className="divide-y divide-line-soft border-t border-line-soft">
-              {data.myApprovals.slice(0, 4).map((a) => (
-                <button key={a.id} data-record={a.title} data-open onClick={() => nav({ name: 'documents', id: a.recordId })} className="w-full text-left px-4 py-3 hover:bg-pine-50/60 cursor-pointer flex items-center gap-3">
-                  <span className="flex-1 min-w-0">
-                    <span className="block text-[13px] font-medium text-ink truncate">{a.title}</span>
-                    <span className="text-[11px] text-ink-faint">Step {a.currentStep + 1} of {a.chain.length} · {a.chain[a.currentStep].role}</span>
-                  </span>
-                  <Chip meta={APPROVAL_META[a.overall]} />
-                </button>
-              ))}
-            </div>
-          </section>
-        </Reveal>
-      )}
-
-      {/* recent documents, quick launch, workspace pulse */}
-      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-        <Reveal className="min-w-0">
-          <section className="card h-full min-w-0" aria-label="Recent documents">
-            <PanelHead title="Recent documents" sub="Pick up where you left off" action="All files" to={() => nav({ name: 'documents' })} />
-            {data.recentDocs.length === 0 ? (
-              <EmptyState icon={<IcFile size={20} />} title="No documents yet" body="Upload or register a document and it will appear here." />
-            ) : (
-              <ul className="px-[18px] pb-3">
-                {data.recentDocs.map((d) => {
-                  const b = fileBadge(d.fileName, d.mime);
-                  return (
-                    <li key={d.id} className="border-t border-line-soft">
-                      <button data-record={d.title} data-ref={d.fileNumber} data-open onClick={() => nav({ name: 'documents', id: d.id })} className="w-full flex items-center gap-2.5 py-2.5 text-left cursor-pointer min-w-0">
-                        <span className={cx('w-[30px] h-8 rounded-[7px] grid place-items-center text-[9px] font-extrabold shrink-0', b.c)}>{b.t}</span>
-                        <span className="min-w-0">
-                          <span className="block text-[11.5px] font-semibold text-ink truncate">{d.title}</span>
-                          <span className="block text-[10px] text-ink-faint mt-0.5">{d.fileNumber} · edited {relTime(d.updatedAt)}</span>
-                        </span>
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-          </section>
-        </Reveal>
-
-        <Reveal delay={60} className="min-w-0">
-          <section className="card h-full min-w-0 hidden sm:block" aria-label="Quick launch">
-            <PanelHead title="Quick launch" sub="Useful places, one click away" />
-            <div className="px-[18px] pb-[18px] grid grid-cols-3 gap-2.5">
-              {QUICK_LAUNCH.map((q) => (
-                <button key={q.label} onClick={q.go} className="border border-line rounded-[10px] py-3 px-1.5 text-center bg-card hover:border-steel-300 hover:-translate-y-0.5 transition-all cursor-pointer min-w-0">
-                  <span className={cx('size-[34px] rounded-[10px] mx-auto mb-2 grid place-items-center text-white', q.tone)}>{q.icon}</span>
-                  <span className="text-[10px] font-semibold text-ink block truncate">{q.label}</span>
-                </button>
-              ))}
-            </div>
-            {canCreate && (
-              <div className="px-[18px] pb-[18px] -mt-1">
-                <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-ink-faint mb-2">Create</p>
-                <div className="flex flex-wrap gap-1.5">
-                  {([['corr', 'Correspondence'], ['task', 'Task'], ['meeting', 'Meeting'], ['memo', 'Memo'], ['matter', 'Matter'], ['contact', 'Contact']] as [Exclude<QAKey, null>, string][]).map(([k, l]) => (
-                    <button key={k} onClick={() => setQa(k)} className="px-2.5 py-1 rounded-full border border-line text-[11px] font-medium text-ink-soft hover:border-pine-400 hover:text-pine-700 cursor-pointer">{l}</button>
+                <div className="grid gap-3.5">
+                  {([
+                    { label: 'Documents & records', val: data.docs.length, color: 'var(--cx-accent)', go: () => nav({ name: 'documents' }) },
+                    { label: 'Decisions in progress', val: data.approvals.length, color: 'var(--cx-gold)', go: () => nav({ name: 'approvals' }) },
+                    { label: 'Active matters', val: data.openMatters.length, color: 'var(--cx-green)', go: () => nav({ name: 'matters' }) },
+                    { label: 'Open tasks moving', val: data.openTasks.length, color: 'var(--cx-accent)', go: () => nav({ name: 'tasks' }) },
+                  ]).map((row) => (
+                    <button
+                      key={row.label}
+                      type="button"
+                      onClick={row.go}
+                      className="flex items-center gap-3 text-left cursor-pointer group"
+                    >
+                      <i className="w-[7px] h-[7px] rounded-[2px] shrink-0" style={{ background: row.color }} aria-hidden="true" />
+                      <span className="text-[11.5px] text-ink-soft group-hover:text-ink transition-colors flex-1">{row.label}</span>
+                      <b className="font-mono text-[12px] font-medium text-ink tabular-nums">{pad2(row.val)}</b>
+                    </button>
                   ))}
                 </div>
               </div>
-            )}
-          </section>
-        </Reveal>
+            </article>
+          )}
 
-        <Reveal delay={120} className="min-w-0 md:col-span-2 xl:col-span-1">
-          <section className="card h-full min-w-0" aria-label="Workspace pulse">
-            <PanelHead title="Workspace pulse" sub="Recent activity" />
-            {data.activity.length === 0 ? (
-              <p className="px-[18px] pb-5 text-[12.5px] text-ink-faint">Activity will appear here as records are registered.</p>
-            ) : (
-              <ul className="px-[18px] pb-3">
-                {data.activity.slice(0, 5).map((a, i) => (
-                  <li key={a.id} className="flex gap-2.5 py-2.5 border-t border-line-soft">
-                    <span className="size-[7px] rounded-full mt-1.5 shrink-0" style={{ background: ['#0bbd9b', '#8e0fef', '#f5a04f'][i % 3] }} />
-                    <span className="min-w-0">
-                      <span className="block text-[11px] font-semibold text-ink"><span>{a.userName}</span> · {a.action.toLowerCase()}</span>
-                      <span className="block text-[10px] text-ink-faint truncate mt-0.5">{a.target} · {relTime(a.at)}</span>
+          {prefs.showQueue && (
+            <article className="card p-6">
+              <div className="flex items-start justify-between gap-3 mb-3">
+                <div>
+                  <p className="cx-kicker">Decision queue</p>
+                  <h3 className="font-display font-bold text-[13.5px] text-ink mt-1.5">Where you make the difference</h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => nav({ name: 'approvals' })}
+                  className="text-[11px] font-medium hover:underline cursor-pointer whitespace-nowrap"
+                  style={{ color: 'var(--cx-accent)' }}
+                >
+                  Open queue ↗
+                </button>
+              </div>
+
+              {data.queue.length === 0 ? (
+                <div className="py-10 text-center">
+                  <div className="w-10 h-10 rounded-xl bg-surface-elevated border border-line grid place-items-center text-moss-600 mx-auto mb-3">
+                    <IcCheck size={18} />
+                  </div>
+                  <p className="text-[13px] font-medium text-ink">Queue is completely clear</p>
+                  <p className="text-[11.5px] text-ink-faint mt-1">New approvals, correspondence, and urgent actions surface here.</p>
+                </div>
+              ) : (
+                <div>
+                  {data.queue.slice(0, 3).map((item) => (
+                    <div
+                      key={item.id}
+                      className="grid grid-cols-[40px_minmax(0,1fr)_auto] items-center gap-3.5 py-3.5 border-t border-line-soft group"
+                    >
+                      <button
+                        type="button"
+                        onClick={item.taskToggle ?? item.go}
+                        title={item.taskToggle ? 'Complete task' : 'Open item'}
+                        className="w-9 h-9 rounded-[12px] bg-surface-elevated border border-line-soft grid place-items-center cursor-pointer transition-colors hover:border-pine-600"
+                        style={{ color: item.urgent ? 'var(--color-clay-600)' : 'var(--cx-accent)' }}
+                      >
+                        {item.urgent ? <IcAlert size={16} /> : item.icon}
+                      </button>
+
+                      <button type="button" onClick={item.go} className="min-w-0 text-left cursor-pointer">
+                        <strong className="block text-[12px] font-semibold text-ink group-hover:text-pine-600 transition-colors truncate">
+                          {item.title}
+                        </strong>
+                        <small className="block text-[10.5px] text-ink-faint mt-0.5 truncate">
+                          {item.meta}
+                        </small>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={item.go}
+                        className={cx(
+                          'font-mono text-[9.5px] px-2.5 py-1 rounded-[6px] whitespace-nowrap cursor-pointer',
+                          item.urgent ? 'text-clay-600 bg-clay-100/60' : 'text-brass-600 bg-brass-100/50',
+                        )}
+                      >
+                        {item.state}
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </article>
+          )}
+        </section>
+      )}
+
+      {/* ── D. Bottom Row: Instruments Launchpad + Warm Paper Horizon Folio ── */}
+      {(prefs.showInstruments || prefs.showHorizon) && (
+        <section className={cx('grid gap-4', prefs.showInstruments && prefs.showHorizon ? 'grid-cols-1 xl:grid-cols-[1.35fr_0.85fr]' : 'grid-cols-1')}>
+          {prefs.showInstruments && (
+            <article className="card p-6">
+              <div className="flex items-end justify-between gap-3 mb-4">
+                <div>
+                  <p className="cx-kicker">Your instruments</p>
+                  <h3 className="font-display font-bold text-[13.5px] text-ink mt-1.5">Go straight to the work.</h3>
+                </div>
+                <span className="cx-kicker hidden sm:inline">Personal quick access</span>
+              </div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-2.5">
+                {instruments.map((tool) => (
+                  <button key={tool.label} type="button" onClick={tool.go} className="cx-tool-tile">
+                    <span
+                      className="w-[32px] h-[32px] rounded-[10px] bg-surface-elevated grid place-items-center mb-3"
+                      style={{ color: 'var(--cx-accent)' }}
+                    >
+                      {tool.icon}
                     </span>
-                  </li>
+                    <b className="text-[11.5px] font-semibold text-ink leading-tight">{tool.label}</b>
+                    <small className="text-[9.5px] text-ink-faint mt-1 leading-tight">{tool.sub}</small>
+                  </button>
                 ))}
-              </ul>
-            )}
-          </section>
-        </Reveal>
+              </div>
+
+              {/* Quiet recent documents strip directly underneath */}
+              {data.recentDocs.length > 0 && (
+                <div className="mt-5 pt-4 border-t border-line-soft flex flex-wrap items-center gap-x-5 gap-y-2">
+                  <span className="cx-kicker shrink-0">Recent files</span>
+                  {data.recentDocs.slice(0, 3).map((d) => (
+                    <button
+                      key={d.id}
+                      type="button"
+                      onClick={() => nav({ name: 'documents', id: d.id })}
+                      className="inline-flex items-center gap-1.5 text-[11.5px] text-ink-soft hover:text-ink transition-colors cursor-pointer min-w-0 max-w-[220px]"
+                    >
+                      <span className="truncate">{d.title}</span>
+                      <IcChevR size={12} className="shrink-0 opacity-60" />
+                    </button>
+                  ))}
+                </div>
+              )}
+            </article>
+          )}
+
+          {prefs.showHorizon && (
+            <article className="cx-paper-card p-6">
+              <p className="font-mono text-[9.5px] tracking-[0.15em] uppercase opacity-60">The next few hours</p>
+              <h3 className="font-editorial font-medium text-[26px] leading-tight mt-1.5 mb-5 tracking-[-0.03em]">
+                On your horizon.
+              </h3>
+
+              {data.horizon.length === 0 ? (
+                <p className="text-[12px] opacity-65 py-4 border-t border-[#170f42]/15">
+                  Your horizon is clear. Upcoming meetings and deadlines will appear on this desk folio.
+                </p>
+              ) : (
+                <div className="relative z-10">
+                  {data.horizon.map((ev, i) => (
+                    <button
+                      key={i}
+                      type="button"
+                      onClick={ev.go}
+                      className="w-full grid grid-cols-[54px_1fr] gap-3 py-3 border-t border-[#170f42]/14 text-left cursor-pointer hover:opacity-75 transition-opacity"
+                    >
+                      <time className="font-mono text-[9.5px] tracking-[0.06em] opacity-65 pt-0.5 tabular-nums">{ev.time}</time>
+                      <div className="min-w-0">
+                        <b className="block text-[11.5px] font-semibold truncate">{ev.title}</b>
+                        <small className="block text-[10px] opacity-65 mt-0.5 truncate">{ev.sub}</small>
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </article>
+          )}
+        </section>
+      )}
+
+      {/* ── Preserved institutional identity, sector priorities & quick access ── */}
+      <div className="space-y-4">
+        <OrgIdentity />
+        <SectorPriorities />
+        <QuickAccess variant="rail" />
       </div>
+
+      {/* ── Personalise Modal ── */}
+      <Modal
+        open={prefsOpen}
+        onClose={() => setPrefsOpen(false)}
+        title="Customize command centre"
+        subtitle="Select which modules appear on your workspace canvas"
+        w="max-w-md"
+        footer={<button className="btn-primary" onClick={() => setPrefsOpen(false)}>Done</button>}
+      >
+        <div className="divide-y divide-line-soft">
+          {([
+            ['showPulse', 'Office pulse', 'Live count of approvals, tasks, meetings, and correspondence'],
+            ['showConstellation', 'Connected office orbit', 'Interactive workstream constellation and live counters'],
+            ['showQueue', 'Decision queue', 'Prioritized items requiring review or action'],
+            ['showInstruments', 'Your instruments', 'Quick launchpad to core office engines and recent files'],
+            ['showHorizon', 'On your horizon', 'Warm-paper itinerary card of upcoming commitments'],
+          ] as [keyof DashPrefs, string, string][]).map(([key, title, desc]) => (
+            <div key={key} className="flex items-center justify-between gap-4 py-3.5">
+              <div>
+                <p className="text-[13px] font-semibold text-ink">{title}</p>
+                <p className="text-[11.5px] text-ink-faint">{desc}</p>
+              </div>
+              <Toggle checked={prefs[key]} onChange={(v) => savePrefs({ [key]: v })} />
+            </div>
+          ))}
+        </div>
+      </Modal>
 
       <QAHost open={qa} onClose={() => setQa(null)} />
     </div>

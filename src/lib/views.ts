@@ -22,6 +22,7 @@ const loaders = {
   account: L(() => import('../views/Account'), 'Account'),
   notes: L(() => import('../views/Notes'), 'NotesView'),
   connect: L(() => import('../views/Connect'), 'Connect'),
+  chat: L(() => import('../views/Chat'), 'ChatView'),
   scan: L(() => import('../views/Scan'), 'ScanView'),
   tasks: L(() => import('../views/TasksView'), 'TasksView'),
   calendar: L(() => import('../views/CalendarView'), 'CalendarView'),
@@ -32,6 +33,7 @@ const loaders = {
   executive: L(() => import('../views/Desk'), 'ExecutiveDesk'),
   reports: L(() => import('../views/Reports'), 'Reports'),
   admin: L(() => import('../views/Admin'), 'Admin'),
+  ominetAdmin: L(() => import('../views/OminetAdminCentre'), 'OminetAdminCentre'),
   finance: L(() => import('../views/Finance'), 'FinanceView'),
   deadlines: L(() => import('../views/Operations'), 'DeadlinesView'),
   announcements: L(() => import('../views/Operations'), 'AnnouncementsView'),
@@ -70,6 +72,7 @@ export function viewForRoute(name: Route['name']): ViewKey | null {
     case 'desk-executive': return 'executive';
     case 'matter': return 'matters';
     case 'meeting': return 'meetings';
+    case 'ominet-admin': return 'ominetAdmin';
     default: return (name in loaders ? (name as ViewKey) : null);
   }
 }

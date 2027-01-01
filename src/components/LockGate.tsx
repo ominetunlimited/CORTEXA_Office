@@ -1,20 +1,30 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useStore } from '../lib/store';
 import { usePrefs } from '../lib/usePrefs';
-import { LOCK_EVENT, effectiveBackground, isLockedFlag, normalisePolicy, setLockedFlag } from '../lib/lock';
+import { LOCK_EVENT, effectiveBackground, isLockedFlag, loadDeskNotes, normalisePolicy, setLockedFlag } from '../lib/lock';
 import { LockScreen } from '../views/LockScreen';
 
 /* Wraps the workspace. Locks on request (menu or Ctrl+Alt+L) and after the person's own idle time.
    The workspace stays mounted but inert while locked, so drafts and open pages are not lost. */
 export function LockGate({ children }: { children: React.ReactNode }) {
-  const { me, touchSession, sector } = useStore();
+  const { me, touchSession, sector, toast } = useStore();
   const uid = me?.id;
   const { prefs } = usePrefs(uid);
   const [locked, setLocked] = useState(() => (uid ? isLockedFlag(uid) : false));
   const last = useRef(Date.now());
 
   const lock = useCallback(() => { if (!uid) return; setLockedFlag(uid, true); setLocked(true); }, [uid]);
-  const unlock = useCallback(() => { if (!uid) return; setLockedFlag(uid, false); setLocked(false); last.current = Date.now(); touchSession(); }, [uid, touchSession]);
+  const unlock = useCallback(() => {
+    if (!uid) return;
+    setLockedFlag(uid, false);
+    setLocked(false);
+    last.current = Date.now();
+    touchSession();
+    const notes = loadDeskNotes(uid);
+    if (notes.length > 0) {
+      toast(`${notes.length} desk note${notes.length === 1 ? '' : 's'} waiting in Account → Screen lock`, 'info');
+    }
+  }, [uid, touchSession, toast]);
 
   useEffect(() => { setLocked(uid ? isLockedFlag(uid) : false); }, [uid]);
 

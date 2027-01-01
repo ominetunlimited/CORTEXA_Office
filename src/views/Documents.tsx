@@ -16,13 +16,24 @@ import { cx, download, fileSizeLabel, fmtDate, fmtDateTime, relTime } from '../l
 import { isDocOffline, saveDocOffline, removeDocOffline } from '../lib/offline';
 import { securityRank } from '../lib/offline-docs';
 import { IcFile, IcSearch, IcPlus, IcDownload, IcPaperclip, IcHistory, IcStamp, IcArchive, IcRestore, IcScan, IcCheck, IcX, IcEdit, IcLock, IcSeal, IcPrinter, IcUsers, IcShield } from '../components/icons';
+import { RegistryFolders } from './RegistryFolders';
 
 export function Documents() {
-  const [pane, setPane] = useState<'list' | 'issue'>('list');
+  const [pane, setPane] = useState<'list' | 'folders' | 'issue'>('list');
   return (
     <div>
-      <Tabs tabs={[{ id: 'list', label: 'Documents' }, { id: 'issue', label: 'Issue documents' }]} active={pane} onChange={(id) => setPane(id as 'list' | 'issue')} />
-      <div className="mt-4">{pane === 'issue' ? <IssueDocuments classes={['people', 'academic', 'clinical']} /> : <DocumentsList />}</div>
+      <Tabs
+        tabs={[
+          { id: 'list', label: 'Documents' },
+          { id: 'folders', label: 'Folders & jackets' },
+          { id: 'issue', label: 'Issue documents' },
+        ]}
+        active={pane}
+        onChange={(id) => setPane(id as 'list' | 'folders' | 'issue')}
+      />
+      <div className="mt-4">
+        {pane === 'folders' ? <RegistryFolders /> : pane === 'issue' ? <IssueDocuments classes={['people', 'academic', 'clinical']} /> : <DocumentsList />}
+      </div>
     </div>
   );
 }
