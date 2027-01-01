@@ -2,10 +2,11 @@
    workspace shell and an invited individual who belongs to no organisation. */
 import React, { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { useStore } from '../lib/store';
-import { Confirm, EmptyState, Field, Modal, PageHead, Tabs, ToastHost } from '../components/ui';
-import { IcLink } from '../components/icons';
+import { Confirm, EmptyState, Field, Modal, PageHead, Tabs, ToastHost, TableSkeleton } from '../components/ui';
+import { IcLink, IcChat, IcArrowRight } from '../components/icons';
 import { cx } from '../lib/utils';
 import * as cn from '../lib/connect-service';
+import { loadChatState, getUnreadCount } from '../lib/chat-service';
 import type { Action, ActionStatus, Decision, EntryKind, Home, Item, Marks, Visibility, Workspace } from '../lib/connect-service';
 import type { Result } from '../lib/identity';
 import { KINDS, KIND_LABEL, Thread, VisibilityFields, nameOf, when, type ViewProps } from './ConnectThread';
@@ -39,7 +40,7 @@ const EVENT: Record<string, string> = {
 };
 
 export function Connect({ standalone = false }: { standalone?: boolean }) {
-  const { backend, org, toast } = useStore();
+  const { backend, org, toast, nav, me } = useStore();
   const orgId = standalone ? null : org?.id ?? null;
   const [list, setList] = useState<Home | null>(null);
   const [ws, setWs] = useState<Workspace | null>(null);
@@ -74,7 +75,71 @@ export function Connect({ standalone = false }: { standalone?: boolean }) {
   }, [ws, toast, load]);
 
   if (!backend) {
-    return <div className="card"><EmptyState icon={<IcLink size={20} />} title="Connect needs a real workspace" body="Connect shares work between separate organisations on the server, so it is not part of the demonstration. Sign in to a real workspace to use it." /></div>;
+    const chatState = loadChatState();
+    const connectRooms = chatState.channels.filter((ch) => ch.kind === 'connect');
+    return (
+      <div className="max-w-5xl space-y-5">
+        <PageHead
+          kicker="External collaboration"
+          title="CORTEXA Connect"
+          sub="Work directly with partner organisations and external liaisons. They see only what is shared into a Connect workspace, never your internal register."
+        >
+          <button type="button" className="btn-primary" onClick={() => nav({ name: 'chat', tab: 'connect' })}>
+            <IcChat size={15} /> Open Connect Chat
+          </button>
+        </PageHead>
+
+        <div className="rounded-[12px] border border-line bg-surface-elevated/60 px-4 py-3 text-[12.5px] text-ink-soft leading-relaxed">
+          Showing your active partner channels stored locally in this demo workspace. Cross-organisation live file syncing and external invitations require a signed-in backend server workspace.
+        </div>
+
+        {connectRooms.length === 0 ? (
+          <div className="card">
+            <EmptyState
+              icon={<IcLink size={20} />}
+              title="No Connect rooms yet"
+              body="Open Office Chat to start a new partner channel linked to an external organisation."
+            />
+          </div>
+        ) : (
+          <div className="card divide-y divide-line-soft overflow-hidden">
+            {connectRooms.map((ch) => {
+              const unread = me ? getUnreadCount(chatState, me, ch.id) : 0;
+              const partnerNames = ch.partnerOrgs?.length ? ch.partnerOrgs.join(', ') : 'External partner';
+              return (
+                <button
+                  key={ch.id}
+                  type="button"
+                  onClick={() => nav({ name: 'chat', id: ch.id, tab: 'connect' })}
+                  className="w-full flex flex-wrap items-center gap-3 px-4 py-4 text-left hover:bg-surface-elevated/60 transition-colors cursor-pointer"
+                >
+                  <span className="w-10 h-10 rounded-[12px] border border-line bg-surface-elevated grid place-items-center text-pine-600 shrink-0">
+                    <IcLink size={17} />
+                  </span>
+                  <span className="flex-1 min-w-[210px]">
+                    <span className="flex items-center gap-2">
+                      <span className="text-[14px] font-semibold text-ink">{ch.name}</span>
+                      {unread > 0 && (
+                        <span className="font-mono text-[10px] font-medium px-1.5 py-0.5 rounded bg-pine-600 text-white tabular-nums">
+                          {unread} new
+                        </span>
+                      )}
+                    </span>
+                    <span className="block text-[12px] text-ink-soft mt-0.5">{ch.description}</span>
+                    <span className="block text-[11px] font-mono text-ink-faint mt-1">
+                      {ch.connectRef || 'CONNECT'} · {partnerNames} · {ch.memberIds.length} internal staff
+                    </span>
+                  </span>
+                  <span className="inline-flex items-center gap-1 text-[12px] font-medium text-pine-600 shrink-0">
+                    Open thread <IcArrowRight size={14} />
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    );
   }
 
   const body = ws
@@ -86,7 +151,7 @@ export function Connect({ standalone = false }: { standalone?: boolean }) {
           {list?.can_create && <button className="btn-primary" onClick={() => setCreating(true)}>New workspace</button>}
         </PageHead>
         {err && <p role="alert" className="mb-3 rounded-lg border border-line bg-paper px-3 py-2 text-[13px] text-clay-700">{err}</p>}
-        {!list && !err && <p role="status" className="text-[13px] text-ink-faint">Loading…</p>}
+        {!list && !err && <TableSkeleton rows={4} cols={4} />}
         {list?.needs_plan && <p role="note" className="mb-3 rounded-lg border border-line bg-paper px-3 py-2 text-[12.5px] text-ink-soft">Opening a new workspace needs a paid plan or the free trial (Workspace settings, then Plan). Joining a workspace you are invited to is free.</p>}
         {list?.invitations.map((i) => {
           const forOrg = i.kind === 'organisation';

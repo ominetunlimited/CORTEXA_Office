@@ -39,6 +39,8 @@ import * as idn from './identity';
 import * as dev from './devices';
 import { resumeNativePush, disableNativePush, nativePushSupported, OPEN_NOTIFICATION_EVENT } from '../platform/push';
 import { bundledSector, sectorForOrgType, type SectorConfig } from './sectors';
+import { evictUserFromAllChatSpaces, countUserChatMemberships } from './chat-service';
+import { getActiveTokensForUser } from './access-control';
 
 /* Remember a notification link (/?n=<id>) from an email or push alert until the person is signed in. */
 const PENDING_NOTIFICATION = 'cortexa.open-notification';
@@ -243,7 +245,7 @@ interface StoreCtx {
   replyComment: (docId: string, commentId: string, text: string) => void;
   createDelegation: (input: { executiveId: string; delegateUserId: string; grants: ExecGrant[]; days: number }) => { ok: boolean; error?: string };
   revokeDelegation: (id: string) => void;
-  offboardPreview: (userId: string) => { tasks: number; documents: number; owned: number; delegations: number; sessions: number };
+  offboardPreview: (userId: string) => { tasks: number; documents: number; owned: number; delegations: number; sessions: number; chatRooms?: number; tokens?: number };
   offboardUser: (userId: string, successorId: string, reason: string) => MaybeP<{ ok: boolean; error?: string }>;
   saveNote: (input: { id?: string; title: string; body: string; visibility: NoteVisibility; departmentId?: string; remindAt?: string; pinned?: boolean }) => MaybeP<{ ok: boolean; error?: string }>;
   setNoteFlag: (id: string, patch: { pinned?: boolean; done?: boolean }) => void;
@@ -2628,6 +2630,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const updateUserLocal = useCallback((id: string, patch: Partial<User>) => {
     if (!own(db, db.users, id)) { logDenied('user', id); return; }
+    const suspendedHolder: { user: { id: string; name: string } | null } = { user: null };
     mutate((dd) => {
       const u = own(dd, dd.users, id);
       if (!u) return;
@@ -2649,11 +2652,20 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         return;
       }
       Object.assign(u, patch);
-      if (patch.active === false) dd.sessions = dd.sessions.filter((x) => x.userId !== u.id);
+      if (patch.active === false) {
+        dd.sessions = dd.sessions.filter((x) => x.userId !== u.id);
+        suspendedHolder.user = { id: u.id, name: u.name };
+      }
       audit(dd, patch.active === false ? 'Suspended user' : patch.role ? `Changed role to ${patch.role}` : 'Updated user', 'user', u.name, u.id);
       if (patch.role) secAudit(dd, `Role changed to ${patch.role}`, `${u.email}`, 'success', me);
     });
-  }, [db, mutate, canUser, me]);
+    if (suspendedHolder.user) {
+      const evicted = evictUserFromAllChatSpaces(suspendedHolder.user.id, me?.name ?? 'Administrator', 'Account suspended');
+      if (evicted.channelsRemoved > 0 || evicted.tokensRevoked > 0) {
+        toast(`${suspendedHolder.user.name} suspended — removed from ${evicted.channelsRemoved} chat/Connect room(s) and revoked ${evicted.tokensRevoked} token(s).`, 'info');
+      }
+    }
+  }, [db, mutate, canUser, me, toast]);
 
   const addUser = useCallback((input: Omit<User, 'id' | 'orgId' | 'initials' | 'color' | 'pwdHash' | 'emailVerified' | 'pwdChangedAt' | 'aiEnabled' | 'photo'>) => {
     if (!BACKEND_MODE) return addUserLocal(input);
@@ -2734,6 +2746,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       owned: d0.documents.filter((x) => x.ownerId === userId && !x.archived).length,
       delegations: d0.delegations.filter((x) => !x.revoked && (x.delegateUserId === userId || d0.executives.find((e) => e.id === x.executiveId)?.userId === userId)).length,
       sessions: d0.sessions.filter((x) => x.userId === userId).length,
+      chatRooms: countUserChatMemberships(userId),
+      tokens: getActiveTokensForUser(userId).length,
     };
   }, []);
 
@@ -2772,7 +2786,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       secAudit(dd, 'Staff offboarded', user.email, 'success', me);
       notify(dd, succ.id, 'System', `Work handed over from ${user.name}`, `${pre.tasks} task(s), ${pre.documents} document(s) on the desk and ${pre.owned} owned document(s).`, { name: 'tasks' });
     });
-    toast(`${u.name} offboarded. Work moved to ${succ.name}.`);
+    const evicted = evictUserFromAllChatSpaces(userId, me.name, reason.trim());
+    toast(`${u.name} offboarded. Work moved to ${succ.name}; removed from ${evicted.channelsRemoved} chat/Connect room(s) and revoked ${evicted.tokensRevoked} token(s).`);
     return { ok: true };
   }, [me, canUser, mutate, offboardPreview, toast]);
 

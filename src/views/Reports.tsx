@@ -3,6 +3,8 @@ import React, { useMemo, useState } from 'react';
 import { useStore, canSee } from '../lib/store';
 import { PageHead, Reveal, Avatar, Tabs } from '../components/ui';
 import { ExecReports } from './ExecReports';
+import { ReportSchemaStudio } from '../components/ReportSchemaStudio';
+import { ChartsStudio } from '../components/ChartsStudio';
 import { cx, download, toCSV, lastNMonthKeys, monthKey, monthLabel, daysUntil, fmtDate } from '../lib/utils';
 import { IcDownload, IcChart } from '../components/icons';
 import { TASK_STATUSES } from '../lib/types';
@@ -229,14 +231,50 @@ function Donut({ data }: { data: { label: string; value: number }[] }) {
 }
 
 export function Reports() {
-  const { canUser } = useStore();
+  const { canUser, backend } = useStore();
   const canExec = canUser('approve') || canUser('manageOrg') || canUser('viewAudit');
-  const [tab, setTab] = useState<'analytics' | 'exec'>('analytics');
-  if (!canExec) return <Analytics />;
+  const [tab, setTab] = useState<'studio' | 'charts' | 'analytics' | 'exec'>(backend ? 'analytics' : 'studio');
   return (
-    <div>
-      <Tabs active={tab} onChange={(t) => setTab(t as 'analytics' | 'exec')} tabs={[{ id: 'analytics', label: 'Analytics' }, { id: 'exec', label: 'Executive reports' }]} />
-      <div className="pt-4">{tab === 'analytics' ? <Analytics /> : <><PageHead kicker="Reports" title="Executive reports" sub="Periodic reports compiled from your records and approved by an authorised officer." /><ExecReports /></>}</div>
+    <div className="space-y-4">
+      <Tabs
+        active={tab}
+        onChange={(t) => setTab(t as 'studio' | 'charts' | 'analytics' | 'exec')}
+        tabs={[
+          { id: 'analytics', label: 'Analytics' },
+          ...(canExec ? [{ id: 'exec', label: 'Executive reports' }] : []),
+          { id: 'studio', label: 'Report studio & schemas' },
+          { id: 'charts', label: 'Graphs & charts' },
+        ]}
+      />
+      <div className="pt-1">
+        {tab === 'studio' && (
+          <>
+            <PageHead
+              kicker="Universal reporting"
+              title="Report schemas & compiler"
+              sub="Accommodate any report type — minutes, monthly, quarterly, annual, narrative, field, audit, procurement, handover, or your own custom schemas — compiled directly from live workspace records."
+            />
+            <ReportSchemaStudio />
+          </>
+        )}
+        {tab === 'charts' && (
+          <>
+            <PageHead
+              kicker="Visual analytics"
+              title="Graphs & charts studio"
+              sub="Build, inspect, and export interactive charts from register and financial records."
+            />
+            <ChartsStudio mode="all" />
+          </>
+        )}
+        {tab === 'analytics' && <Analytics />}
+        {tab === 'exec' && canExec && (
+          <>
+            <PageHead kicker="Reports" title="Executive reports" sub="Periodic reports compiled from your records and approved by an authorised officer." />
+            <ExecReports />
+          </>
+        )}
+      </div>
     </div>
   );
 }

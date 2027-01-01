@@ -12,28 +12,48 @@ const snap = () => state;
 
 async function load(uid: string) {
   if (state.uid === uid && state.loaded) return;
-  state = { uid, prefs: BACKEND_MODE ? DEFAULT_PREFS : loadLocalPrefs(uid), loaded: !BACKEND_MODE };
+  const local = loadLocalPrefs(uid);
+  state = { uid, prefs: local, loaded: !BACKEND_MODE };
   emit();
   if (!BACKEND_MODE) return;
   const r = await idn.myProfile();
   if (state.uid !== uid) return;
-  state = { uid, prefs: r.ok && r.data ? normalisePrefs(r.data.preferences) : DEFAULT_PREFS, loaded: true };
+  const serverPrefs = r.ok && r.data ? normalisePrefs(r.data.preferences as Record<string, unknown>) : DEFAULT_PREFS;
+  // Preserve device-local presentation settings (custom wallpaper, widgets, clock style, privacy mask, quick PIN)
+  state = {
+    uid,
+    prefs: {
+      ...local,
+      lockMinutes: serverPrefs.lockMinutes,
+      lockBackground: local.lockBackground === 'custom' && local.customLockWallpaper ? 'custom' : serverPrefs.lockBackground,
+    },
+    loaded: true,
+  };
   emit();
 }
 
 export function usePrefs(uid: string | undefined) {
   const s = useSyncExternalStore(subscribe, snap);
-  useEffect(() => { if (uid) void load(uid); else if (state.uid) { state = { uid: null, prefs: DEFAULT_PREFS, loaded: false }; emit(); } }, [uid]);
+  useEffect(() => {
+    if (uid) void load(uid);
+    else if (state.uid) { state = { uid: null, prefs: DEFAULT_PREFS, loaded: false }; emit(); }
+  }, [uid]);
+
   const save = useCallback(async (patch: Partial<Prefs>): Promise<{ ok: boolean; error?: string }> => {
     if (!uid) return { ok: false, error: 'Not signed in.' };
     const next = { ...state.prefs, ...patch };
-    if (BACKEND_MODE) {
-      const r = await idn.saveMyPreferences({ lock_minutes: next.lockMinutes, lock_background: next.lockBackground });
+    saveLocalPrefs(uid, next);
+    if (BACKEND_MODE && ('lockMinutes' in patch || ('lockBackground' in patch && patch.lockBackground !== 'custom'))) {
+      const r = await idn.saveMyPreferences({
+        lock_minutes: next.lockMinutes,
+        lock_background: next.lockBackground === 'custom' ? 'midnight-geometry' : next.lockBackground,
+      });
       if (!r.ok) return { ok: false, error: r.error };
-    } else saveLocalPrefs(uid, next);
+    }
     state = { ...state, uid, prefs: next, loaded: true };
     emit();
     return { ok: true };
   }, [uid]);
+
   return { prefs: s.uid === uid ? s.prefs : DEFAULT_PREFS, loaded: s.uid === uid && s.loaded, save };
 }
