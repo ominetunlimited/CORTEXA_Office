@@ -25,6 +25,8 @@ import { LockGate } from './components/LockGate';
 import { ModuleAccessGate } from './components/ModuleAccessGate';
 import { BrandLogoBadge, NotFound } from './views/NotFound';
 import { PublicVerify } from './views/PublicVerify';
+import { BlogView } from './views/BlogView';
+import { OMINET_EVENT, PRIMARY_OWNER_EMAILS, canAccessOminetAdmin } from './lib/ominet-platform';
 
 function verifyCodeFromPath(): string | null {
   if (typeof window === 'undefined') return null;
@@ -34,10 +36,17 @@ function verifyCodeFromPath(): string | null {
   return decodeURIComponent(m[1] || '');
 }
 
+function isBlogPath(): boolean {
+  if (typeof window === 'undefined') return false;
+  const p = window.location.pathname || '/';
+  return /^\/blog\/?$/i.test(p);
+}
+
 function isUnknownPath(): boolean {
   if (typeof window === 'undefined') return false;
   const p = window.location.pathname || '/';
   if (verifyCodeFromPath() !== null) return false;
+  if (isBlogPath()) return false;
   return p !== '/' && p !== '/index.html' && p !== '/join';
 }
 
@@ -46,8 +55,15 @@ function SearchView() {
   const q = route.q ?? '';
   const { hits, searching, deviceOnly } = useRecordSearch(q);
   const total = hits.length;
-  const icons: Record<HitKind, React.ReactNode> = { correspondence: <IcEnvelope size={14} />, document: <IcFile size={14} />, matter: <IcSeal size={14} />,
-    meeting: <IcUsers size={14} />, task: <IcCheckSquare size={14} />, contact: <IcBook size={14} /> };
+  const icons: Record<HitKind, React.ReactNode> = {
+    correspondence: <IcEnvelope size={14} />, document: <IcFile size={14} />, matter: <IcSeal size={14} />,
+    meeting: <IcUsers size={14} />, task: <IcCheckSquare size={14} />, contact: <IcBook size={14} />,
+    contract: <IcShield size={14} />, project: <IcCheckSquare size={14} />, procurement: <IcFile size={14} />,
+    hr: <IcUsers size={14} />, connect: <IcBook size={14} />,
+    visitor: <IcUsers size={14} />, inventory: <IcFile size={14} />, fleet: <IcSeal size={14} />,
+    facility: <IcShield size={14} />, helpdesk: <IcEnvelope size={14} />, travel: <IcBook size={14} />,
+    compliance: <IcShield size={14} />, service: <IcUsers size={14} />, position: <IcUsers size={14} />,
+  };
   const sections = HIT_GROUPS.map((g) => ({ ...g, icon: icons[g.kind], items: hits.filter((h) => h.kind === g.kind) })).filter((s) => s.items.length > 0);
 
   return (
@@ -110,18 +126,30 @@ function PublicGate() {
   });
   /* /?guest=1 is where a person invited to a Connect workspace creates an account without registering an organisation. */
   const [guest] = React.useState(() => backend && new URLSearchParams(window.location.search).has('guest'));
-  const [mode, setMode] = React.useState<'join' | 'guest' | 'welcome' | 'signin' | 'register'>(token ? 'join' : guest ? 'guest' : 'welcome');
+  const [mode, setMode] = React.useState<'join' | 'guest' | 'welcome' | 'blog' | 'signin' | 'register'>(
+    token ? 'join' : guest ? 'guest' : isBlogPath() ? 'blog' : 'welcome',
+  );
   const [invite, setInvite] = React.useState<JoinInvite | undefined>();
-  if (mode === 'join' && token) return <Join token={token} onHome={() => setMode('welcome')} onSignIn={() => setMode('signin')} onCreate={(i) => { setInvite(i); setMode('register'); }} />;
-  if (mode === 'guest') return <><GuestSignup onSignIn={() => setMode('signin')} onHome={() => setMode('welcome')} /><ToastHost /></>;
-  if (mode === 'welcome') return <Welcome onSignIn={() => setMode('signin')} onGetStarted={() => setMode('register')} />;
-  return <Login key={mode} initialScreen={mode === 'register' ? 'register' : 'signin'} invite={invite} onHome={() => setMode('welcome')} />;
+  const goBlog = () => {
+    try { window.history.pushState(null, '', '/blog'); } catch { /* ignore */ }
+    setMode('blog');
+  };
+  const goHome = () => {
+    try { window.history.pushState(null, '', '/'); } catch { /* ignore */ }
+    setMode('welcome');
+  };
+  if (mode === 'join' && token) return <Join token={token} onHome={goHome} onSignIn={() => setMode('signin')} onCreate={(i) => { setInvite(i); setMode('register'); }} />;
+  if (mode === 'guest') return <><GuestSignup onSignIn={() => setMode('signin')} onHome={goHome} /><ToastHost /></>;
+  if (mode === 'blog') return <BlogView publicMode onHome={goHome} onSignIn={() => { goHome(); setMode('signin'); }} onGetStarted={() => { goHome(); setMode('register'); }} />;
+  if (mode === 'welcome') return <Welcome onSignIn={() => setMode('signin')} onGetStarted={() => setMode('register')} onOpenBlog={goBlog} />;
+  return <Login key={mode} initialScreen={mode === 'register' ? 'register' : 'signin'} invite={invite} onHome={goHome} />;
 }
 
 function Router() {
   const { me, route, authState, org, canUser, backend, db, demoLogin, nav } = useStore();
   const [unknownPath, setUnknownPath] = React.useState<boolean>(() => isUnknownPath());
   const [verifyCode, setVerifyCode] = React.useState<string | null>(() => verifyCodeFromPath());
+  const [, setAllowlistTick] = React.useState(0);
   const signedIn = !!me;
   useEffect(() => { if (signedIn) prefetchAllWhenIdle(); }, [signedIn]);
   useEffect(() => {
@@ -129,8 +157,13 @@ function Router() {
       setVerifyCode(verifyCodeFromPath());
       setUnknownPath(isUnknownPath());
     };
+    const onOminet = () => setAllowlistTick((n) => n + 1);
     window.addEventListener('popstate', onPop);
-    return () => window.removeEventListener('popstate', onPop);
+    window.addEventListener(OMINET_EVENT, onOminet);
+    return () => {
+      window.removeEventListener('popstate', onPop);
+      window.removeEventListener(OMINET_EVENT, onOminet);
+    };
   }, []);
   const clearUnknownAndGo = (target: Route) => {
     try { window.history.replaceState(null, '', '/'); } catch { /* ignore */ }
@@ -198,9 +231,7 @@ function Router() {
     case 'notes': view = <View.notes />; break;
     case 'scan': view = <View.scan />; break;
     case 'connect': view = <View.connect />; break;
-    case 'chat': view = backend
-      ? <EmptyState icon={<IcUsers size={22} />} title="Office Chat is in preview" body="Internal chat runs in demo mode while server-backed messaging tables are being provisioned for live workspaces." />
-      : <View.chat />; break;
+    case 'chat': view = <View.chat />; break;
     case 'tasks': view = <View.tasks />; break;
     case 'calendar': view = <View.calendar />; break;
     case 'contacts': view = <View.contacts />; break;
@@ -208,15 +239,43 @@ function Router() {
     case 'reports': view = <ModuleAccessGate module="reports"><View.reports /></ModuleAccessGate>; break;
     case 'archive': view = <ModuleAccessGate module="archive"><View.archive /></ModuleAccessGate>; break;
     case 'admin': view = <ModuleAccessGate module="admin"><View.admin /></ModuleAccessGate>; break;
-    case 'ominet-admin': view = backend
-      ? <EmptyState icon={<IcShield size={22} />} title="Platform console (preview)" body="Ominet Admin Centre is available in demo mode until super-admin server tables and MFA policies are enabled." />
-      : <ModuleAccessGate module="admin"><View.ominetAdmin /></ModuleAccessGate>; break;
+    case 'ominet-admin': view = canAccessOminetAdmin(me?.email)
+      ? <View.ominetAdmin />
+      : (
+        <div className="max-w-xl mx-auto py-16 px-5 text-center space-y-3">
+          <div className="w-12 h-12 rounded-2xl bg-clay-100 text-clay-700 grid place-items-center mx-auto">
+            <IcShield size={22} />
+          </div>
+          <h1 className="font-editorial font-medium text-[26px] text-ink">Owner Admin access restricted</h1>
+          <p className="text-[13.5px] text-ink-soft leading-relaxed">
+            Your email (<strong className="text-ink">{me?.email}</strong>) is not authorised to access the Owner Admin Centre.
+            Contact a primary owner ({PRIMARY_OWNER_EMAILS.join(' or ')}) to be added under Authorised Access.
+          </p>
+          <button type="button" className="btn-primary" onClick={() => nav({ name: 'dashboard' })}>Return to workspace</button>
+        </div>
+      ); break;
+    case 'blog': view = <View.blog />; break;
     case 'account': view = <View.account />; break;
     case 'search': view = <SearchView />; break;
     case 'finance': view = <ModuleAccessGate module="finance"><View.finance /></ModuleAccessGate>; break;
     case 'deadlines': view = <View.deadlines />; break;
     case 'announcements': view = <View.announcements />; break;
     case 'assets': view = <ModuleAccessGate module="assets"><View.assets /></ModuleAccessGate>; break;
+    case 'contracts': view = <View.contracts />; break;
+    case 'projects': view = <View.projects />; break;
+    case 'procurement': view = <View.procurement />; break;
+    case 'hr': view = <View.hr />; break;
+    case 'cloud': view = <View.cloud />; break;
+    case 'visitors': view = <View.visitors />; break;
+    case 'inventory': view = <View.inventory />; break;
+    case 'fleet': view = <View.fleet />; break;
+    case 'facilities': view = <View.facilities />; break;
+    case 'helpdesk': view = <View.helpdesk />; break;
+    case 'travel': view = <View.travel />; break;
+    case 'compliance': view = <View.compliance />; break;
+    case 'payroll': view = <View.payroll />; break;
+    case 'service-desk': view = <View.serviceDesk />; break;
+    case 'hierarchy': view = <View.hierarchy />; break;
     case 'dashboard': view = <Dashboard />; break;
     default: view = <NotFound embedded orgName={org?.name} onHome={() => nav({ name: 'dashboard' })} onSearch={() => nav({ name: 'search' })} />;
   }

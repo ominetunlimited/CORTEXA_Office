@@ -14,6 +14,7 @@ import {
   createChatChannel,
   deleteChatMessage,
   editChatMessage,
+  ensureOrgChatRooms,
   evictUserFromAllChatSpaces,
   getChatDisplayName,
   getOrCreateDirectChannel,
@@ -30,6 +31,8 @@ import {
   type ChatLinkedRecord,
   type ChatMessage,
 } from '../lib/chat-service';
+import { addFolioToFolder, loadRegistry } from '../lib/registry-suite';
+import { sha256Hex } from '../lib/connect-network';
 import { ModuleAccessGate } from '../components/ModuleAccessGate';
 import { OminetIcon } from '../components/OminetIcon';
 import { Avatar, Confirm, Field, Modal } from '../components/ui';
@@ -83,7 +86,7 @@ function kindLabel(kind: ChatChannelKind): string {
 }
 
 export function ChatView() {
-  const { me, org, users, departments, db, route, nav, toast, logEvent, canUser } = useStore();
+  const { me, org, users, departments, db, route, nav, toast, logEvent, canUser, backend } = useStore();
   const [, setTick] = useState(0);
   const [filter, setFilter] = useState<ChatFilter>(() => {
     if (route.tab === 'connect' || route.tab === 'restricted' || route.tab === 'direct' || route.tab === 'internal') {
@@ -112,6 +115,7 @@ export function ChatView() {
   const [newDmOpen, setNewDmOpen] = useState(false);
   const [addMemberOpen, setAddMemberOpen] = useState(false);
   const [evictTarget, setEvictTarget] = useState<{ userId: string; name: string; mode: 'room' | 'all' } | null>(null);
+  const [promoteMsg, setPromoteMsg] = useState<ChatMessage | null>(null);
 
   const endRef = useRef<HTMLDivElement>(null);
 
@@ -130,6 +134,11 @@ export function ChatView() {
   useEffect(() => {
     if (users.length > 0) syncChatMembershipWithUsers(users);
   }, [users]);
+
+  // Ensure any non-demo / newly created organisation gets starter chat rooms
+  useEffect(() => {
+    if (org && me) ensureOrgChatRooms(org.id, me);
+  }, [org, me]);
 
   // Honor route changes (e.g. from Connect view or Dashboard)
   useEffect(() => {
@@ -341,8 +350,15 @@ export function ChatView() {
         </div>
       </div>
 
+      {backend && (
+        <div role="status" className="rounded-[12px] border border-brass-300/60 bg-brass-50/70 px-3.5 py-2 text-[12px] text-ink-soft flex flex-wrap items-center gap-2">
+          <span className="font-semibold text-brass-700">Local preview</span>
+          <span>Messages are saved in this browser while server-backed messaging tables are being provisioned.</span>
+        </div>
+      )}
+
       {/* Main Split-Pane Shell */}
-      <div className="card overflow-hidden grid grid-cols-1 lg:grid-cols-[292px_minmax(0,1fr)] min-h-[calc(100dvh-210px)] lg:h-[calc(100dvh-235px)] lg:max-h-[820px]">
+      <div className={cx('card overflow-hidden grid grid-cols-1 lg:grid-cols-[292px_minmax(0,1fr)] lg:h-[calc(100dvh-235px)] lg:max-h-[820px]', mobileShowThread ? 'h-[calc(100dvh-152px)]' : 'min-h-[calc(100dvh-220px)]')}>
         {/* ── Left Pane: Channel List ── */}
         <aside
           aria-label="Chat channels"
@@ -401,6 +417,7 @@ export function ChatView() {
                   key={ch.id}
                   type="button"
                   onClick={() => handleSelectChannel(ch)}
+                  aria-current={selected ? 'true' : undefined}
                   className={cx(
                     'w-full px-3.5 py-3 text-left flex items-start gap-2.5 transition-colors cursor-pointer min-h-[58px]',
                     selected ? 'bg-surface-elevated' : 'hover:bg-surface-elevated/50',
@@ -742,6 +759,15 @@ export function ChatView() {
                                 >
                                   <IcPin size={13} />
                                 </button>
+                                <button
+                                  type="button"
+                                  className="w-7 h-7 rounded-[7px] hover:bg-surface-elevated text-ink-faint hover:text-pine-600 grid place-items-center cursor-pointer"
+                                  title="Promote to File Jacket"
+                                  aria-label="Promote message to File Jacket"
+                                  onClick={() => setPromoteMsg(m)}
+                                >
+                                  <IcSeal size={13} />
+                                </button>
                                 {mine && (
                                   <button
                                     type="button"
@@ -852,6 +878,7 @@ export function ChatView() {
                             ? `Message shared Connect room (${activeChannel.partnerOrgs?.[0] ?? 'partners'})…`
                             : `Message ${activeName}…`
                         }
+                        aria-label={editingMsg ? 'Edit message' : `Message ${activeName}`}
                         className="input !min-h-[40px] !max-h-[120px] !py-2.5 flex-1 resize-none"
                       />
 
@@ -872,6 +899,28 @@ export function ChatView() {
           )}
         </section>
       </div>
+
+      {/* Promote Message to Official File Jacket Annex */}
+      {promoteMsg && activeChannel && (
+        <PromoteMessageModal
+          msg={promoteMsg}
+          channel={activeChannel}
+          actorName={me.name}
+          orgName={org.name}
+          onClose={() => setPromoteMsg(null)}
+          onPromoted={(folderCode, folioNo, hash) => {
+            postChatMessage({
+              channelId: activeChannel.id,
+              user: me,
+              orgName: org.name,
+              body: `Promoted to File Jacket ${folderCode} · Folio #${String(folioNo).padStart(2, '0')} (SHA-256: ${hash.slice(0, 12)}…)`,
+            });
+            logEvent('Promoted chat message to File Jacket', 'registry', `${folderCode} #${folioNo}`);
+            toast(`Frozen into File Jacket ${folderCode} (Folio #${String(folioNo).padStart(2, '0')}).`, 'success');
+            setPromoteMsg(null);
+          }}
+        />
+      )}
 
       {/* Room Details / Members / Offboarding Drawer Modal */}
       {activeChannel && (
@@ -1288,6 +1337,86 @@ function NewRoomModal({
             </div>
           </fieldset>
         )}
+      </div>
+    </Modal>
+  );
+}
+
+function PromoteMessageModal({
+  msg,
+  channel,
+  actorName,
+  orgName,
+  onClose,
+  onPromoted,
+}: {
+  msg: ChatMessage;
+  channel: ChatChannel;
+  actorName: string;
+  orgName: string;
+  onClose: () => void;
+  onPromoted: (folderCode: string, folioNo: number, hash: string) => void;
+}) {
+  const folders = useMemo(() => loadRegistry().folders, []);
+  const [folderId, setFolderId] = useState(folders[0]?.id ?? '');
+  const [title, setTitle] = useState(`Chat confirmation — ${channel.name}`);
+  const [busy, setBusy] = useState(false);
+
+  const promote = async () => {
+    if (!folderId || !title.trim()) return;
+    setBusy(true);
+    try {
+      const folder = folders.find((f) => f.id === folderId);
+      if (!folder) return;
+      const hash = await sha256Hex(`${orgName}|${channel.id}|${msg.id}|${msg.senderName}|${msg.createdAt}|${msg.body}`);
+      const folio = addFolioToFolder(folderId, {
+        direction: 'ATTACHMENT',
+        title: `${title.trim()} [SHA-256: ${hash.slice(0, 10)}]`,
+        ref: `CHAT-${msg.id.slice(-6).toUpperCase()}`,
+        filedByName: actorName,
+      });
+      if (folio) onPromoted(folder.fileCode, folio.folioNo, hash);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      title="Promote to File Jacket"
+      subtitle="Freezes this chat confirmation into an auditable registry folio with a SHA-256 integrity hash"
+      footer={
+        <>
+          <button type="button" className="btn-ghost" onClick={onClose}>Cancel</button>
+          <button type="button" className="btn-primary" disabled={busy || !folderId || !title.trim()} onClick={() => void promote()}>
+            <IcSeal size={14} /> {busy ? 'Freezing…' : 'Freeze & stamp folio'}
+          </button>
+        </>
+      }
+    >
+      <div className="space-y-3">
+        <div className="rounded-[12px] border border-line bg-surface-elevated/60 p-3 text-[12.5px]">
+          <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-pine-700 mb-1">
+            {msg.senderDeparted ? 'Former staff' : msg.senderName} · {channel.name}
+          </p>
+          <p className="text-ink leading-relaxed whitespace-pre-wrap">{msg.body}</p>
+        </div>
+        <Field label="Folio annex title" req>
+          <input className="input" value={title} onChange={(e) => setTitle(e.target.value)} />
+        </Field>
+        <Field label="Destination Registry Folder" req>
+          {folders.length === 0 ? (
+            <p className="text-[12px] text-clay-700">Create a Registry Folder in Documents → Folders &amp; jackets first.</p>
+          ) : (
+            <select className="input" value={folderId} onChange={(e) => setFolderId(e.target.value)}>
+              {folders.map((f) => (
+                <option key={f.id} value={f.id}>{f.fileCode} · {f.title} ({f.volume})</option>
+              ))}
+            </select>
+          )}
+        </Field>
       </div>
     </Modal>
   );

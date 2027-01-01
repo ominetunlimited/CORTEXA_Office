@@ -102,9 +102,9 @@ export const ACCESS_MODULES: Record<AccessModuleKey, AccessModuleMeta> = {
     shortLabel: 'Admin',
     route: 'admin',
     description: 'User provisioning, role permissions, offboarding, access tokens, and audit logs.',
-    allowedRoles: ['Super Admin', 'Organisation Admin'],
+    allowedRoles: ['Super Admin', 'Organisation Admin', 'Executive'],
     titleKeywords: ['system admin', 'organisation admin', 'executive director'],
-    rolesSummary: 'Super Administrators and Organisation Administrators only',
+    rolesSummary: 'Super Administrators, Organisation Administrators, and Executives',
   },
   reports: {
     key: 'reports',

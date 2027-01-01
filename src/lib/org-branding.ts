@@ -268,3 +268,12 @@ export function clearOrgBranding(): void {
 export function brandInitials(name: string): string {
   return (name.trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join('') || 'CX').toUpperCase();
 }
+
+/** Single source of truth for the active organisation logo across header, desks, jackets, and issued PDFs. */
+export function resolveOrgLogo(org?: { logoUrl?: string | null } | null): string {
+  const b = loadOrgBranding();
+  if (b.logo && isSafeImg(b.logo)) return b.logo;
+  if (org?.logoUrl && isSafeImg(org.logoUrl)) return org.logoUrl;
+  return '';
+}
+

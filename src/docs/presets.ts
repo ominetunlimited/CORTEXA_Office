@@ -37,4 +37,72 @@ export const PRESETS: Partial<Record<DocKind, Preset>> = {
     subject: 'Referral for review',
     body: ['Dear Colleague,', 'Thank you for seeing this patient. The presenting problem, relevant findings and current treatment are summarised below.', 'Please advise on further management.'],
   },
+  invitation: {
+    facts: ['Event / Occasion', 'Date & Day', 'Time', 'Venue / Link', 'Dress code', 'RSVP contact & deadline'],
+    subject: 'Formal invitation',
+    body: ['Dear Sir / Madam,', 'We have the honour to invite you to the occasion detailed above.', 'Your presence and contributions will be greatly valued. Please confirm your attendance by the RSVP date indicated above.'],
+  },
+  memo: {
+    facts: ['Department / Unit', 'Through', 'Classification', 'Action required'],
+    subject: 'Official memorandum',
+    body: ['This memorandum brings to your attention the matter outlined above for your information and necessary action.', 'Kindly revert with your comments or confirmation on or before the stated deadline.'],
+  },
+  circular: {
+    facts: ['Distribution', 'Effective date', 'Supersedes', 'Responsible office'],
+    subject: 'Official circular notice',
+    body: ['All heads of department, units and staff are hereby informed of the directive set out above.', 'Please ensure prompt compliance and circulate this notice to all concerned personnel.'],
+  },
+  meeting_notice: {
+    facts: ['Meeting body', 'Date', 'Time', 'Venue / Video link', 'Agenda items'],
+    subject: 'Notice of meeting',
+    body: ['Notice is hereby given that a meeting of the body stated above will hold at the date, time and venue indicated.', 'Kindly review the agenda items in advance and notify the Secretariat if you are unable to attend.'],
+  },
+  press_release: {
+    facts: ['Release timing', 'Media contact', 'Phone / Email', 'Dateline'],
+    subject: 'For immediate release',
+    body: ['Today, the organisation announced the milestone detailed below.', 'Further background information and media enquiries may be directed to the Communications Office listed above.'],
+  },
+  board_resolution: {
+    facts: ['Meeting reference', 'Date adopted', 'Proposed by', 'Seconded by', 'Vote / Quorum'],
+    subject: 'Certified extract of resolution',
+    body: ['At a duly convened meeting with a quorum present, it was resolved as follows:', '[State the operative resolution clearly here.]', 'Certified a true extract from the approved minutes.'],
+  },
+  tender_notice: {
+    facts: ['Lot / Package', 'Submission deadline', 'Opening venue', 'Bid validity', 'Enquiry email'],
+    subject: 'Invitation to tender / request for proposal',
+    body: ['Suitably qualified firms and suppliers are invited to submit sealed proposals for the requirement described above.', 'Submissions received after the closing date and time will not be opened.'],
+  },
+  contract_award: {
+    facts: ['Tender reference', 'Contract sum', 'Completion period', 'Performance bond', 'Acceptance deadline'],
+    subject: 'Notification of contract award',
+    body: ['Following evaluation of your submission, we are pleased to notify you of the award of the above contract.', 'Please confirm acceptance in writing and submit the required compliance documents within the specified period.'],
+  },
+  nda: {
+    facts: ['Purpose', 'Effective date', 'Duration', 'Governing jurisdiction'],
+    subject: 'Non-disclosure & confidentiality undertaking',
+    signoffs: ['For our organisation', 'For the counterparty', 'Witness'],
+    body: ['The receiving party undertakes to keep strictly confidential all non-public information disclosed for the purpose stated above and to use it solely for that purpose.'],
+  },
+  clearance_letter: {
+    facts: ['ID / Staff / File no.', 'Department / Unit', 'Effective date', 'Items verified'],
+    subject: 'Clearance confirmation',
+    signoffs: ['Department head', 'Stores / Assets', 'Finance / Bursary', 'Final clearance'],
+    body: ['This confirms that the person named above has settled all outstanding obligations and handed over institutional assets under their custody.'],
+  },
+  reference_letter: {
+    facts: ['Relationship / Capacity', 'Period known', 'Position / Role held'],
+    subject: 'Letter of recommendation',
+    body: ['To whom it may concern,', 'I write to recommend the individual named above based on our direct working relationship during the period indicated.', 'They consistently demonstrated integrity, diligence and professionalism, and I commend them to you without hesitation.'],
+  },
+  quality_form: {
+    facts: ['Batch / PO no.', 'Inspection date', 'Inspector', 'Result (Pass / Hold / Reject)', 'Corrective action'],
+    subject: 'Quality & goods inspection record',
+    signoffs: ['Inspected by', 'Quality assurance', 'Receiving officer'],
+    body: ['Summary of physical condition, quantity verification and specification compliance observed during inspection.'],
+  },
+  discharge_summary: {
+    facts: ['Hospital / File no.', 'Date admitted', 'Date discharged', 'Attending clinician', 'Follow-up date'],
+    subject: 'Clinical discharge summary',
+    body: ['Summary of presenting condition, key interventions, discharge medications and follow-up instructions. For a licensed clinician to complete and verify.'],
+  },
 };

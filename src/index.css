@@ -433,6 +433,10 @@ html, body, #root {
   height: 100%;
 }
 
+html, body {
+  overflow-x: clip;
+}
+
 body {
   background-color: var(--cx-bg);
   color: var(--cx-ink);

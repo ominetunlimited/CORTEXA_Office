@@ -41,6 +41,7 @@ import { resumeNativePush, disableNativePush, nativePushSupported, OPEN_NOTIFICA
 import { bundledSector, sectorForOrgType, type SectorConfig } from './sectors';
 import { evictUserFromAllChatSpaces, countUserChatMemberships } from './chat-service';
 import { getActiveTokensForUser } from './access-control';
+import { loadOrgBranding, saveOrgBranding } from './org-branding';
 
 /* Remember a notification link (/?n=<id>) from an email or push alert until the person is signed in. */
 const PENDING_NOTIFICATION = 'cortexa.open-notification';
@@ -96,7 +97,7 @@ export type Capability =
 const CAPS: Record<Role, Capability[]> = {
   'Super Admin': ['register', 'create', 'assign', 'approve', 'archive', 'manageUsers', 'manageOrg', 'viewAudit', 'manageDept', 'respond', 'finance', 'announce', 'approveLoans'],
   'Organisation Admin': ['register', 'create', 'assign', 'approve', 'archive', 'manageUsers', 'manageOrg', 'viewAudit', 'manageDept', 'respond', 'finance', 'announce', 'approveLoans'],
-  Executive: ['register', 'create', 'assign', 'approve', 'archive', 'respond', 'finance', 'announce'],
+  Executive: ['register', 'create', 'assign', 'approve', 'archive', 'manageUsers', 'manageOrg', 'viewAudit', 'manageDept', 'respond', 'finance', 'announce', 'approveLoans'],
   Secretary: ['register', 'create', 'assign', 'respond', 'approveLoans'],
   'Records Officer': ['register', 'create', 'archive', 'respond', 'approveLoans'],
   'Department Head': ['register', 'create', 'assign', 'approve', 'respond', 'finance'],
@@ -2262,7 +2263,23 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         const r = await queueChange('task.create', taskCreateArgs(input), `Create task: ${input.title}`, 'Task created');
         if (!r.ok) return null;
         const t = dbRef.current.tasks;
-        return (r.serverId ? t.find((x) => x.id === r.serverId) : undefined) ?? t.find((x) => x.syncState === 'pending' && x.title === input.title) ?? null;
+        const found = (r.serverId ? t.find((x) => x.id === r.serverId) : undefined) ?? t.find((x) => x.syncState === 'pending' && x.title === input.title);
+        if (found) return found;
+        return {
+          id: r.serverId ?? uid('tsk'),
+          orgId: me!.orgId,
+          ref: 'TSK/SYNC',
+          title: input.title,
+          description: input.description ?? '',
+          assigneeId: input.assigneeId,
+          createdById: me!.id,
+          departmentId: input.departmentId,
+          priority: input.priority ?? 'Routine',
+          dueDate: input.dueDate,
+          status: 'Not Started' as TaskItem['status'],
+          archived: false,
+          createdAt: new Date().toISOString(),
+        };
       })();
     }
     let created: TaskItem | null = null;
@@ -3555,7 +3572,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       if (!o) return;
       if (patch.primary !== undefined || patch.secondary !== undefined) o.brand = { ...o.brand, ...patch };
       if (patch.website !== undefined) o.website = patch.website;
-      if (patch.logoUrl !== undefined) o.logoUrl = patch.logoUrl;
+      if (patch.logoUrl !== undefined) {
+        o.logoUrl = patch.logoUrl;
+        const curBrand = loadOrgBranding();
+        saveOrgBranding({ ...curBrand, name: curBrand.name || o.name, logo: patch.logoUrl || '' });
+      }
       if (patch.currency !== undefined) o.currency = patch.currency;
       audit(dd, 'Updated organisation branding', 'organisation', o.name, o.id);
     });

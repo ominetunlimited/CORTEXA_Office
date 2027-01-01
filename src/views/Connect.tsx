@@ -10,6 +10,8 @@ import { loadChatState, getUnreadCount } from '../lib/chat-service';
 import type { Action, ActionStatus, Decision, EntryKind, Home, Item, Marks, Visibility, Workspace } from '../lib/connect-service';
 import type { Result } from '../lib/identity';
 import { KINDS, KIND_LABEL, Thread, VisibilityFields, nameOf, when, type ViewProps } from './ConnectThread';
+import { ConnectNetworkPanels, type ConnectNetworkTab } from '../components/ConnectNetworkPanels';
+import { ConnectLocalWorkspaces } from '../components/ConnectLocalWorkspaces';
 
 /* The viewer brings the PDF and Word renderers with it, so it is fetched only when a file is opened. */
 const ConnectViewer = lazy(() => import('./ConnectViewer'));
@@ -47,6 +49,7 @@ export function Connect({ standalone = false }: { standalone?: boolean }) {
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   const [creating, setCreating] = useState(false);
+  const [netTab, setNetTab] = useState<'rooms' | ConnectNetworkTab>('rooms');
 
   const load = useCallback(async () => {
     if (!backend) return;
@@ -89,9 +92,26 @@ export function Connect({ standalone = false }: { standalone?: boolean }) {
           </button>
         </PageHead>
 
+        <Tabs
+          active={netTab}
+          onChange={(t) => setNetTab(t as 'rooms' | ConnectNetworkTab)}
+          tabs={[
+            { id: 'rooms', label: 'Partner rooms' },
+            { id: 'directory', label: 'Verified directory' },
+            { id: 'intake', label: 'Intake receipts' },
+            { id: 'bids', label: 'Sealed bids' },
+          ]}
+        />
+
+        {netTab !== 'rooms' ? (
+          <ConnectNetworkPanels active={netTab} />
+        ) : (
+          <>
         <div className="rounded-[12px] border border-line bg-surface-elevated/60 px-4 py-3 text-[12.5px] text-ink-soft leading-relaxed">
-          Showing your active partner channels stored locally in this demo workspace. Cross-organisation live file syncing and external invitations require a signed-in backend server workspace.
+          Create scoped external collaboration workspaces below, share non-restricted vault records, record review minutes, and track partner actions. Cross-organisation live email invitations require your signed-in backend server workspace.
         </div>
+
+        <ConnectLocalWorkspaces />
 
         {connectRooms.length === 0 ? (
           <div className="card">
@@ -138,6 +158,8 @@ export function Connect({ standalone = false }: { standalone?: boolean }) {
             })}
           </div>
         )}
+          </>
+        )}
       </div>
     );
   }
@@ -150,6 +172,20 @@ export function Connect({ standalone = false }: { standalone?: boolean }) {
           <button className="btn-ghost" onClick={() => void load()}>Refresh</button>
           {list?.can_create && <button className="btn-primary" onClick={() => setCreating(true)}>New workspace</button>}
         </PageHead>
+        <div className="mb-4">
+          <Tabs
+            active={netTab}
+            onChange={(t) => setNetTab(t as 'rooms' | ConnectNetworkTab)}
+            tabs={[
+              { id: 'rooms', label: 'Partner workspaces' },
+              { id: 'directory', label: 'Verified directory' },
+              { id: 'intake', label: 'Intake receipts' },
+              { id: 'bids', label: 'Sealed bids' },
+            ]}
+          />
+        </div>
+        {netTab !== 'rooms' ? <ConnectNetworkPanels active={netTab} /> : (
+          <>
         {err && <p role="alert" className="mb-3 rounded-lg border border-line bg-paper px-3 py-2 text-[13px] text-clay-700">{err}</p>}
         {!list && !err && <TableSkeleton rows={4} cols={4} />}
         {list?.needs_plan && <p role="note" className="mb-3 rounded-lg border border-line bg-paper px-3 py-2 text-[12.5px] text-ink-soft">Opening a new workspace needs a paid plan or the free trial (Workspace settings, then Plan). Joining a workspace you are invited to is free.</p>}
@@ -189,6 +225,8 @@ export function Connect({ standalone = false }: { standalone?: boolean }) {
               </button>
             ))}
           </div>
+        )}
+          </>
         )}
         <CreateModal open={creating} onClose={() => setCreating(false)} onCreate={async (title, purpose) => {
           const r = await cn.create(orgId!, title, purpose);

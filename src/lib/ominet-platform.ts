@@ -1,4 +1,4 @@
-import { STUDIO_ASSETS } from './studio-assets';
+import { BLOG_SEED_VERSION, FULL_FEATURE_BLOG_POSTS } from './ominet-blog-seed';
 
 /* ==========================================================================
    OMINET DIGITAL — PLATFORM ADMIN CENTRE DATA STORE
@@ -34,6 +34,17 @@ export interface PlatformTenant {
   createdAt: string;
 }
 
+export const PRIMARY_OWNER_EMAILS = ['ominet2031@gmail.com', 'ominet@live.com'] as const;
+
+export function normalizeEmail(email?: string | null): string {
+  return (email ?? '').trim().toLowerCase();
+}
+
+export function isPrimaryOwnerEmail(email?: string | null): boolean {
+  const e = normalizeEmail(email);
+  return e.length > 0 && (PRIMARY_OWNER_EMAILS as readonly string[]).includes(e);
+}
+
 export interface PlatformOperator {
   id: string;
   name: string;
@@ -43,6 +54,8 @@ export interface PlatformOperator {
   canManageTenants: boolean;
   canManageTokens: boolean;
   active: boolean;
+  isPrimaryOwner?: boolean;
+  addedBy?: string;
   addedAt: string;
 }
 
@@ -154,6 +167,86 @@ export interface PublicCatalog {
   updatedAt: string;
 }
 
+export type InvoiceStatus = 'Paid' | 'Pending' | 'Overdue';
+export type TicketStatus = 'Open' | 'In Progress' | 'Resolved';
+export type TicketPriority = 'Normal' | 'High' | 'Urgent';
+export type BroadcastSeverity = 'info' | 'success' | 'warning';
+
+export interface PlatformInvoice {
+  id: string;
+  number: string;
+  tenantId: string;
+  tenantName: string;
+  plan: string;
+  amount: number;
+  currency: CurrencyCode;
+  status: InvoiceStatus;
+  issuedAt: string;
+  dueAt: string;
+  paidAt?: string;
+  note?: string;
+}
+
+export interface PlatformSupportTicket {
+  id: string;
+  ref: string;
+  tenantName: string;
+  requesterEmail: string;
+  subject: string;
+  message: string;
+  priority: TicketPriority;
+  status: TicketStatus;
+  replyNote?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PlatformBroadcast {
+  id: string;
+  title: string;
+  message: string;
+  severity: BroadcastSeverity;
+  active: boolean;
+  audience: 'All organisations' | 'Active paid plans' | 'Trial workspaces';
+  createdBy: string;
+  createdAt: string;
+}
+
+export interface PlatformApiKey {
+  id: string;
+  label: string;
+  prefix: string; // Masked preview only — never stores real live secret keys
+  scopes: string[];
+  ownerEmail: string;
+  active: boolean;
+  createdAt: string;
+  lastUsedAt?: string;
+}
+
+export interface PlatformWebhook {
+  id: string;
+  url: string;
+  events: string[];
+  active: boolean;
+  lastStatus?: string;
+  createdAt: string;
+}
+
+export interface PlatformSettings {
+  platformName: string;
+  supportEmail: string;
+  defaultCountry: string;
+  defaultTrialDays: number;
+  defaultCurrency: CurrencyCode;
+  backupPolicyNote: string;
+  maintenanceMode: boolean;
+  publicBlogEnabled: boolean;
+  allowSelfSignup: boolean;
+  seoTitle: string;
+  seoDescription: string;
+  primaryDomain: string;
+}
+
 export interface OminetPlatformState {
   tenants: PlatformTenant[];
   operators: PlatformOperator[];
@@ -163,10 +256,18 @@ export interface OminetPlatformState {
   payments: PaymentConfig;
   features: FeatureFlag[];
   blog: BlogPost[];
+  invoices: PlatformInvoice[];
+  supportTickets: PlatformSupportTicket[];
+  broadcasts: PlatformBroadcast[];
+  apiKeys: PlatformApiKey[];
+  webhooks: PlatformWebhook[];
+  settings: PlatformSettings;
+  blogSeedVersion?: number;
 }
 
 const KEY = 'cortexa.ominet.platform.v1';
 const PUBLIC_CATALOG_KEY = 'cortexa.ominet.public-catalog.v1';
+const ALLOWLIST_KEY = 'cortexa.ominet.allowlist.v1';
 export const OMINET_EVENT = 'cortexa:ominet-platform-changed';
 
 function emit() {
@@ -258,37 +359,30 @@ const DEFAULT_STATE: OminetPlatformState = {
   ],
   operators: [
     {
-      id: 'op_1',
-      name: 'Omini Nfawa',
-      email: 'omini@ominet.digital',
+      id: 'op_owner_gmail',
+      name: 'Ominet Owner (Primary)',
+      email: 'ominet2031@gmail.com',
       role: 'Platform Owner',
       canViewCharts: true,
       canManageTenants: true,
       canManageTokens: true,
       active: true,
+      isPrimaryOwner: true,
+      addedBy: 'System',
       addedAt: '2026-01-10',
     },
     {
-      id: 'op_2',
-      name: 'Kemi Adeosun',
-      email: 'security@ominet.digital',
-      role: 'Security Auditor',
-      canViewCharts: true,
-      canManageTenants: false,
-      canManageTokens: true,
-      active: true,
-      addedAt: '2026-04-05',
-    },
-    {
-      id: 'op_3',
-      name: 'Ibrahim Musa',
-      email: 'onboarding@ominet.digital',
-      role: 'Onboarding Lead',
+      id: 'op_owner_live',
+      name: 'Ominet Owner (Live)',
+      email: 'ominet@live.com',
+      role: 'Platform Owner',
       canViewCharts: true,
       canManageTenants: true,
-      canManageTokens: false,
+      canManageTokens: true,
       active: true,
-      addedAt: '2026-08-12',
+      isPrimaryOwner: true,
+      addedBy: 'System',
+      addedAt: '2026-01-10',
     },
   ],
   policies: {
@@ -408,53 +502,124 @@ const DEFAULT_STATE: OminetPlatformState = {
     { id: 'ft_11', key: 'org_branding', name: 'Custom Org Branding & Hero', area: 'Identity', description: 'Cropped logo uploads, custom Clarity First hero colour, and placements.', status: 'enabled', rolloutPercent: 100 },
     { id: 'ft_12', key: 'sovereign_audit', name: 'Sovereign Audit & Retention', area: 'Governance', description: 'Long-term immutable audit exports and jurisdictional holds.', status: 'plan-gated', rolloutPercent: 100 },
   ],
-  blog: [
+  blog: FULL_FEATURE_BLOG_POSTS,
+  blogSeedVersion: BLOG_SEED_VERSION,
+  invoices: [
     {
-      id: 'post_1',
-      title: 'Introducing Design Direction 03 & Four Working Atmospheres',
-      slug: 'design-direction-03-working-atmospheres',
-      category: 'Product Update',
-      author: 'Ominet Digital Team',
-      excerpt: 'CORTEXA Office now pairs Dark Ash, Clear White, Warm Paper, and Soft Contrast with independent eye-friendly reading modes for long documents.',
-      body: 'We rebuilt the entire workspace interface from the ground up so public institutions, private firms, and hybrid teams can work for hours with clarity and zero clutter.\n\nEvery organisation can now upload and crop its official logo, choose strategic placements across the home page, sign-in screen, header, lock screen, and compiled reports, and customise the colour of its Clarity First home command panel.\n\nAll updates also ship with our unified Ominet Digital icon system and responsive mobile thumb-zone navigation.',
-      coverImage: STUDIO_ASSETS.civicWorkspace,
-      status: 'published',
-      featured: true,
-      readMinutes: 3,
-      publishedAt: '2026-12-28',
-      updatedAt: new Date().toISOString(),
+      id: 'inv_001',
+      number: 'OMN-2026-0101',
+      tenantId: 'org_demo',
+      tenantName: 'Meridian Civic Foundation',
+      plan: 'Enterprise',
+      amount: 145000,
+      currency: 'NGN',
+      status: 'Paid',
+      issuedAt: '2026-12-01',
+      dueAt: '2026-12-15',
+      paidAt: '2026-12-04',
+      note: 'Bank transfer reconciled',
     },
     {
-      id: 'post_2',
-      title: 'Office Chat, CORTEXA Connect & Automatic Offboarding Eviction',
-      slug: 'office-chat-connect-offboarding',
-      category: 'Security',
-      author: 'Kemi Adeosun',
-      excerpt: 'Staff communicate inside workspace channels and cross-organisation Connect rooms—and are removed instantly the moment they are offboarded.',
-      body: 'Internal office communication should never leak through personal messaging apps. With Office Chat built directly into CORTEXA Office, departments and project groups collaborate inside the same governed workspace.\n\nWhen an administrator suspends or offboards a staff member, our security layer immediately removes them from every chat channel and Connect room and revokes any active access tokens.',
-      coverImage: STUDIO_ASSETS.hybridOffice,
-      status: 'published',
-      featured: false,
-      readMinutes: 4,
-      publishedAt: '2026-12-24',
-      updatedAt: new Date().toISOString(),
+      id: 'inv_002',
+      number: 'OMN-2026-0102',
+      tenantId: 'ten_min_health',
+      tenantName: 'Cross River Ministry of Health',
+      plan: 'Sovereign',
+      amount: 420000,
+      currency: 'NGN',
+      status: 'Paid',
+      issuedAt: '2026-12-01',
+      dueAt: '2026-12-30',
+      paidAt: '2026-12-11',
     },
     {
-      id: 'post_3',
-      title: 'Universal Report Schemas & Live Multi-Period Compilation',
-      slug: 'universal-report-schemas',
-      category: 'Guide',
-      author: 'Omini Nfawa',
-      excerpt: 'Model minutes, monthly briefs, quarterly narratives, annual reviews, or any institutional report once—and compile real workspace figures in seconds.',
-      body: 'Every organisation reports differently. Ministries need statutory briefs and minutes; clinics track ward activity; NGOs prepare donor narratives. Our new Report Schema Engine adapts to your structure instead of forcing rigid templates.\n\nCombine it with the Adaptive Finance Ledger and interactive Charts Studio to move seamlessly from daily records to approved, branded executive reports.',
-      coverImage: STUDIO_ASSETS.zenLibrary,
-      status: 'published',
-      featured: false,
-      readMinutes: 3,
-      publishedAt: '2026-12-19',
-      updatedAt: new Date().toISOString(),
+      id: 'inv_003',
+      number: 'OMN-2026-0103',
+      tenantId: 'ten_apex_mfg',
+      tenantName: 'Apex Industrial Works Ltd',
+      plan: 'Growth',
+      amount: 45000,
+      currency: 'NGN',
+      status: 'Pending',
+      issuedAt: '2026-12-15',
+      dueAt: '2027-01-10',
     },
   ],
+  supportTickets: [
+    {
+      id: 'tkt_1',
+      ref: 'SUP-2026-014',
+      tenantName: 'Cedar Valley Specialist Hospital',
+      requesterEmail: 'director@cedarvalley.example',
+      subject: 'Requesting custom ward report schema review',
+      message: 'We would like assistance mapping our weekly ward census template into the Universal Report Schema Engine.',
+      priority: 'Normal',
+      status: 'Open',
+      createdAt: '2026-12-27',
+      updatedAt: '2026-12-27',
+    },
+    {
+      id: 'tkt_2',
+      ref: 'SUP-2026-015',
+      tenantName: 'Savanna Polytechnic & College',
+      requesterEmail: 'registrar@savannapoly.example',
+      subject: 'Adding custom crest to landscape certificates',
+      message: 'Confirmed org logo now displays correctly across portrait and landscape A4 certificates.',
+      priority: 'Normal',
+      status: 'Resolved',
+      replyNote: 'Resolved with unified branding engine update.',
+      createdAt: '2026-12-20',
+      updatedAt: '2026-12-23',
+    },
+  ],
+  broadcasts: [
+    {
+      id: 'brd_1',
+      title: 'Full Feature Guide & Blog now live',
+      message: 'Explore our updated Blog & Feature Guide covering all CORTEXA Office modules, from Issue Documents and Enterprise Operations to Cloud Storage and offline snapshots.',
+      severity: 'info',
+      active: true,
+      audience: 'All organisations',
+      createdBy: 'ominet2031@gmail.com',
+      createdAt: '2026-12-30',
+    },
+  ],
+  apiKeys: [
+    {
+      id: 'ak_1',
+      label: 'Registry Sync Read-Only (preview)',
+      prefix: 'omx_live_••••7a2c',
+      scopes: ['registry:read', 'reports:read'],
+      ownerEmail: 'ominet2031@gmail.com',
+      active: true,
+      createdAt: '2026-11-15',
+      lastUsedAt: '2026-12-29',
+    },
+  ],
+  webhooks: [
+    {
+      id: 'wh_1',
+      url: 'https://hooks.example.org/cortexa-audit',
+      events: ['tenant.provisioned', 'certificate.issued', 'ticket.created'],
+      active: false,
+      lastStatus: 'Pending live endpoint configuration',
+      createdAt: '2026-12-01',
+    },
+  ],
+  settings: {
+    platformName: 'CORTEXA Office by Ominet Digital',
+    supportEmail: 'ominet2031@gmail.com',
+    defaultCountry: 'NG',
+    defaultTrialDays: 14,
+    defaultCurrency: 'NGN',
+    backupPolicyNote: 'Nightly automated repo backup is currently paused while the repository is public. Move backups to a private repository or private object bucket before production launch.',
+    maintenanceMode: false,
+    publicBlogEnabled: true,
+    allowSelfSignup: true,
+    seoTitle: 'CORTEXA Office — Unified Digital Registry, Office Suite & Governance',
+    seoDescription: 'Manage documents, correspondence, certificates, approvals, contracts, projects, procurement, HR, finance, chat, and cloud storage in one secure workspace.',
+    primaryDomain: 'app.cortexaoffice.com',
+  },
 };
 
 export const PLAN_CATALOG: { tier: PlanTier; seats: string; storage: string; highlights: string }[] = [
@@ -540,28 +705,133 @@ async function getOrCreatePlatformKey(): Promise<CryptoKey | null> {
   }
 }
 
+function ensurePrimaryOwners(list: PlatformOperator[]): PlatformOperator[] {
+  const byEmail = new Map<string, PlatformOperator>();
+  for (const op of list) {
+    const em = normalizeEmail(op.email);
+    if (!em) continue;
+    byEmail.set(em, {
+      ...op,
+      email: em,
+      isPrimaryOwner: isPrimaryOwnerEmail(em) ? true : op.isPrimaryOwner,
+    });
+  }
+  for (const ownerEmail of PRIMARY_OWNER_EMAILS) {
+    const existing = byEmail.get(ownerEmail);
+    if (existing) {
+      byEmail.set(ownerEmail, {
+        ...existing,
+        email: ownerEmail,
+        role: 'Platform Owner',
+        canViewCharts: true,
+        canManageTenants: true,
+        canManageTokens: true,
+        active: true,
+        isPrimaryOwner: true,
+      });
+    } else {
+      byEmail.set(ownerEmail, {
+        id: ownerEmail === 'ominet2031@gmail.com' ? 'op_owner_gmail' : 'op_owner_live',
+        name: ownerEmail === 'ominet2031@gmail.com' ? 'Ominet Owner (Primary)' : 'Ominet Owner (Live)',
+        email: ownerEmail,
+        role: 'Platform Owner',
+        canViewCharts: true,
+        canManageTenants: true,
+        canManageTokens: true,
+        active: true,
+        isPrimaryOwner: true,
+        addedBy: 'System',
+        addedAt: '2026-01-10',
+      });
+    }
+  }
+  return Array.from(byEmail.values()).sort((a, b) => Number(Boolean(b.isPrimaryOwner)) - Number(Boolean(a.isPrimaryOwner)));
+}
+
+function mergeSeedBlogPosts(existing: BlogPost[], prevVersion?: number): BlogPost[] {
+  if ((prevVersion ?? 0) >= BLOG_SEED_VERSION) return existing;
+  const seen = new Set(existing.map((p) => p.slug));
+  const additions = FULL_FEATURE_BLOG_POSTS.filter((p) => !seen.has(p.slug));
+  return [...additions, ...existing];
+}
+
 function normalizeState(parsed: Partial<OminetPlatformState> | null | undefined): OminetPlatformState {
   if (!parsed) return DEFAULT_STATE;
+  const rawOps = parsed.operators?.length ? parsed.operators : DEFAULT_STATE.operators;
+  // Remove legacy placeholder demo operators unless explicitly kept; keep primary owners always.
+  const filteredOps = rawOps.filter((op) => {
+    const em = normalizeEmail(op.email);
+    if (isPrimaryOwnerEmail(em)) return true;
+    // Drop old default seed emails automatically when migrating from v1
+    return !['omini@ominet.digital', 'security@ominet.digital', 'onboarding@ominet.digital'].includes(em);
+  });
+  const baseBlog = Array.isArray(parsed.blog) ? parsed.blog : DEFAULT_STATE.blog;
   return {
     tenants: parsed.tenants?.length ? parsed.tenants : DEFAULT_STATE.tenants,
-    operators: parsed.operators?.length ? parsed.operators : DEFAULT_STATE.operators,
+    operators: ensurePrimaryOwners(filteredOps),
     policies: { ...DEFAULT_STATE.policies, ...(parsed.policies ?? {}) },
     audit: parsed.audit?.length ? parsed.audit : DEFAULT_STATE.audit,
     plans: parsed.plans?.length ? parsed.plans : DEFAULT_STATE.plans,
     payments: parsed.payments ? { ...DEFAULT_STATE.payments, ...parsed.payments, bankDetails: { ...DEFAULT_STATE.payments.bankDetails, ...(parsed.payments.bankDetails ?? {}) } } : DEFAULT_STATE.payments,
     features: parsed.features?.length ? parsed.features : DEFAULT_STATE.features,
-    blog: Array.isArray(parsed.blog) ? parsed.blog : DEFAULT_STATE.blog,
+    blog: mergeSeedBlogPosts(baseBlog, parsed.blogSeedVersion),
+    blogSeedVersion: BLOG_SEED_VERSION,
+    invoices: Array.isArray(parsed.invoices) ? parsed.invoices : DEFAULT_STATE.invoices,
+    supportTickets: Array.isArray(parsed.supportTickets) ? parsed.supportTickets : DEFAULT_STATE.supportTickets,
+    broadcasts: Array.isArray(parsed.broadcasts) ? parsed.broadcasts : DEFAULT_STATE.broadcasts,
+    apiKeys: Array.isArray(parsed.apiKeys) ? parsed.apiKeys : DEFAULT_STATE.apiKeys,
+    webhooks: Array.isArray(parsed.webhooks) ? parsed.webhooks : DEFAULT_STATE.webhooks,
+    settings: { ...DEFAULT_STATE.settings, ...(parsed.settings ?? {}) },
   };
 }
 
-/** Publishes ONLY non-sensitive public data (active plans & published blog posts) so Welcome.tsx stays live without exposing the encrypted vault. */
-export function syncPublicCatalog(state: OminetPlatformState): void {
+/** Syncs ONLY normalized active owner/admin email strings for fast UI gating without exposing vault data. */
+export function syncAllowlistMirror(state: OminetPlatformState): void {
   try {
-    const pub: PublicCatalog = {
+    const emails = Array.from(new Set([
+      ...PRIMARY_OWNER_EMAILS,
+      ...state.operators.filter((o) => o.active).map((o) => normalizeEmail(o.email)).filter(Boolean),
+    ]));
+    localStorage.setItem(ALLOWLIST_KEY, JSON.stringify({ emails, updatedAt: new Date().toISOString() }));
+  } catch { /* ignore */ }
+}
+
+export function getAllowlistEmails(): string[] {
+  const base = new Set<string>(PRIMARY_OWNER_EMAILS);
+  try {
+    const raw = localStorage.getItem(ALLOWLIST_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as { emails?: string[] };
+      (parsed.emails ?? []).forEach((e) => {
+        const n = normalizeEmail(e);
+        if (n) base.add(n);
+      });
+    }
+  } catch { /* ignore */ }
+  return Array.from(base);
+}
+
+/** Single source of truth for Owner Admin Centre access gating. */
+export function canAccessOminetAdmin(email?: string | null, state?: OminetPlatformState): boolean {
+  const em = normalizeEmail(email);
+  if (!em) return false;
+  if (isPrimaryOwnerEmail(em)) return true;
+  if (state) {
+    return state.operators.some((op) => op.active && normalizeEmail(op.email) === em);
+  }
+  return getAllowlistEmails().includes(em);
+}
+
+/** Publishes ONLY non-sensitive public data (active plans & published blog posts) so Welcome.tsx & BlogView stay live without exposing the encrypted vault. */
+export function syncPublicCatalog(state: OminetPlatformState): void {
+  syncAllowlistMirror(state);
+  try {
+    const pub: PublicCatalog & { blogSeedVersion?: number } = {
       plans: state.plans.filter((p) => p.active),
       blog: state.blog.filter((b) => b.status === 'published').sort((a, b) => b.publishedAt.localeCompare(a.publishedAt)),
       currency: state.payments.defaultCurrency,
       updatedAt: new Date().toISOString(),
+      blogSeedVersion: BLOG_SEED_VERSION,
     };
     localStorage.setItem(PUBLIC_CATALOG_KEY, JSON.stringify(pub));
   } catch { /* ignore */ }
@@ -571,10 +841,16 @@ export function loadPublicCatalog(): PublicCatalog {
   try {
     const raw = localStorage.getItem(PUBLIC_CATALOG_KEY);
     if (raw) {
-      const parsed = JSON.parse(raw) as Partial<PublicCatalog>;
+      const parsed = JSON.parse(raw) as Partial<PublicCatalog & { blogSeedVersion?: number }>;
+      const storedBlog = Array.isArray(parsed.blog) ? parsed.blog : [];
+      // Ensure newly seeded feature guides appear even before an owner opens the admin CMS after upgrade
+      const seen = new Set(storedBlog.map((b) => b.slug));
+      const mergedBlog = (parsed.blogSeedVersion ?? 0) < BLOG_SEED_VERSION || storedBlog.length < 4
+        ? [...FULL_FEATURE_BLOG_POSTS.filter((p) => !seen.has(p.slug)), ...storedBlog]
+        : storedBlog;
       return {
         plans: parsed.plans?.length ? parsed.plans : DEFAULT_STATE.plans.filter((p) => p.active),
-        blog: Array.isArray(parsed.blog) ? parsed.blog : DEFAULT_STATE.blog.filter((b) => b.status === 'published'),
+        blog: mergedBlog.sort((a, b) => b.publishedAt.localeCompare(a.publishedAt)),
         currency: parsed.currency ?? DEFAULT_STATE.payments.defaultCurrency,
         updatedAt: parsed.updatedAt ?? new Date().toISOString(),
       };
@@ -582,7 +858,7 @@ export function loadPublicCatalog(): PublicCatalog {
   } catch { /* ignore */ }
   return {
     plans: DEFAULT_STATE.plans.filter((p) => p.active),
-    blog: DEFAULT_STATE.blog.filter((b) => b.status === 'published'),
+    blog: FULL_FEATURE_BLOG_POSTS.filter((b) => b.status === 'published'),
     currency: DEFAULT_STATE.payments.defaultCurrency,
     updatedAt: new Date().toISOString(),
   };

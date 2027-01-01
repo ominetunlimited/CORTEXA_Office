@@ -17,7 +17,11 @@ import { lockoutAfterFailures, type LoginAttemptState } from '../lib/security';
 import {
   OMINET_EVENT,
   PLAN_CATALOG,
+  PRIMARY_OWNER_EMAILS,
   READINESS_QUEUE,
+  canAccessOminetAdmin,
+  isPrimaryOwnerEmail,
+  normalizeEmail,
   loadOminetState,
   loadOminetStateEncrypted,
   saveOminetStateEncrypted,
@@ -41,10 +45,31 @@ import {
   BlogCmsPanel,
 } from '../components/OminetPlatformPanels';
 
+import {
+  InvoicesPanel,
+  SupportBroadcastsPanel,
+  DevelopersPanel,
+  SystemConfigPanel,
+} from '../components/OminetOwnerExtraPanels';
+
 import { STUDIO_ASSETS } from '../lib/studio-assets';
 
 type OfficeSchema = (typeof OFFICE_SCHEMAS)[number];
-type CentreTab = 'overview' | 'tenants' | 'plans' | 'payments' | 'features' | 'blog' | 'schemas' | 'operators' | 'security' | 'readiness';
+type CentreTab =
+  | 'overview'
+  | 'tenants'
+  | 'plans'
+  | 'payments'
+  | 'invoices'
+  | 'features'
+  | 'blog'
+  | 'schemas'
+  | 'operators'
+  | 'support'
+  | 'developers'
+  | 'security'
+  | 'system'
+  | 'readiness';
 const HERO_IMG = STUDIO_ASSETS.quantumHorizon;
 
 export function OminetAdminCentre() {
@@ -161,6 +186,24 @@ export function OminetAdminCentre() {
     return Array.from(map.entries()).map(([posture, count]) => ({ posture, count })).sort((a, b) => b.count - a.count);
   }, [state.tenants]);
 
+  if (!canAccessOminetAdmin(me?.email, state)) {
+    return (
+      <div className="max-w-xl mx-auto py-16 px-5 text-center space-y-4">
+        <div className="w-12 h-12 rounded-2xl bg-clay-100 text-clay-700 grid place-items-center mx-auto">
+          <IcShield size={22} />
+        </div>
+        <h1 className="font-editorial font-medium text-[28px] text-ink">Owner Admin access restricted</h1>
+        <p className="text-[13.5px] text-ink-soft leading-relaxed">
+          Your current email (<strong className="text-ink">{me?.email || 'signed out'}</strong>) is not on the Owner Admin Centre allowlist.
+          Only the primary platform owners ({PRIMARY_OWNER_EMAILS.join(' and ')}) and administrators explicitly added inside Authorised Access may open this console.
+        </p>
+        <button type="button" className="btn-primary" onClick={() => nav({ name: 'dashboard' })}>
+          Return to workspace
+        </button>
+      </div>
+    );
+  }
+
   if (locked) {
     return (
       <OminetVaultLockGate
@@ -215,6 +258,13 @@ export function OminetAdminCentre() {
           <div className="flex flex-wrap items-center gap-2 shrink-0">
             <button
               type="button"
+              onClick={() => nav({ name: 'blog' })}
+              className="h-10 px-3.5 rounded-[11px] border border-white/25 bg-white/10 hover:bg-white/18 text-white text-[12.5px] font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+            >
+              <IcEye size={14} /> View blog
+            </button>
+            <button
+              type="button"
               onClick={() => setLocked(true)}
               className="h-10 px-3.5 rounded-[11px] border border-white/25 bg-white/10 hover:bg-white/18 text-white text-[12.5px] font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors"
             >
@@ -244,13 +294,17 @@ export function OminetAdminCentre() {
         tabs={[
           { id: 'overview', label: 'Overview' },
           { id: 'tenants', label: 'Organisations', count: state.tenants.length },
+          { id: 'operators', label: 'Authorised access', count: state.operators.filter((o) => o.active).length },
           { id: 'plans', label: 'Plans & trials', count: state.plans.length },
           { id: 'payments', label: 'Payments' },
+          { id: 'invoices', label: 'Invoices', count: state.invoices.length },
           { id: 'features', label: 'Features', count: state.features.length },
           { id: 'blog', label: 'Blog & updates', count: state.blog.length },
           { id: 'schemas', label: 'Global schemas', count: OFFICE_SCHEMAS.length + reportSchemas.length + finSchemas.length },
-          { id: 'operators', label: 'Ominet staff', count: state.operators.length },
+          { id: 'support', label: 'Support & notices', count: state.supportTickets.filter((t) => t.status !== 'Resolved').length },
+          { id: 'developers', label: 'API & webhooks' },
           { id: 'security', label: 'Security & tokens', count: activeTokens },
+          { id: 'system', label: 'Settings & backups' },
           { id: 'readiness', label: 'Readiness queue' },
         ]}
       />
@@ -571,88 +625,115 @@ export function OminetAdminCentre() {
         </div>
       )}
 
-      {/* 4. Ominet Digital Staff & Chart Permissions */}
+      {/* 4. Authorised Access & Primary Owners */}
       {tab === 'operators' && (
-        <div className="space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="text-[12.5px] text-ink-soft">
-              Ominet Digital operators managing tenants, platform charts, security audits, and token oversight.
-            </p>
-            <button type="button" className="btn-primary btn-sm" onClick={() => setNewOpOpen(true)}>
-              <IcPlus size={13} /> Add operator
+        <div className="space-y-4">
+          <div className="card p-4 border-pine-600/35 bg-pine-50/35 flex flex-wrap items-center justify-between gap-3">
+            <div className="space-y-0.5 max-w-2xl">
+              <p className="text-[12.5px] font-semibold text-ink">Strict Owner Admin Centre Allowlist</p>
+              <p className="text-[12px] text-ink-soft leading-relaxed">
+                Only emails listed as <strong>Active</strong> here may see or open the Owner Admin Centre.
+                Primary owners (<span className="font-mono text-[11.5px]">{PRIMARY_OWNER_EMAILS.join(', ')}</span>) are permanently locked and cannot be suspended or removed. Add any additional administrator here before granting them access.
+              </p>
+            </div>
+            <button type="button" className="btn-primary btn-sm shrink-0" onClick={() => setNewOpOpen(true)}>
+              <IcPlus size={13} /> Authorise email
             </button>
           </div>
           <div className="card divide-y divide-line-soft overflow-hidden">
-            {state.operators.map((op) => (
-              <div key={op.id} className={cx('p-4 flex flex-wrap items-center gap-3', !op.active && 'opacity-65')}>
-                <Avatar name={op.name} color="#0b8c78" size={34} />
-                <div className="flex-1 min-w-[200px]">
-                  <p className="text-[13.5px] font-semibold text-ink">{op.name} <span className="font-normal text-ink-faint">· {op.role}</span></p>
-                  <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11.5px] text-ink-faint">
-                    <button
-                      type="button"
-                      onClick={() => void copyText(op.email, 'Operator email')}
-                      className="hover:text-pine-600 inline-flex items-center gap-1 cursor-pointer"
-                    >
-                      {op.email} <IcCopy size={10} />
-                    </button>
-                    <span>· Charts: {op.canViewCharts ? 'Yes' : 'No'}</span>
-                    <span>· Tenants: {op.canManageTenants ? 'Yes' : 'No'}</span>
-                    <span>· Tokens: {op.canManageTokens ? 'Yes' : 'No'}</span>
+            {state.operators.map((op) => {
+              const primary = op.isPrimaryOwner || isPrimaryOwnerEmail(op.email);
+              return (
+                <div key={op.id} className={cx('p-4 flex flex-wrap items-center gap-3', !op.active && 'opacity-65')}>
+                  <Avatar name={op.name} color={primary ? '#170f42' : '#0b8c78'} size={34} />
+                  <div className="flex-1 min-w-[200px]">
+                    <p className="text-[13.5px] font-semibold text-ink">
+                      {op.name}{' '}
+                      <span className="font-normal text-ink-faint">· {primary ? 'Primary Owner (Immutable)' : op.role}</span>
+                    </p>
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11.5px] text-ink-faint">
+                      <button
+                        type="button"
+                        onClick={() => void copyText(op.email, 'Admin email')}
+                        className="hover:text-pine-600 inline-flex items-center gap-1 cursor-pointer font-mono"
+                      >
+                        {op.email} <IcCopy size={10} />
+                      </button>
+                      <span>· Charts: {op.canViewCharts ? 'Yes' : 'No'}</span>
+                      <span>· Tenants: {op.canManageTenants ? 'Yes' : 'No'}</span>
+                      <span>· Tokens: {op.canManageTokens ? 'Yes' : 'No'}</span>
+                    </div>
                   </div>
+                  <span className={cx('text-[12px] font-medium', op.active ? 'text-pine-600' : 'text-clay-600')}>
+                    {primary ? 'Protected' : op.active ? 'Active' : 'Revoked'}
+                  </span>
+                  {!primary && (
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <button
+                        type="button"
+                        className="btn-ghost btn-sm"
+                        onClick={() => {
+                          const next = addPlatformAudit(
+                            { ...state, operators: state.operators.map((x) => (x.id === op.id ? { ...x, canViewCharts: !x.canViewCharts } : x)) },
+                            me?.email ?? 'Ominet Owner',
+                            `${op.canViewCharts ? 'Revoked' : 'Granted'} chart analytics access`,
+                            op.email,
+                          );
+                          commit(next, `Chart access updated for ${op.name}`);
+                        }}
+                      >
+                        {op.canViewCharts ? 'Revoke charts' : 'Grant charts'}
+                      </button>
+                      <button
+                        type="button"
+                        className="btn-ghost btn-sm"
+                        onClick={() => {
+                          const next = addPlatformAudit(
+                            { ...state, operators: state.operators.map((x) => (x.id === op.id ? { ...x, canManageTenants: !x.canManageTenants } : x)) },
+                            me?.email ?? 'Ominet Owner',
+                            `${op.canManageTenants ? 'Revoked' : 'Granted'} tenant management`,
+                            op.email,
+                          );
+                          commit(next, `Tenant access updated for ${op.name}`);
+                        }}
+                      >
+                        {op.canManageTenants ? 'Revoke tenants' : 'Grant tenants'}
+                      </button>
+                      <button
+                        type="button"
+                        className={cx('btn-ghost btn-sm', op.active && '!text-clay-600')}
+                        onClick={() => {
+                          const next = addPlatformAudit(
+                            { ...state, operators: state.operators.map((x) => (x.id === op.id ? { ...x, active: !x.active } : x)) },
+                            me?.email ?? 'Ominet Owner',
+                            op.active ? 'Suspended admin access' : 'Restored admin access',
+                            op.email,
+                          );
+                          commit(next, `${op.email} ${op.active ? 'suspended' : 'restored'}`);
+                        }}
+                      >
+                        {op.active ? 'Suspend' : 'Restore'}
+                      </button>
+                      <button
+                        type="button"
+                        className="btn-ghost btn-sm !text-clay-600"
+                        onClick={() => {
+                          const next = addPlatformAudit(
+                            { ...state, operators: state.operators.filter((x) => x.id !== op.id) },
+                            me?.email ?? 'Ominet Owner',
+                            'Removed admin from allowlist',
+                            op.email,
+                          );
+                          commit(next, `${op.email} removed from Owner Admin allowlist`);
+                        }}
+                      >
+                        Remove
+                      </button>
+                    </div>
+                  )}
                 </div>
-                <span className={cx('text-[12px] font-medium', op.active ? 'text-pine-600' : 'text-clay-600')}>
-                  {op.active ? 'Active' : 'Suspended'}
-                </span>
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <button
-                    type="button"
-                    className="btn-ghost btn-sm"
-                    onClick={() => {
-                      const next = addPlatformAudit(
-                        { ...state, operators: state.operators.map((x) => (x.id === op.id ? { ...x, canViewCharts: !x.canViewCharts } : x)) },
-                        me?.name ?? 'Ominet Admin',
-                        `${op.canViewCharts ? 'Revoked' : 'Granted'} chart analytics access`,
-                        op.name,
-                      );
-                      commit(next, `Chart access updated for ${op.name}`);
-                    }}
-                  >
-                    {op.canViewCharts ? 'Revoke charts' : 'Grant charts'}
-                  </button>
-                  <button
-                    type="button"
-                    className="btn-ghost btn-sm"
-                    onClick={() => {
-                      const next = addPlatformAudit(
-                        { ...state, operators: state.operators.map((x) => (x.id === op.id ? { ...x, canManageTenants: !x.canManageTenants } : x)) },
-                        me?.name ?? 'Ominet Admin',
-                        `${op.canManageTenants ? 'Revoked' : 'Granted'} tenant management`,
-                        op.name,
-                      );
-                      commit(next, `Tenant access updated for ${op.name}`);
-                    }}
-                  >
-                    {op.canManageTenants ? 'Revoke tenants' : 'Grant tenants'}
-                  </button>
-                  <button
-                    type="button"
-                    className={cx('btn-ghost btn-sm', op.active && '!text-clay-600')}
-                    onClick={() => {
-                      const next = addPlatformAudit(
-                        { ...state, operators: state.operators.map((x) => (x.id === op.id ? { ...x, active: !x.active } : x)) },
-                        me?.name ?? 'Ominet Admin',
-                        op.active ? 'Suspended operator' : 'Reactivated operator',
-                        op.name,
-                      );
-                      commit(next, `${op.name} ${op.active ? 'suspended' : 'reactivated'}`);
-                    }}
-                  >
-                    {op.active ? 'Suspend' : 'Reactivate'}
-                  </button>
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </div>
       )}
@@ -782,6 +863,35 @@ export function OminetAdminCentre() {
           actorName={me?.name ?? 'Ominet Digital Team'}
           onCommit={commitWithAudit}
         />
+      )}
+
+      {/* 10. Subscriptions & Invoices */}
+      {tab === 'invoices' && (
+        <InvoicesPanel state={state} onCommit={commitWithAudit} />
+      )}
+
+      {/* 11. Support Desk & Platform Broadcasts */}
+      {tab === 'support' && (
+        <SupportBroadcastsPanel
+          state={state}
+          actorEmail={me?.email ?? 'ominet2031@gmail.com'}
+          onCommit={commitWithAudit}
+        />
+      )}
+
+      {/* 12. Developer API Keys & Webhooks */}
+      {tab === 'developers' && (
+        <DevelopersPanel
+          state={state}
+          actorEmail={me?.email ?? 'ominet2031@gmail.com'}
+          onCommit={commitWithAudit}
+          onCopy={(v, l) => void copyText(v, l)}
+        />
+      )}
+
+      {/* 13. System Settings, Domains, SEO & Backups */}
+      {tab === 'system' && (
+        <SystemConfigPanel state={state} onCommit={commitWithAudit} />
       )}
 
       {/* 7. Honest Engineering Readiness Queue */}
@@ -1193,25 +1303,27 @@ function AddOperatorModal({ onClose, onAdd }: { onClose: () => void; onAdd: (op:
   const [canViewCharts, setCanViewCharts] = useState(true);
   const [canManageTenants, setCanManageTenants] = useState(false);
   const [canManageTokens, setCanManageTokens] = useState(false);
+  const cleanEmail = normalizeEmail(email);
+  const validEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail);
 
   return (
     <Modal
       open
       onClose={onClose}
       w="max-w-md"
-      title="Add Ominet Digital operator"
-      subtitle="Assign platform administration and analytics chart permissions."
+      title="Authorise platform admin email"
+      subtitle="Grant an additional email permission to open the Owner Admin Centre."
       footer={
         <>
           <button type="button" className="btn-ghost" onClick={onClose}>Cancel</button>
           <button
             type="button"
             className="btn-primary"
-            disabled={!name.trim() || !email.includes('@')}
+            disabled={!name.trim() || !validEmail}
             onClick={() => onAdd({
               id: `op_${Date.now()}`,
               name: name.trim(),
-              email: email.trim(),
+              email: cleanEmail,
               role,
               canViewCharts,
               canManageTenants,
@@ -1220,14 +1332,14 @@ function AddOperatorModal({ onClose, onAdd }: { onClose: () => void; onAdd: (op:
               addedAt: new Date().toISOString().slice(0, 10),
             })}
           >
-            Add operator
+            Authorise email
           </button>
         </>
       }
     >
       <div className="space-y-3">
         <Field label="Full name" req><input className="input" value={name} onChange={(e) => setName(e.target.value)} /></Field>
-        <Field label="Email" req><input className="input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="name@ominet.digital" /></Field>
+        <Field label="Email address" req hint="They must sign in with this exact email to enter."><input className="input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="colleague@example.com" /></Field>
         <Field label="Operator role">
           <select className="input" value={role} onChange={(e) => setRole(e.target.value as OperatorRole)}>
             <option>Platform Owner</option>

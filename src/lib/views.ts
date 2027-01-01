@@ -38,6 +38,22 @@ const loaders = {
   deadlines: L(() => import('../views/Operations'), 'DeadlinesView'),
   announcements: L(() => import('../views/Operations'), 'AnnouncementsView'),
   assets: L(() => import('../views/Operations'), 'AssetsView'),
+  contracts: L(() => import('../views/EnterpriseSuite'), 'ContractsView'),
+  projects: L(() => import('../views/EnterpriseSuite'), 'ProjectsView'),
+  procurement: L(() => import('../views/EnterpriseSuite'), 'ProcurementView'),
+  hr: L(() => import('../views/EnterpriseSuite'), 'HrAdminView'),
+  cloud: L(() => import('../views/CloudStorageHub'), 'CloudStorageHub'),
+  blog: L(() => import('../views/BlogView'), 'BlogView'),
+  visitors: L(() => import('../views/OfficeOpsSuite'), 'VisitorsView'),
+  inventory: L(() => import('../views/OfficeOpsSuite'), 'InventoryView'),
+  fleet: L(() => import('../views/OfficeOpsSuite'), 'FleetView'),
+  facilities: L(() => import('../views/OfficeOpsSuite'), 'FacilitiesView'),
+  helpdesk: L(() => import('../views/OfficeGovernanceSuite'), 'HelpdeskView'),
+  travel: L(() => import('../views/OfficeGovernanceSuite'), 'TravelView'),
+  compliance: L(() => import('../views/OfficeGovernanceSuite'), 'ComplianceView'),
+  payroll: L(() => import('../views/OfficeGovernanceSuite'), 'PayrollView'),
+  serviceDesk: L(() => import('../views/OfficeGovernanceSuite'), 'ServiceDeskView'),
+  hierarchy: L(() => import('../views/OrgHierarchyView'), 'OrgHierarchyView'),
 } as const;
 
 export type ViewKey = keyof typeof loaders;
@@ -73,6 +89,7 @@ export function viewForRoute(name: Route['name']): ViewKey | null {
     case 'matter': return 'matters';
     case 'meeting': return 'meetings';
     case 'ominet-admin': return 'ominetAdmin';
+    case 'service-desk': return 'serviceDesk';
     default: return (name in loaders ? (name as ViewKey) : null);
   }
 }

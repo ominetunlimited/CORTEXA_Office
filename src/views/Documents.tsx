@@ -2,7 +2,7 @@ import { CommentThread } from '../components/CommentThread';
 import { EDITOR_NAME, editorFor, isNative, SHEET_EXT, SHEET_MIME, WORD_EXT, WORD_MIME } from '../office/format';
 import { ExternalEdit } from '../components/ExternalEdit';
 import { DocumentCloud } from '../components/CloudStorage';
-import React, { useMemo, useState, lazy, Suspense, useRef } from 'react';
+import React, { useEffect, useMemo, useState, lazy, Suspense, useRef } from 'react';
 import { useStore, canSee } from '../lib/store';
 import { IssueDocuments } from '../components/IssueDocuments';
 import { Tabs, PageHead, Chip, EmptyState, Drawer, KV, Avatar, Field, Modal, Confirm, Hi, Seg } from '../components/ui';
@@ -10,16 +10,24 @@ import { MinutingPanel } from './MinutingPanel';
 import { QAHost } from '../components/quick';
 import {
   DOC_CATEGORIES, DOC_STATUS_META, SECURITY_META, SECURITY_LEVELS, APPROVAL_META,
-  type DocumentRecord, type SecurityLevel, type ApprovalState,
+  type DocCategory, type DocumentRecord, type SecurityLevel, type ApprovalState,
 } from '../lib/types';
 import { cx, download, fileSizeLabel, fmtDate, fmtDateTime, relTime } from '../lib/utils';
 import { isDocOffline, saveDocOffline, removeDocOffline } from '../lib/offline';
 import { securityRank } from '../lib/offline-docs';
-import { IcFile, IcSearch, IcPlus, IcDownload, IcPaperclip, IcHistory, IcStamp, IcArchive, IcRestore, IcScan, IcCheck, IcX, IcEdit, IcLock, IcSeal, IcPrinter, IcUsers, IcShield } from '../components/icons';
+import { addFolioToFolder, loadRegistry, REGISTRY_EVENT, type RegistryState } from '../lib/registry-suite';
+import { IcFile, IcSearch, IcPlus, IcDownload, IcPaperclip, IcHistory, IcStamp, IcArchive, IcRestore, IcScan, IcCheck, IcX, IcEdit, IcLock, IcSeal, IcPrinter, IcUsers, IcShield, IcLink } from '../components/icons';
 import { RegistryFolders } from './RegistryFolders';
 
+const resolvePaneFromTab = (tab?: string): 'list' | 'folders' | 'issue' =>
+  tab === 'folders' ? 'folders' : tab === 'issue' ? 'issue' : 'list';
+
 export function Documents() {
-  const [pane, setPane] = useState<'list' | 'folders' | 'issue'>('list');
+  const { route, nav } = useStore();
+  const [pane, setPane] = useState<'list' | 'folders' | 'issue'>(() => resolvePaneFromTab(route.tab));
+  useEffect(() => {
+    setPane(resolvePaneFromTab(route.tab));
+  }, [route.tab]);
   return (
     <div>
       <Tabs
@@ -29,32 +37,77 @@ export function Documents() {
           { id: 'issue', label: 'Issue documents' },
         ]}
         active={pane}
-        onChange={(id) => setPane(id as 'list' | 'folders' | 'issue')}
+        onChange={(id) => {
+          const next = id as 'list' | 'folders' | 'issue';
+          setPane(next);
+          nav({ name: 'documents', tab: next === 'list' ? undefined : next });
+        }}
       />
       <div className="mt-4">
-        {pane === 'folders' ? <RegistryFolders /> : pane === 'issue' ? <IssueDocuments classes={['people', 'academic', 'clinical']} /> : <DocumentsList />}
+        {pane === 'folders' ? <RegistryFolders /> : pane === 'issue' ? <IssueDocuments classes={['people', 'academic', 'clinical', 'finance']} /> : <DocumentsList />}
       </div>
     </div>
   );
 }
 
 function DocumentsList() {
-  const { db, me, users, departments, route, nav, canUser, backend, addDocument } = useStore();
+  const { db, me, users, departments, route, nav, canUser, backend, addDocument, toast } = useStore();
   const [editorId, setEditorId] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);
   const [templates, setTemplates] = useState(false);
   const [readFirst, setReadFirst] = useState(false); // an uploaded PDF opens for reading; new work opens for editing
+  const [newDocCat, setNewDocCat] = useState<DocCategory>('Memo');
+  const [suiteFilter, setSuiteFilter] = useState<'all' | 'word' | 'sheet' | 'pdf'>(() =>
+    route.tab === 'word' || route.tab === 'sheet' || route.tab === 'pdf' ? route.tab : 'all',
+  );
+  useEffect(() => {
+    if (route.tab === 'word' || route.tab === 'sheet' || route.tab === 'pdf') setSuiteFilter(route.tab);
+    else if (!route.tab || route.tab === 'list') setSuiteFilter('all');
+  }, [route.tab]);
   const pdfInput = useRef<HTMLInputElement>(null);
   const openPdf = async (file?: File) => {
     if (!file) return;
-    const made = await addDocument({ title: file.name.replace(/\.pdf$/i, ''), category: 'Other', security: 'Internal', fileName: file.name, file, mime: 'application/pdf', sizeKb: Math.ceil(file.size / 1024) });
-    if (made) { if (backend) { setReadFirst(true); setEditorId(made.id); } else window.alert('The demonstration keeps no file contents. Sign in to your workspace to open PDFs.'); }
+    if (!backend && file.size > 4 * 1024 * 1024) {
+      toast('This PDF is larger than 4 MB. Connect your live workspace to open very large PDFs.', 'error');
+      return;
+    }
+    let editorContent: string | undefined;
+    if (!backend) {
+      try {
+        const [{ toBase64 }] = await Promise.all([import('../office/loadBody')]);
+        const bytes = new Uint8Array(await file.arrayBuffer());
+        editorContent = JSON.stringify({ sourceName: file.name, pageCount: 1, annotations: [], inlinePdfBase64: toBase64(bytes) });
+      } catch {
+        toast('Could not read this PDF locally.', 'error');
+        return;
+      }
+    }
+    const made = await addDocument({ title: file.name.replace(/\.pdf$/i, ''), category: newDocCat, security: 'Internal', fileName: file.name, file, mime: 'application/pdf', sizeKb: Math.max(1, Math.ceil(file.size / 1024)), editorContent });
+    if (made) { setReadFirst(true); setEditorId(made.id); }
+  };
+  const newBlankPdf = async () => {
+    setStarting(true);
+    try {
+      const [{ createStarterPdfBytes }, { toBase64 }] = await Promise.all([
+        import('../office/lib/pdfEngine'),
+        import('../office/loadBody'),
+      ]);
+      const orgName = db.orgs.find((o) => o.id === me?.orgId)?.name ?? 'CORTEXA Office';
+      const bytes = await createStarterPdfBytes(`${newDocCat} — Untitled PDF`, [orgName, `Prepared by ${me?.name ?? 'User'}`, '', 'Use Edit, Annotate, Fill Forms, Sign, Watermark or Redact to complete this PDF.']);
+      const file = new File([bytes.slice()], `Untitled-${newDocCat.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.pdf`, { type: 'application/pdf' });
+      const editorContent = backend ? undefined : JSON.stringify({ sourceName: file.name, pageCount: 1, annotations: [], inlinePdfBase64: toBase64(bytes) });
+      const made = await addDocument({ title: `Untitled ${newDocCat}`, category: newDocCat, security: 'Internal', fileName: file.name, file, mime: 'application/pdf', sizeKb: Math.max(1, Math.ceil(bytes.byteLength / 1024)), editorContent });
+      if (made) { setReadFirst(false); setEditorId(made.id); }
+    } catch {
+      toast('Could not create a blank PDF.', 'error');
+    } finally { setStarting(false); }
   };
   const fromTemplate = async (t: { kind: 'word' | 'sheet'; title: string; body: string }) => {
     setTemplates(false);
     const mime = t.kind === 'sheet' ? SHEET_MIME : WORD_MIME;
     const file = new File([t.body], `${t.title}${t.kind === 'sheet' ? SHEET_EXT : WORD_EXT}`, { type: mime });
-    const made = await addDocument({ title: t.title, category: t.kind === 'sheet' ? 'Financial' : 'Memo', security: 'Internal', fileName: file.name, file, mime, sizeKb: Math.ceil(file.size / 1024), editorContent: backend ? undefined : t.body });
+    const category: DocCategory = t.kind === 'sheet' && newDocCat === 'Memo' ? 'Spreadsheet' : newDocCat;
+    const made = await addDocument({ title: t.title, category, security: 'Internal', fileName: file.name, file, mime, sizeKb: Math.max(1, Math.ceil(file.size / 1024)), editorContent: backend ? undefined : t.body });
     if (made) { setReadFirst(false); setEditorId(made.id); }
   };
   const newSpreadsheet = async () => {
@@ -62,8 +115,9 @@ function DocumentsList() {
     try {
       const body = JSON.stringify({ activeSheetId: 'sheet-1', namedRanges: {}, sheets: [{ id: 'sheet-1', name: 'Sheet1', cells: {}, styles: {}, colWidths: {}, freezeRow: 0, freezeCol: 0, comments: {}, conditionalRules: [], validations: [], charts: [] }] });
       const file = new File([body], `Untitled${SHEET_EXT}`, { type: SHEET_MIME });
-      const made = await addDocument({ title: 'Untitled spreadsheet', category: 'Financial', security: 'Internal', fileName: file.name, file, mime: SHEET_MIME, sizeKb: 1, editorContent: backend ? undefined : body });
-      if (made) setEditorId(made.id);
+      const category: DocCategory = newDocCat === 'Memo' ? 'Spreadsheet' : newDocCat;
+      const made = await addDocument({ title: 'Untitled spreadsheet', category, security: 'Internal', fileName: file.name, file, mime: SHEET_MIME, sizeKb: 1, editorContent: backend ? undefined : body });
+      if (made) { setReadFirst(false); setEditorId(made.id); }
     } finally { setStarting(false); }
   };
   const newWordDocument = async () => {
@@ -71,8 +125,8 @@ function DocumentsList() {
     try {
       const body = JSON.stringify({ html: '<p></p>', trackedChanges: [] });
       const file = new File([body], `Untitled${WORD_EXT}`, { type: WORD_MIME });
-      const made = await addDocument({ title: 'Untitled document', category: 'Memo', security: 'Internal', fileName: file.name, file, mime: WORD_MIME, sizeKb: 1, editorContent: backend ? undefined : body });
-      if (made) setEditorId(made.id);
+      const made = await addDocument({ title: 'Untitled document', category: newDocCat, security: 'Internal', fileName: file.name, file, mime: WORD_MIME, sizeKb: 1, editorContent: backend ? undefined : body });
+      if (made) { setReadFirst(false); setEditorId(made.id); }
     } finally { setStarting(false); }
   };
   const [q, setQ] = useState('');
@@ -87,6 +141,7 @@ function DocumentsList() {
     const qq = q.trim().toLowerCase();
     return db.documents
       .filter((d) => d.orgId === me?.orgId && !d.archived && canSee(me, d.security))
+      .filter((d) => suiteFilter === 'all' || editorFor(d.mime, d.fileName) === suiteFilter)
       .filter((d) => !cat || d.category === cat)
       .filter((d) => !deptId || d.departmentId === deptId)
       .filter((d) => !sec || d.security === sec)
@@ -94,7 +149,7 @@ function DocumentsList() {
       .filter((d) => !mineOnly || d.routeToUserId === me?.id)
       .filter((d) => !qq || [d.title, d.fileNumber, d.fileName, d.body, d.category].some((s) => s?.toLowerCase().includes(qq)))
       .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-  }, [db.documents, me, q, cat, deptId, sec, status, mineOnly]);
+  }, [db.documents, me, suiteFilter, q, cat, deptId, sec, status, mineOnly]);
 
   const sel = route.id ? db.documents.find((d) => d.id === route.id) : undefined;
 
@@ -102,12 +157,48 @@ function DocumentsList() {
     <div>
       {templates && <Suspense fallback={null}><TemplatePicker orgName={db.orgs.find((o) => o.id === me?.orgId)?.name ?? ''} userName={me?.name ?? ''} onClose={() => setTemplates(false)} onPick={(x) => void fromTemplate(x)} /></Suspense>}
       {editorId && <Suspense fallback={null}><OfficeEditor startEditing={!readFirst} docId={editorId} onClose={() => setEditorId(null)} onOpen={setEditorId} /></Suspense>}
-      {canUser('create') && <div className="flex flex-wrap justify-end gap-2 mb-2"><input ref={pdfInput} type="file" accept="application/pdf,.pdf" className="hidden" aria-label="PDF file" onChange={(e) => { void openPdf(e.target.files?.[0]); e.target.value = ''; }} /><button className="btn-ghost btn-sm" onClick={() => pdfInput.current?.click()}><IcEdit size={13} /> Open a PDF</button><button className="btn-ghost btn-sm" onClick={() => setTemplates(true)}><IcEdit size={13} /> From template</button><button className="btn-ghost btn-sm" disabled={starting} onClick={() => void newSpreadsheet()}><IcEdit size={13} /> New spreadsheet</button><button className="btn-primary btn-sm" disabled={starting} onClick={() => void newWordDocument()}><IcEdit size={13} /> New Word document</button></div>}
+      {canUser('create') && (
+        <div className="flex flex-wrap items-center justify-end gap-2 mb-2">
+          <input ref={pdfInput} type="file" accept="application/pdf,.pdf" className="hidden" aria-label="PDF file" onChange={(e) => { void openPdf(e.target.files?.[0]); e.target.value = ''; }} />
+          <label className="flex items-center gap-1.5 text-[11.5px] text-ink-faint mr-auto">
+            <span className="hidden sm:inline font-medium">New document type:</span>
+            <select
+              aria-label="New document type"
+              className="input !h-8 !py-0 !text-[12px] !w-auto max-w-[200px]"
+              value={newDocCat}
+              onChange={(e) => setNewDocCat(e.target.value as DocCategory)}
+            >
+              {DOC_CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
+            </select>
+          </label>
+          <button className="btn-ghost btn-sm" onClick={() => pdfInput.current?.click()}><IcEdit size={13} /> Open PDF</button>
+          <button className="btn-ghost btn-sm" disabled={starting} onClick={() => void newBlankPdf()}><IcEdit size={13} /> New PDF</button>
+          <button className="btn-ghost btn-sm" onClick={() => setTemplates(true)}><IcEdit size={13} /> From template</button>
+          <button className="btn-ghost btn-sm" disabled={starting} onClick={() => void newSpreadsheet()}><IcEdit size={13} /> New spreadsheet</button>
+          <button className="btn-primary btn-sm" disabled={starting} onClick={() => void newWordDocument()}><IcEdit size={13} /> New Word document</button>
+        </div>
+      )}
       <PageHead kicker="Records vault" title="Institutional documents"
-        sub="Policies, minutes, contracts, scans and memos — versioned, security-classified and searchable, including OCR text.">
+        sub="Policies, minutes, contracts, scans, letters, invitations and memos — versioned, security-classified and searchable, including OCR text.">
         <button className="btn-ghost" onClick={() => nav({ name: 'scan' })}><IcScan size={15} /> Scan</button>
         {canUser('create') && <button className="btn-primary" onClick={() => setQa(true)}><IcPlus size={15} /> Upload document</button>}
       </PageHead>
+
+      <div className="mb-3 flex flex-wrap items-center gap-2">
+        <Seg
+          value={suiteFilter}
+          onChange={(v) => {
+            setSuiteFilter(v);
+            nav({ name: 'documents', tab: v === 'all' ? undefined : v });
+          }}
+          options={[
+            { v: 'all', label: 'All files' },
+            { v: 'word', label: 'Word docs' },
+            { v: 'sheet', label: 'Spreadsheets' },
+            { v: 'pdf', label: 'PDFs' },
+          ]}
+        />
+      </div>
 
       <div className="card p-3 mb-4 flex flex-wrap items-center gap-2">
         <div className="relative flex-1 min-w-[220px]">
@@ -139,7 +230,7 @@ function DocumentsList() {
                 {docs.map((d) => {
                   const owner = users.find((u) => u.id === d.ownerId);
                   return (
-                    <tr key={d.id} data-record={d.title} data-ref={d.fileNumber} data-open tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) e.currentTarget.click(); }} onClick={() => nav({ name: 'documents', id: d.id })} className="cursor-pointer hover:bg-pine-50/70 transition-colors">
+                    <tr key={d.id} data-record={d.title} data-ref={d.fileNumber} data-open tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) e.currentTarget.click(); }} onClick={() => nav({ name: 'documents', id: d.id, tab: suiteFilter === 'all' ? undefined : suiteFilter })} className="cursor-pointer hover:bg-pine-50/70 transition-colors">
                       <td className="td ref whitespace-nowrap text-pine-700 font-medium">{d.fileNumber}</td>
                       <td className="td min-w-[240px]">
                         <p className="font-medium text-ink flex items-center gap-1.5">{d.ocr && <span className="text-brass-600" title="OCR indexed"><IcScan size={13} /></span>}<Hi text={d.title} q={q} /></p>
@@ -161,7 +252,7 @@ function DocumentsList() {
         </div>
       )}
 
-      {sel && <DocDetail key={sel.id} d={sel} onClose={() => nav({ name: 'documents' })} />}
+      {sel && <DocDetail key={sel.id} d={sel} onClose={() => nav({ name: 'documents', tab: suiteFilter === 'all' ? undefined : suiteFilter })} />}
       <QAHost open={qa ? 'doc' : null} onClose={() => setQa(false)} />
     </div>
   );
@@ -175,7 +266,7 @@ const TemplatePicker = lazy(() => import('../office/TemplatePicker'));
 function DocDetail({ d, onClose }: { d: DocumentRecord; onClose: () => void }) {
   const {
     db, me, users, departments, nav, canUser, backend, docDownload,
-    addDocumentVersion, updateDocument, restoreVersion, addComment, linkToMatter,
+    addDocumentVersion, updateDocument, updateCorrespondence, restoreVersion, addComment, linkToMatter,
     archiveRecord, restoreRecord, decideApproval, canDecideApproval, requestApproval, cancelApproval,
     addDocTag, removeDocTag, lockDocument, unlockDocument, shareDocument, unshareDocument,
     compressDocument, secureDeleteDocument, toast, offlineCopies, offlinePolicy, saveOffline, removeOffline,
@@ -228,6 +319,19 @@ function DocDetail({ d, onClose }: { d: DocumentRecord; onClose: () => void }) {
   const matter = db.matters.find((m) => m.id === d.matterId);
   const myStep = approval && canDecideApproval(approval) ? approval.chain[approval.currentStep] : undefined;
 
+  const [reg, setReg] = useState<RegistryState>(() => loadRegistry());
+  const [linkFolderId, setLinkFolderId] = useState('');
+  const [linkCorrId, setLinkCorrId] = useState('');
+  useEffect(() => {
+    const sync = () => setReg(loadRegistry());
+    window.addEventListener(REGISTRY_EVENT, sync);
+    return () => window.removeEventListener(REGISTRY_EVENT, sync);
+  }, []);
+  const orgFolders = useMemo(() => reg.folders.filter((f) => !f.orgId || f.orgId === me?.orgId), [reg.folders, me?.orgId]);
+  const linkedFolders = useMemo(() => orgFolders.filter((f) => f.folios.some((fo) => fo.linkedType === 'document' && fo.linkedId === d.id)), [orgFolders, d.id]);
+  const orgCorrs = useMemo(() => db.correspondence.filter((c) => c.orgId === me?.orgId && !c.archived), [db.correspondence, me?.orgId]);
+  const linkedCorrs = useMemo(() => orgCorrs.filter((c) => c.attachments.includes(d.id)), [orgCorrs, d.id]);
+
   const doDownload = () => {
     if (backend) {
       if (d.storageKey) { void docDownload(d.id); return; }
@@ -252,7 +356,7 @@ function DocDetail({ d, onClose }: { d: DocumentRecord; onClose: () => void }) {
       footer={
         <div className="flex flex-wrap gap-2">
           {editorFor(d.mime, d.fileName) && !d.archived && ((backend ? d.storageKey : d.editorContent) || editorFor(d.mime, d.fileName) === 'word') && <button className="btn-primary btn-sm" onClick={() => setEditorId(d.id)}><IcEdit size={13} /> Open in {EDITOR_NAME[editorFor(d.mime, d.fileName)!]}</button>}
-          {isNative(d.mime) && <button className="btn-ghost btn-sm" onClick={() => void import('../office/download').then((m) => m.downloadAsOffice(d)).catch((e) => window.alert((e as Error).message))}><IcDownload size={13} /> Download as {editorFor(d.mime, d.fileName) === 'sheet' ? 'Excel' : 'Word'}</button>}
+          {isNative(d.mime) && <button className="btn-ghost btn-sm" onClick={() => void import('../office/download').then((m) => m.downloadAsOffice(d)).catch((e) => toast((e as Error).message, 'error'))}><IcDownload size={13} /> Download as {editorFor(d.mime, d.fileName) === 'sheet' ? 'Excel' : 'Word'}</button>}
           {!isNative(d.mime) && <button className="btn-primary btn-sm" onClick={doDownload}><IcDownload size={13} /> Download</button>}
           <button className="btn-ghost btn-sm" hidden={isNative(d.mime)} onClick={doPrint} title="Print this record"><IcPrinter size={13} /> Print</button>
           <button className={cx('btn-sm', offline ? 'btn-brass' : 'btn-ghost')} onClick={toggleOffline} disabled={offlineBusy || (offlineBlocked && !offline)}
@@ -263,8 +367,8 @@ function DocDetail({ d, onClose }: { d: DocumentRecord; onClose: () => void }) {
           {backend && d.storageKey && !isNative(d.mime) && canModify && !d.archived && !(approval && approval.overall === 'Pending') && (
             <button className="btn-ghost btn-sm" onClick={() => setXeOpen(true)} title="Open in Word, WPS Office or a PDF editor and bring it back"><IcEdit size={13} /> Edit in your own app</button>
           )}
-          {backend && d.storageKey && !isNative(d.mime) && (
-            <button className="btn-ghost btn-sm" onClick={() => setCloudOpen(true)} title="Save a copy to Google Drive, OneDrive, Dropbox or other storage, or bring an edited file back"><IcArchive size={13} /> Cloud storage</button>
+          {!isNative(d.mime) && (
+            <button className="btn-ghost btn-sm" onClick={() => (backend && d.storageKey ? setCloudOpen(true) : nav({ name: 'cloud' }))} title="Save a copy to Google Drive, OneDrive, Dropbox or other storage, or bring an edited file back"><IcArchive size={13} /> Cloud storage</button>
           )}
           {d.status === 'Draft' && !d.archived && canUser('create') && (!approval || approval.overall !== 'Pending') && (
             <button className="btn-brass btn-sm" disabled={sendingApr} onClick={async () => { setSendingApr(true); await requestApproval(d.id); setSendingApr(false); }}><IcStamp size={13} /> Send for approval</button>
@@ -361,6 +465,87 @@ function DocDetail({ d, onClose }: { d: DocumentRecord; onClose: () => void }) {
             )}
             {myStep && <p className="text-[11.5px] text-brass-700 font-medium mt-2">{approval && approval.actingFor ? 'This step is yours to decide under a delegation.' : 'This step is assigned to your role.'}</p>}
             {approval?.dueAt && approval.overall === 'Pending' && <p className={cx('text-[11.5px] mt-1.5', Date.parse(approval.dueAt) < Date.now() ? 'text-clay-600 font-medium' : 'text-ink-faint')}>{Date.parse(approval.dueAt) < Date.now() ? 'Overdue since ' : 'Decision due by '}{new Date(approval.dueAt).toLocaleDateString('en-GB')}</p>}
+          </div>
+        </div>
+
+        {/* registry folders & file jackets bidirectional links */}
+        <div className="card p-3.5">
+          <p className="label flex items-center gap-1.5"><IcLink size={12} /> Registry folders &amp; correspondence jackets</p>
+          <div className="grid sm:grid-cols-2 gap-3 mt-2">
+            <div>
+              <p className="text-[11px] font-semibold text-ink-faint uppercase tracking-wide mb-1.5">Registry folders ({linkedFolders.length})</p>
+              {linkedFolders.length === 0 ? (
+                <p className="text-[11.5px] text-ink-faint mb-2">Not filed in a registry folder yet.</p>
+              ) : (
+                <div className="space-y-1 mb-2">
+                  {linkedFolders.map((f) => (
+                    <button key={f.id} type="button" onClick={() => { onClose(); nav({ name: 'documents', tab: 'folders' }); }}
+                      className="w-full text-left flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-md border border-line-soft hover:bg-pine-50/70 transition-colors cursor-pointer">
+                      <span className="min-w-0">
+                        <span className="block text-[11px] font-mono text-pine-700 font-semibold truncate">{f.fileCode} · {f.volume}</span>
+                        <span className="block text-[12px] text-ink truncate">{f.title}</span>
+                      </span>
+                      <span className="text-[10.5px] text-pine-700 shrink-0 font-semibold">Open</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+              {canUser('create') && orgFolders.length > 0 && (
+                <div className="flex gap-1.5">
+                  <select className="input !h-8 !text-[12px] flex-1 min-w-0" value={linkFolderId} onChange={(e) => setLinkFolderId(e.target.value)}>
+                    <option value="">File in folder…</option>
+                    {orgFolders.filter((f) => !linkedFolders.some((lf) => lf.id === f.id)).map((f) => (
+                      <option key={f.id} value={f.id}>{f.fileCode} — {f.title}</option>
+                    ))}
+                  </select>
+                  <button type="button" className="btn-ghost btn-sm !h-8 shrink-0" disabled={!linkFolderId}
+                    onClick={() => {
+                      const target = orgFolders.find((f) => f.id === linkFolderId);
+                      if (!target) return;
+                      addFolioToFolder(target.id, { direction: 'ATTACHMENT', title: d.title, ref: d.fileNumber, filedByName: me?.name ?? 'User', linkedType: 'document', linkedId: d.id });
+                      setLinkFolderId('');
+                      toast(`Filed into ${target.fileCode}`, 'success');
+                    }}>File</button>
+                </div>
+              )}
+            </div>
+            <div>
+              <p className="text-[11px] font-semibold text-ink-faint uppercase tracking-wide mb-1.5">File jackets ({linkedCorrs.length})</p>
+              {linkedCorrs.length === 0 ? (
+                <p className="text-[11.5px] text-ink-faint mb-2">Not attached to any correspondence jacket yet.</p>
+              ) : (
+                <div className="space-y-1 mb-2">
+                  {linkedCorrs.map((c) => (
+                    <button key={c.id} type="button" onClick={() => { onClose(); nav({ name: 'correspondence', id: c.id }); }}
+                      className="w-full text-left flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-md border border-line-soft hover:bg-pine-50/70 transition-colors cursor-pointer">
+                      <span className="min-w-0">
+                        <span className="block text-[11px] font-mono text-pine-700 font-semibold truncate">{c.ref}</span>
+                        <span className="block text-[12px] text-ink truncate">{c.subject}</span>
+                      </span>
+                      <span className="text-[10.5px] text-pine-700 shrink-0 font-semibold">Open</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+              {canUser('create') && orgCorrs.length > 0 && (
+                <div className="flex gap-1.5">
+                  <select className="input !h-8 !text-[12px] flex-1 min-w-0" value={linkCorrId} onChange={(e) => setLinkCorrId(e.target.value)}>
+                    <option value="">Attach to jacket…</option>
+                    {orgCorrs.filter((c) => !linkedCorrs.some((lc) => lc.id === c.id)).map((c) => (
+                      <option key={c.id} value={c.id}>{c.ref} — {c.subject}</option>
+                    ))}
+                  </select>
+                  <button type="button" className="btn-ghost btn-sm !h-8 shrink-0" disabled={!linkCorrId}
+                    onClick={() => {
+                      const target = orgCorrs.find((c) => c.id === linkCorrId);
+                      if (!target) return;
+                      updateCorrespondence(target.id, { attachments: [...target.attachments, d.id] }, `Attached document ${d.fileNumber}`);
+                      setLinkCorrId('');
+                      toast(`Attached to ${target.ref}`, 'success');
+                    }}>Attach</button>
+                </div>
+              )}
+            </div>
           </div>
         </div>
 

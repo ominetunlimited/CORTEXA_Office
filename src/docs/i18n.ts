@@ -53,6 +53,20 @@ const en: Labels = {
     employment_letter: { title: 'Employment letter', numberLabel: 'Ref.', partyLabel: 'Issued to', dateLabel: 'Date' },
     admission_letter: { title: 'Admission letter', numberLabel: 'Ref.', partyLabel: 'Admitted student', dateLabel: 'Date' },
     honour_certificate: { title: 'Certificate of honour', numberLabel: 'Certificate no.', partyLabel: 'Awarded to', dateLabel: 'Date' },
+    debit_note: { title: 'Debit note', numberLabel: 'Debit note no.', partyLabel: 'Debited to', dateLabel: 'Issued' },
+    invitation: { title: 'Formal invitation', numberLabel: 'Invite ref.', partyLabel: 'Invited', dateLabel: 'Date' },
+    memo: { title: 'Official memorandum', numberLabel: 'Memo ref.', partyLabel: 'To', dateLabel: 'Date' },
+    circular: { title: 'Circular / official notice', numberLabel: 'Circular no.', partyLabel: 'Distribution', dateLabel: 'Date' },
+    meeting_notice: { title: 'Notice of meeting', numberLabel: 'Notice ref.', partyLabel: 'To', dateLabel: 'Date' },
+    press_release: { title: 'Official press release', numberLabel: 'Release ref.', partyLabel: 'For release to', dateLabel: 'Date' },
+    board_resolution: { title: 'Board resolution', numberLabel: 'Resolution no.', partyLabel: 'Certified for', dateLabel: 'Date' },
+    tender_notice: { title: 'Request for proposal / tender notice', numberLabel: 'Tender no.', partyLabel: 'Issued to', dateLabel: 'Date', dueLabel: 'Closing date' },
+    contract_award: { title: 'Letter of contract award', numberLabel: 'Award ref.', partyLabel: 'Awarded to', dateLabel: 'Date' },
+    nda: { title: 'Non-disclosure agreement', numberLabel: 'Ref.', partyLabel: 'Between / To', dateLabel: 'Date' },
+    clearance_letter: { title: 'Clearance certificate', numberLabel: 'Clearance no.', partyLabel: 'Cleared', dateLabel: 'Date' },
+    reference_letter: { title: 'Reference letter', numberLabel: 'Ref.', partyLabel: 'Regarding', dateLabel: 'Date' },
+    quality_form: { title: 'Quality / inspection report', numberLabel: 'QA ref.', partyLabel: 'Inspected', dateLabel: 'Date' },
+    discharge_summary: { title: 'Discharge summary', numberLabel: 'Summary no.', partyLabel: 'Patient', dateLabel: 'Discharge date' },
   },
   reference: 'Reference', taxId: 'Tax ID', page: (n, t) => `Page ${n} of ${t}`, continued: 'continued', paidStamp: 'PAID', inclTax: 'incl.',
   no: '#', description: 'Description', qty: 'Qty', quantity: 'Quantity', unitPrice: 'Unit price', amount: 'Amount',
@@ -74,7 +88,7 @@ const en: Labels = {
   earnings: 'Earnings', deductions: 'Deductions', grossPay: 'Gross pay', totalDeductions: 'Total deductions', netPay: 'Net pay',
   months: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'], locale: 'en', symbolAfter: false,
 };
-const fr: Labels = {
+const fr: Omit<Labels, 'kind'> & { kind: Partial<Record<DocKind, KindText>> } = {
   kind: {
     invoice: { title: 'Facture', numberLabel: 'Facture n°', partyLabel: 'Facturé à', dateLabel: 'Émise le', dueLabel: 'Échéance' },
     proforma: { title: 'Facture proforma', numberLabel: 'Proforma n°', partyLabel: 'Établie pour', dateLabel: 'Émise le', dueLabel: 'Valable jusqu’au' },
@@ -120,7 +134,7 @@ const fr: Labels = {
   earnings: 'Gains', deductions: 'Retenues', grossPay: 'Salaire brut', totalDeductions: 'Total des retenues', netPay: 'Salaire net',
   months: ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'], locale: 'fr', symbolAfter: true,
 };
-const es: Labels = {
+const es: Omit<Labels, 'kind'> & { kind: Partial<Record<DocKind, KindText>> } = {
   kind: {
     invoice: { title: 'Factura', numberLabel: 'Factura n.º', partyLabel: 'Facturado a', dateLabel: 'Emitida', dueLabel: 'Vencimiento' },
     proforma: { title: 'Factura proforma', numberLabel: 'Proforma n.º', partyLabel: 'Preparada para', dateLabel: 'Emitida', dueLabel: 'Válida hasta' },
@@ -166,7 +180,7 @@ const es: Labels = {
   earnings: 'Percepciones', deductions: 'Deducciones', grossPay: 'Salario bruto', totalDeductions: 'Total deducciones', netPay: 'Salario neto',
   months: ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'], locale: 'es', symbolAfter: true,
 };
-const pt: Labels = {
+const pt: Omit<Labels, 'kind'> & { kind: Partial<Record<DocKind, KindText>> } = {
   kind: {
     invoice: { title: 'Fatura', numberLabel: 'Fatura n.º', partyLabel: 'Faturado a', dateLabel: 'Emitida', dueLabel: 'Vencimento' },
     proforma: { title: 'Fatura proforma', numberLabel: 'Proforma n.º', partyLabel: 'Preparada para', dateLabel: 'Emitida', dueLabel: 'Válida até' },
@@ -212,7 +226,7 @@ const pt: Labels = {
   earnings: 'Proventos', deductions: 'Descontos', grossPay: 'Salário bruto', totalDeductions: 'Total de descontos', netPay: 'Salário líquido',
   months: ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'], locale: 'pt', symbolAfter: true,
 };
-const de: Labels = {
+const de: Omit<Labels, 'kind'> & { kind: Partial<Record<DocKind, KindText>> } = {
   kind: {
     invoice: { title: 'Rechnung', numberLabel: 'Rechnungs-Nr.', partyLabel: 'Rechnung an', dateLabel: 'Datum', dueLabel: 'Fällig am' },
     proforma: { title: 'Proforma-Rechnung', numberLabel: 'Proforma-Nr.', partyLabel: 'Erstellt für', dateLabel: 'Datum', dueLabel: 'Gültig bis' },
@@ -258,7 +272,7 @@ const de: Labels = {
   earnings: 'Bezüge', deductions: 'Abzüge', grossPay: 'Brutto', totalDeductions: 'Summe der Abzüge', netPay: 'Netto',
   months: ['Jan.', 'Feb.', 'März', 'Apr.', 'Mai', 'Juni', 'Juli', 'Aug.', 'Sep.', 'Okt.', 'Nov.', 'Dez.'], locale: 'de', symbolAfter: true,
 };
-const sw: Labels = {
+const sw: Omit<Labels, 'kind'> & { kind: Partial<Record<DocKind, KindText>> } = {
   kind: {
     invoice: { title: 'Ankara', numberLabel: 'Ankara na.', partyLabel: 'Imetolewa kwa', dateLabel: 'Tarehe', dueLabel: 'Mwisho wa malipo' },
     proforma: { title: 'Ankara ya awali', numberLabel: 'Na.', partyLabel: 'Imeandaliwa kwa', dateLabel: 'Tarehe', dueLabel: 'Inatumika hadi' },
@@ -304,5 +318,16 @@ const sw: Labels = {
   earnings: 'Mapato', deductions: 'Makato', grossPay: 'Mshahara ghafi', totalDeductions: 'Jumla ya makato', netPay: 'Mshahara halisi',
   months: ['Jan', 'Feb', 'Mac', 'Apr', 'Mei', 'Jun', 'Jul', 'Ago', 'Sep', 'Okt', 'Nov', 'Des'], locale: 'sw', symbolAfter: false,
 };
-export const LABELS: Record<DocLang, Labels> = { en, fr, es, pt, de, sw };
+const withFallback = (l: Omit<Labels, 'kind'> & { kind: Partial<Record<DocKind, KindText>> }): Labels => ({
+  ...l,
+  kind: { ...en.kind, ...l.kind } as Record<DocKind, KindText>,
+});
+export const LABELS: Record<DocLang, Labels> = {
+  en,
+  fr: withFallback(fr),
+  es: withFallback(es),
+  pt: withFallback(pt),
+  de: withFallback(de),
+  sw: withFallback(sw),
+};
 export const labelsFor = (lang?: string): Labels => LABELS[docLangFor(lang)];

@@ -6,9 +6,12 @@ import { hasWords, wordsFor, type WordsLang } from './words.ts';
 
 export type DocKind =
   | 'invoice' | 'proforma' | 'quotation' | 'receipt' | 'donation_receipt' | 'fee_receipt'
-  | 'credit_note' | 'delivery_note' | 'purchase_order' | 'payment_voucher'
+  | 'credit_note' | 'debit_note' | 'delivery_note' | 'purchase_order' | 'payment_voucher'
   | 'statement' | 'payment_reminder' | 'acknowledgement'
-  | 'offer_letter' | 'certificate' | 'transcript' | 'medical_certificate' | 'referral_letter'
+  | 'invitation' | 'memo' | 'circular' | 'meeting_notice' | 'press_release'
+  | 'board_resolution' | 'tender_notice' | 'contract_award' | 'nda' | 'quality_form'
+  | 'offer_letter' | 'clearance_letter' | 'reference_letter'
+  | 'certificate' | 'transcript' | 'medical_certificate' | 'referral_letter' | 'discharge_summary'
   | 'payslip' | 'leave_form' | 'employment_letter' | 'admission_letter' | 'honour_certificate';
 
 /** Who may issue and read each class of document. The database enforces the same classes. */
@@ -49,7 +52,21 @@ export const KINDS: Record<DocKind, KindInfo> = {
   leave_form: { kind: 'leave_form', title: 'Leave application', short: 'Leave form', family: 'letter', docClass: 'people', nameNoun: 'employee', priced: false, numberLabel: 'Ref.', partyLabel: 'Employee', dateLabel: 'Date', hint: 'A leave request with the dates and the approval lines for each officer who signs.', numberCode: 'LVE', shows: {} },
   employment_letter: { kind: 'employment_letter', title: 'Employment letter', short: 'Employment letter', family: 'letter', docClass: 'people', nameNoun: 'employee', priced: false, numberLabel: 'Ref.', partyLabel: 'Issued to', dateLabel: 'Date', hint: 'Confirmation of employment, experience or a reference.', numberCode: 'EMP', shows: { signature: true } },
   admission_letter: { kind: 'admission_letter', title: 'Admission letter', short: 'Admission letter', family: 'letter', docClass: 'academic', nameNoun: 'student', priced: false, numberLabel: 'Ref.', partyLabel: 'Admitted student', dateLabel: 'Date', hint: 'Offer a place on a programme, with the terms and the date to accept.', numberCode: 'ADM', shows: { signature: true } },
-  honour_certificate: { kind: 'honour_certificate', title: 'Certificate of honour', short: 'Honour certificate', family: 'certificate', docClass: 'academic', nameNoun: 'recipient', priced: false, numberLabel: 'Certificate no.', partyLabel: 'Awarded to', dateLabel: 'Date', hint: 'Honour an award, long service or distinguished conduct. Landscape A4.', numberCode: 'HON', shows: { signature: true } },
+  honour_certificate: { kind: 'honour_certificate', title: 'Certificate of honour', short: 'Honour certificate', family: 'certificate', docClass: 'academic', nameNoun: 'recipient', priced: false, numberLabel: 'Certificate no.', partyLabel: 'Awarded to', dateLabel: 'Date', hint: 'Honour an award, long service or distinguished conduct. Landscape or portrait A4.', numberCode: 'HON', shows: { signature: true } },
+  debit_note: { kind: 'debit_note', title: 'Debit note', short: 'Debit note', family: 'items', docClass: 'finance', nameNoun: 'client', priced: true, numberLabel: 'Debit note no.', partyLabel: 'Debited to', dateLabel: 'Issued', hint: 'Charge an upward adjustment or additional fee against an existing account.', numberCode: 'DBN', shows: { bank: true, words: true } },
+  invitation: { kind: 'invitation', title: 'Formal invitation', short: 'Invitation', family: 'letter', docClass: 'people', nameNoun: 'guest', priced: false, numberLabel: 'Invite ref.', partyLabel: 'Invited', dateLabel: 'Date', hint: 'Invite stakeholders, guests, interviewees or committee members to an event or sitting.', numberCode: 'INVIT', shows: { signature: true } },
+  memo: { kind: 'memo', title: 'Official memorandum', short: 'Memo', family: 'letter', docClass: 'people', nameNoun: 'recipient', priced: false, numberLabel: 'Memo ref.', partyLabel: 'To', dateLabel: 'Date', hint: 'Internal or cross-departmental official memorandum.', numberCode: 'MEMO', shows: { signature: true } },
+  circular: { kind: 'circular', title: 'Circular / official notice', short: 'Circular', family: 'letter', docClass: 'people', nameNoun: 'recipient', priced: false, numberLabel: 'Circular no.', partyLabel: 'Distribution', dateLabel: 'Date', hint: 'Organisation-wide circular, directive or policy notice.', numberCode: 'CIR', shows: { signature: true } },
+  meeting_notice: { kind: 'meeting_notice', title: 'Notice of meeting', short: 'Meeting notice', family: 'letter', docClass: 'people', nameNoun: 'member', priced: false, numberLabel: 'Notice ref.', partyLabel: 'To', dateLabel: 'Date', hint: 'Formal summons for a board, committee, council or management meeting with agenda.', numberCode: 'MTG', shows: { signature: true } },
+  press_release: { kind: 'press_release', title: 'Official press release', short: 'Press release', family: 'letter', docClass: 'people', nameNoun: 'media outlet', priced: false, numberLabel: 'Release ref.', partyLabel: 'For release to', dateLabel: 'Date', hint: 'Approved public statement or media communication.', numberCode: 'PR', shows: { signature: true } },
+  board_resolution: { kind: 'board_resolution', title: 'Board resolution', short: 'Resolution', family: 'letter', docClass: 'people', nameNoun: 'authority', priced: false, numberLabel: 'Resolution no.', partyLabel: 'Certified for', dateLabel: 'Date', hint: 'Certified extract of a board, council or executive resolution.', numberCode: 'RES', shows: { signature: true } },
+  tender_notice: { kind: 'tender_notice', title: 'Request for proposal / tender notice', short: 'Tender notice', family: 'letter', docClass: 'finance', nameNoun: 'bidder', priced: false, numberLabel: 'Tender no.', partyLabel: 'Issued to', dateLabel: 'Date', dueLabel: 'Closing date', hint: 'Formal procurement invitation to tender or request for quotation.', numberCode: 'RFP', shows: { signature: true } },
+  contract_award: { kind: 'contract_award', title: 'Letter of contract award', short: 'Award letter', family: 'letter', docClass: 'finance', nameNoun: 'contractor', priced: false, numberLabel: 'Award ref.', partyLabel: 'Awarded to', dateLabel: 'Date', hint: 'Official notification of successful tender and contract award.', numberCode: 'AWD', shows: { signature: true } },
+  nda: { kind: 'nda', title: 'Non-disclosure agreement', short: 'NDA', family: 'letter', docClass: 'people', nameNoun: 'counterparty', priced: false, numberLabel: 'Ref.', partyLabel: 'Between / To', dateLabel: 'Date', hint: 'Confidentiality undertaking with dual sign-off lines.', numberCode: 'NDA', shows: { signature: true } },
+  clearance_letter: { kind: 'clearance_letter', title: 'Clearance certificate / letter', short: 'Clearance', family: 'letter', docClass: 'people', nameNoun: 'person', priced: false, numberLabel: 'Clearance no.', partyLabel: 'Cleared', dateLabel: 'Date', hint: 'Confirm completion of departmental, asset or financial clearance.', numberCode: 'CLR', shows: { signature: true } },
+  reference_letter: { kind: 'reference_letter', title: 'Reference & recommendation letter', short: 'Reference', family: 'letter', docClass: 'people', nameNoun: 'candidate', priced: false, numberLabel: 'Ref.', partyLabel: 'Regarding', dateLabel: 'Date', hint: 'Formal recommendation or character/employment reference.', numberCode: 'REC', shows: { signature: true } },
+  quality_form: { kind: 'quality_form', title: 'Quality / inspection report', short: 'Quality form', family: 'letter', docClass: 'finance', nameNoun: 'supplier / unit', priced: false, numberLabel: 'QA ref.', partyLabel: 'Inspected', dateLabel: 'Date', hint: 'Goods inspection, compliance check or quality sign-off form.', numberCode: 'QA', shows: { signature: true } },
+  discharge_summary: { kind: 'discharge_summary', title: 'Discharge summary', short: 'Discharge summary', family: 'letter', docClass: 'clinical', nameNoun: 'patient', priced: false, numberLabel: 'Summary no.', partyLabel: 'Patient', dateLabel: 'Discharge date', hint: 'Structured clinical discharge summary for a licensed clinician to complete.', numberCode: 'DSC', shows: { signature: true } },
 };
 export const KIND_LIST: KindInfo[] = Object.values(KINDS);
 /** Receipts are small slips (A5). Every other document, certificates included, is A4. */
@@ -99,7 +116,7 @@ export interface DocInput {
   esign?: ESign;                                            // electronic signature stamp (not a certified digital signature)
   signoffs?: { label: string; name?: string }[];            // approval lines under a form: line manager, HR, director
   facts?: { label: string; value: string }[];     // key terms or particulars shown as a small table (offer, referral, medical certificate)
-  certificate?: { lead?: string; title: string; detail?: string; seal?: string; signatories: { name?: string; title?: string }[] };
+  certificate?: { orientation?: 'landscape' | 'portrait'; lead?: string; title: string; detail?: string; seal?: string; signatories: { name?: string; title?: string }[] };
   transcript?: { terms: TranscriptTerm[]; gradingKey?: string };
 }
 export interface ESign { name: string; title?: string; at: string; fingerprint: string; image?: { bytes: Uint8Array; type: 'png' | 'jpg' } }

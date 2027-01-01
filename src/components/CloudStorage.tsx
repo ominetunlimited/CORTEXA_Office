@@ -18,7 +18,7 @@ const STATUS_CHIP: Record<cs.Connection['status'], string> = {
 
 /** Add, test and remove cloud storage connections. "organisation" is for administrators, "personal" for any member. */
 export function CloudConnections({ scope }: { scope: cs.Connection['scope'] }) {
-  const { org, me, toast } = useStore();
+  const { org, me, toast, nav } = useStore();
   const orgId = org?.id ?? '';
   const [rows, setRows] = useState<cs.Connection[] | null>(null);
   const [policy, setPolicyState] = useState<cs.StoragePolicy>({ allowOrganisation: true, allowPersonal: true });
@@ -44,7 +44,15 @@ export function CloudConnections({ scope }: { scope: cs.Connection['scope'] }) {
     setMsg(text[q] ?? ''); window.history.replaceState({}, '', window.location.pathname); void load();
   }, [load, scope]);
 
-  if (!BACKEND_MODE) return <EmptyState icon={<IcArchive size={20} />} title="Cloud storage runs on the live server" body="Connecting Google Drive, OneDrive, Dropbox and the other providers needs a signed-in workspace on the live service. This demo cannot store credentials." />;
+  if (!BACKEND_MODE) return (
+    <EmptyState
+      icon={<IcArchive size={20} />}
+      title="Open the Cloud Storage Hub"
+      body="Real third-party credentials (Google Drive, OneDrive, Dropbox, Box, S3, Cloudflare R2, Backblaze B2, Wasabi, DigitalOcean Spaces, MinIO, Nextcloud, ownCloud) are encrypted exclusively by the live server. Use the Cloud Storage Hub to preview connecting all 12 providers and storing, opening, and saving documents locally."
+    >
+      <button type="button" className="btn-primary" onClick={() => nav({ name: 'cloud' })}>Open Cloud Storage Hub</button>
+    </EmptyState>
+  );
 
   const allowed = scope === 'organisation' ? policy.allowOrganisation : policy.allowPersonal;
   const act = async (id: string, what: 'test' | 'signin' | 'disconnect' | 'remove') => {

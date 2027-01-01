@@ -88,7 +88,7 @@ export function FinanceView() {
         {tab === 'budget' && <BudgetTab budgets={budgets} budgetSpent={budgetSpent} fmtMoney={fmtMoney} deptName={deptName} />}
         {tab === 'pettycash' && <PettyCash balance={pettyCashBalance()} fin={fin.filter((t) => t.category === 'Petty Cash')} fmtMoney={fmtMoney} userName={userName} />}
         {tab === 'vendors' && <VendorsTab vendors={vendors} invoices={invoices} fmtMoney={fmtMoney} />}
-        {tab === 'issue' && <IssueDocuments />}
+        {tab === 'issue' && <IssueDocuments classes={['finance', 'people', 'academic', 'clinical']} />}
         {tab === 'invoices' && <InvoicesTab invoices={invoices} vendors={vendors} fmtMoney={fmtMoney} />}
       </div>
     </div>

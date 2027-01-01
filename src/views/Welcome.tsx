@@ -34,7 +34,15 @@ const STEPS = [
   ['Track and archive', 'Keep the final outcome and its history connected.'],
 ];
 
-export function Welcome({ onSignIn, onGetStarted }: { onSignIn: () => void; onGetStarted: () => void }) {
+export function Welcome({
+  onSignIn,
+  onGetStarted,
+  onOpenBlog,
+}: {
+  onSignIn: () => void;
+  onGetStarted: () => void;
+  onOpenBlog?: () => void;
+}) {
   const [choice, setChoice] = React.useState<ThemeChoice>(() => getThemeChoice());
   const [catalog, setCatalog] = React.useState(() => loadPublicCatalog());
   const [readingPost, setReadingPost] = React.useState<BlogPost | null>(null);
@@ -57,6 +65,11 @@ export function Welcome({ onSignIn, onGetStarted }: { onSignIn: () => void; onGe
             <a className="hover:text-ink transition-colors whitespace-nowrap shrink-0" href="#capabilities">Capabilities</a>
             <a className="hover:text-ink transition-colors whitespace-nowrap shrink-0" href="#plans">Plans</a>
             <a className="hover:text-ink transition-colors whitespace-nowrap shrink-0" href="#updates">Updates</a>
+            {onOpenBlog && (
+              <button type="button" onClick={onOpenBlog} className="hover:text-ink transition-colors whitespace-nowrap shrink-0 cursor-pointer">
+                Blog
+              </button>
+            )}
             <a className="hover:text-ink transition-colors whitespace-nowrap shrink-0" href="#connect">Connect</a>
           </nav>
           <div className="flex items-center gap-2">
@@ -360,6 +373,11 @@ export function Welcome({ onSignIn, onGetStarted }: { onSignIn: () => void; onGe
                     Latest updates &amp; guides.
                   </h2>
                 </div>
+                {onOpenBlog && (
+                  <button type="button" onClick={onOpenBlog} className="btn-ghost btn-sm">
+                    Explore full feature blog <IcArrowRightSafe />
+                  </button>
+                )}
               </div>
               <div className="grid md:grid-cols-3 gap-4 items-stretch">
                 {catalog.blog.slice(0, 6).map((post) => (
@@ -408,6 +426,13 @@ export function Welcome({ onSignIn, onGetStarted }: { onSignIn: () => void; onGe
         <div className="mx-auto max-w-[1180px] px-5 py-8 flex flex-wrap items-center justify-between gap-4">
           <BrandHorizontalAuto height={30} />
           <div className="text-[10.5px] text-ink-faint sm:text-right leading-relaxed">
+            {onOpenBlog && (
+              <p className="mb-1">
+                <button type="button" onClick={onOpenBlog} className="font-semibold text-pine-600 hover:underline cursor-pointer">
+                  Blog &amp; complete feature guide
+                </button>
+              </p>
+            )}
             <p>© 2026 CORTEXA Office. All rights reserved.</p>
             <p>Built by <a className="font-bold text-ink-soft hover:underline" href="https://www.ominetdigital.com.ng" target="_blank" rel="noopener noreferrer">Ominet Digital.</a></p>
           </div>
@@ -428,9 +453,35 @@ export function Welcome({ onSignIn, onGetStarted }: { onSignIn: () => void; onGe
               <img src={readingPost.coverImage} alt="" className="w-full aspect-[16/9] object-cover rounded-xl border border-line" />
             )}
             <p className="text-[14px] font-medium text-ink leading-relaxed">{readingPost.excerpt}</p>
-            <div className="text-[13.5px] text-ink-soft leading-relaxed whitespace-pre-wrap border-t border-line-soft pt-3">
-              {readingPost.body}
+            <div className="space-y-3 border-t border-line-soft pt-3">
+              {readingPost.body.split(/\n{2,}/).map((block, i) => {
+                const t = block.trim();
+                if (!t) return null;
+                if (t.startsWith('## ')) {
+                  return <h4 key={i} className="font-display font-bold text-[15px] text-ink pt-1">{t.slice(3).trim()}</h4>;
+                }
+                const lines = t.split('\n').map((l) => l.trim()).filter(Boolean);
+                if (lines.every((l) => l.startsWith('- '))) {
+                  return (
+                    <ul key={i} className="list-disc pl-5 space-y-1 text-[13.5px] text-ink-soft leading-relaxed">
+                      {lines.map((l, j) => <li key={j}>{l.slice(2).replace(/\*\*(.+?)\*\*:/g, '$1:')}</li>)}
+                    </ul>
+                  );
+                }
+                return <p key={i} className="text-[13.5px] text-ink-soft leading-relaxed">{lines.join(' ')}</p>;
+              })}
             </div>
+            {onOpenBlog && (
+              <div className="pt-2 border-t border-line-soft">
+                <button
+                  type="button"
+                  className="text-[12.5px] font-semibold text-pine-600 hover:underline cursor-pointer"
+                  onClick={() => { setReadingPost(null); onOpenBlog(); }}
+                >
+                  Open full Blog &amp; Feature Guide →
+                </button>
+              </div>
+            )}
           </div>
         </Modal>
       )}

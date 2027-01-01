@@ -17,11 +17,48 @@ export function loadFonts(): Promise<FontBytes> {
   return cache;
 }
 
-/** Only PNG and JPEG logos can be placed in a PDF. Anything else falls back to the monogram. */
+/** Synchronous PNG/JPEG data-URL decoder (fast path for immediate previews). */
 export function logoFromDataUrl(url?: string): { bytes: Uint8Array; type: 'png' | 'jpg' } | undefined {
   const m = /^data:image\/(png|jpe?g);base64,([A-Za-z0-9+/=]+)$/.exec(url ?? '');
   if (!m) return undefined;
   try { const bin = atob(m[2]); const b = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) b[i] = bin.charCodeAt(i); return { bytes: b, type: m[1] === 'png' ? 'png' : 'jpg' }; } catch { return undefined; }
+}
+
+const pdfLogoCache = new Map<string, { bytes: Uint8Array; type: 'png' | 'jpg' } | null>();
+
+/** Converts any org logo (PNG, JPEG, WebP, SVG data URL, or same-origin/CORS URL) to PNG/JPG bytes for pdf-lib. */
+export async function logoForPdf(url?: string): Promise<{ bytes: Uint8Array; type: 'png' | 'jpg' } | undefined> {
+  if (!url || !url.trim()) return undefined;
+  const sync = logoFromDataUrl(url);
+  if (sync) return sync;
+  if (pdfLogoCache.has(url)) return pdfLogoCache.get(url) ?? undefined;
+  if (typeof document === 'undefined') return undefined;
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image();
+      if (/^https?:\/\//i.test(url)) el.crossOrigin = 'anonymous';
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error('Logo image could not be loaded'));
+      el.src = url;
+    });
+    const maxDim = 640;
+    const natW = img.naturalWidth || img.width || 256;
+    const natH = img.naturalHeight || img.height || 256;
+    const scale = Math.min(1, maxDim / Math.max(natW, natH));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(natW * scale));
+    canvas.height = Math.max(1, Math.round(natH * scale));
+    const ctx = canvas.getContext('2d');
+    if (!ctx) { pdfLogoCache.set(url, null); return undefined; }
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    const pngDataUrl = canvas.toDataURL('image/png');
+    const converted = logoFromDataUrl(pngDataUrl);
+    pdfLogoCache.set(url, converted ?? null);
+    return converted;
+  } catch {
+    pdfLogoCache.set(url, null);
+    return undefined;
+  }
 }
 
 export const asHex = (c?: string): string | undefined => (c && /^#[0-9a-fA-F]{6}$/.test(c.trim()) ? c.trim() : undefined);

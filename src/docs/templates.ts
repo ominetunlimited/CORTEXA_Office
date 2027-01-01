@@ -60,7 +60,13 @@ export const RECEIPT_KINDS: DocKind[] = ['receipt', 'donation_receipt', 'fee_rec
 export function templateFamilyFor(kind: DocKind): TemplateFamily {
   if (RECEIPT_KINDS.includes(kind)) return 'receipt';
   if (kind === 'certificate' || kind === 'honour_certificate') return 'certificate';
-  if (['offer_letter', 'transcript', 'medical_certificate', 'referral_letter', 'payslip', 'leave_form', 'employment_letter', 'admission_letter'].includes(kind)) return 'letter';
+  if ([
+    'offer_letter', 'transcript', 'medical_certificate', 'referral_letter', 'discharge_summary',
+    'payslip', 'leave_form', 'employment_letter', 'admission_letter',
+    'invitation', 'memo', 'circular', 'meeting_notice', 'press_release',
+    'board_resolution', 'tender_notice', 'contract_award', 'nda',
+    'clearance_letter', 'reference_letter', 'quality_form',
+  ].includes(kind)) return 'letter';
   return 'invoice';
 }
 /** The design a new document starts with. */

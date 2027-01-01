@@ -98,7 +98,8 @@ export async function renderDocument(input: DocInput, fonts: FontBytes): Promise
   let logo: PDFImage | null = null;
   if (input.issuer.logo) { try { logo = input.issuer.logo.type === 'png' ? await pdf.embedPng(input.issuer.logo.bytes) : await pdf.embedJpg(input.issuer.logo.bytes); } catch { logo = null; } }
 
-  const landscape = info.family === 'certificate';
+  const isCert = info.family === 'certificate';
+  const landscape = isCert && (input.certificate?.orientation ?? 'landscape') !== 'portrait';
   const paper = paperFor(input.kind);
   const K = paper === 'A5' ? 1 : landscape ? A4.h / A5.h : A4_SCALE;            // logical to physical scale
   const { w: W, h: H } = landscape ? { w: A5.h, h: A5.w } : paper === 'A4' ? { w: A4.w / A4_SCALE, h: A4.h / A4_SCALE } : A5;
@@ -470,9 +471,10 @@ export async function renderDocument(input: DocInput, fonts: FontBytes): Promise
     }
   };
 
-  /* ---------- certificate (landscape) ---------- */
+  /* ---------- certificate (landscape or portrait A4) ---------- */
   const certificate = () => {
     const c = input.certificate!; const fr = tpl.frame ?? 'double';
+    const isPortrait = !landscape;
     addPage();
     const inset = fr === 'band' ? 30 : 20;
     if (fr === 'double') { rect(18, 18, W - 36, H - 36, { stroke: accent, sw: 2.2 }); rect(25, 25, W - 50, H - 50, { stroke: accent, sw: 0.6 }); }
@@ -483,26 +485,27 @@ export async function renderDocument(input: DocInput, fonts: FontBytes): Promise
       const L1 = 46, t = 2.6, m = 18; const arm = (x: number, yy: number, dx: number, dy: number) => { page.drawLine({ start: { x, y: yy }, end: { x: x + dx * L1, y: yy }, thickness: t, color: col(accent) }); page.drawLine({ start: { x, y: yy }, end: { x, y: yy + dy * L1 }, thickness: t, color: col(accent) }); };
       arm(m, m, 1, 1); arm(W - m, m, -1, 1); arm(m, H - m, 1, -1); arm(W - m, H - m, -1, -1); rect(m + 8, m + 8, W - 2 * m - 16, H - 2 * m - 16, { stroke: accent, sw: 0.4 });
     }
-    const cx = (fr === 'band' ? W / 2 + 10 : W / 2); const innerW = W - inset * 2 - 60 - (fr === 'band' ? 10 : 0);
-    let yy = H - 42; const mw = mark(cx - 17, yy, 34, 'accent'); void mw; yy -= 34 + 15;
-    text(input.issuer.name, cx, yy, 11, { w: 'bold', align: 'center' }); yy -= 25;
-    const title = kt.title.toUpperCase(); text(title, cx, yy, fitSize(title, 25, innerW), { w: 'bold', color: accentText, align: 'center' }); yy -= 19;
-    text(c.lead?.trim() || L.certifies, cx, yy, 9, { color: SOFT, align: 'center' }); yy -= 25;
-    const nm = input.client.name; text(nm, cx, yy, fitSize(nm, 22, innerW), { w: 'bold', align: 'center' }); const nw = Math.min(innerW, ink.width(nm, fitSize(nm, 22, innerW), 'bold') + 40);
-    hline(cx - nw / 2, cx + nw / 2, yy - 7, accent, 0.8); yy -= 26;
-    for (const l of ink.wrap(c.title, 12.5, innerW, 'bold')) { text(l, cx, yy, 12.5, { w: 'bold', align: 'center' }); yy -= 16; }
-    if (c.detail?.trim()) { yy -= 2; for (const l of ink.wrap(c.detail, 9, innerW)) { text(l, cx, yy, 9, { color: SOFT, align: 'center' }); yy -= 12; } }
+    const cx = (fr === 'band' ? W / 2 + 10 : W / 2); const innerW = W - inset * 2 - (isPortrait ? 44 : 60) - (fr === 'band' ? 10 : 0);
+    const logoSize = isPortrait ? 46 : 34;
+    let yy = H - (isPortrait ? 72 : 42); const mw = mark(cx - logoSize / 2, yy, logoSize, 'accent'); void mw; yy -= logoSize + (isPortrait ? 24 : 15);
+    text(input.issuer.name, cx, yy, isPortrait ? 12.5 : 11, { w: 'bold', align: 'center' }); yy -= isPortrait ? 40 : 25;
+    const title = kt.title.toUpperCase(); text(title, cx, yy, fitSize(title, isPortrait ? 24 : 25, innerW), { w: 'bold', color: accentText, align: 'center' }); yy -= isPortrait ? 28 : 19;
+    text(c.lead?.trim() || L.certifies, cx, yy, isPortrait ? 10.5 : 9, { color: SOFT, align: 'center' }); yy -= isPortrait ? 38 : 25;
+    const nm = input.client.name; text(nm, cx, yy, fitSize(nm, isPortrait ? 23 : 22, innerW), { w: 'bold', align: 'center' }); const nw = Math.min(innerW, ink.width(nm, fitSize(nm, isPortrait ? 23 : 22, innerW), 'bold') + 40);
+    hline(cx - nw / 2, cx + nw / 2, yy - 8, accent, 0.8); yy -= isPortrait ? 36 : 26;
+    for (const l of ink.wrap(c.title, isPortrait ? 13 : 12.5, innerW, 'bold')) { text(l, cx, yy, isPortrait ? 13 : 12.5, { w: 'bold', align: 'center' }); yy -= isPortrait ? 18 : 16; }
+    if (c.detail?.trim()) { yy -= isPortrait ? 8 : 2; for (const l of ink.wrap(c.detail, isPortrait ? 9.5 : 9, innerW)) { text(l, cx, yy, isPortrait ? 9.5 : 9, { color: SOFT, align: 'center' }); yy -= isPortrait ? 13 : 12; } }
     /* signatories along the foot, with an optional seal between or beside them */
     const sigs = c.signatories.filter((x) => x.name?.trim() || x.title?.trim()).slice(0, 3);
-    const baseY = 74; const left = inset + 34 + (fr === 'band' ? 10 : 0), right = W - inset - 34; const slot = (right - left) / Math.max(sigs.length, 1);
+    const baseY = isPortrait ? 112 : 74; const left = inset + (isPortrait ? 24 : 34) + (fr === 'band' ? 10 : 0), right = W - inset - (isPortrait ? 24 : 34); const slot = (right - left) / Math.max(sigs.length, 1);
     sigs.forEach((sg, i) => {
       const single = sigs.length === 1;   // a lone signatory sits to the right so the seal keeps the centre
-      const x0 = single ? right - 190 : left + i * slot + 10, x1 = single ? right : left + (i + 1) * slot - 10; const mid = (x0 + x1) / 2;
+      const x0 = single ? right - 170 : left + i * slot + 8, x1 = single ? right : left + (i + 1) * slot - 8; const mid = (x0 + x1) / 2;
       hline(x0, x1, baseY, INK, 0.6); text(sg.name ?? '', mid, baseY - 11, 8.6, { w: 'bold', align: 'center' });
       if (sg.title) { let ty = baseY - 21; for (const l of ink.wrap(sg.title, 7.4, x1 - x0).slice(0, 2)) { text(l, mid, ty, 7.4, { color: SOFT, align: 'center' }); ty -= 9; } }
     });
     if (fr === 'seal' || c.seal?.trim()) {
-      const sx = cx, sy = 92; const r = 25;
+      const sx = cx, sy = isPortrait ? 176 : 92; const r = isPortrait ? 28 : 25;
       page.drawCircle({ x: sx, y: sy, size: r, borderColor: col(accent), borderWidth: 1.4 }); page.drawCircle({ x: sx, y: sy, size: r - 4.5, borderColor: col(accent), borderWidth: 0.5 });
       const st = (c.seal?.trim() || input.issuer.monogram || input.issuer.name).slice(0, 24); const sl = ink.wrap(st, 6, (r - 6) * 1.8, 'bold').slice(0, 3);
       let sy2 = sy + (sl.length - 1) * 3.6 - 2; for (const l of sl) { text(l, sx, sy2, 6, { w: 'bold', color: accentText, align: 'center' }); sy2 -= 7.2; }
@@ -586,7 +589,7 @@ export async function renderDocument(input: DocInput, fonts: FontBytes): Promise
   /* ---------- footers ---------- */
   const n = pages.length;
   pages.forEach((p, i) => {
-    if (landscape) return;
+    if (isCert) return;
     page = p; const fy = 26;
     if (tpl.footer === 'band') { rect(0, 0, W, 38, { fill: accent }); }
     else if (tpl.footer === 'rule') hline(ML, W - MR, fy + 12, RULE, 0.6);

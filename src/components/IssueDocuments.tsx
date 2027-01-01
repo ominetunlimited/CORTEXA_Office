@@ -17,7 +17,10 @@ import { EMPTY_BRANDING, loadBranding, watermarkOf, WATERMARK_STYLES } from '../
 import { SignaturePad } from './SignaturePad';
 const PdfPages = lazy(() => import('./PdfPages'));
 import { PRESETS } from '../docs/presets';
-import { addressLines, asHex, logoFromDataUrl, makeCalibrationPdf, makePdf, readDefaults, saveDefaults } from '../docs/browser';
+import { addressLines, asHex, logoForPdf, logoFromDataUrl, makeCalibrationPdf, makePdf, readDefaults, saveDefaults } from '../docs/browser';
+import { ORG_BRANDING_EVENT, loadOrgBranding, resolveOrgLogo } from '../lib/org-branding';
+import type { DocCategory } from '../lib/types';
+import { OfflineSerialPanel } from './OfflineSerialPanel';
 
 const today = () => new Date().toISOString().slice(0, 10);
 const plusDays = (n: number) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
@@ -59,7 +62,9 @@ export function IssueDocuments({ classes = ['finance'] }: { classes?: DocClass[]
   const [subject, setSubject] = useState('');
   const [body, setBody] = useState('');
   const [facts, setFacts] = useState<{ label: string; value: string }[]>([]);
-  const [cert, setCert] = useState({ lead: '', title: '', detail: '', seal: '', sigs: [{ name: '', title: '' }, { name: '', title: '' }, { name: '', title: '' }] });
+  const [cert, setCert] = useState({ orientation: 'landscape' as 'landscape' | 'portrait', lead: '', title: '', detail: '', seal: '', sigs: [{ name: '', title: '' }, { name: '', title: '' }, { name: '', title: '' }] });
+  const [brandTick, setBrandTick] = useState(0);
+  const [resolvedLogo, setResolvedLogo] = useState<{ bytes: Uint8Array; type: 'png' | 'jpg' } | undefined>(() => logoFromDataUrl(resolveOrgLogo(org)));
   const [terms3, setTerms3] = useState<TermRow[]>([{ name: '', courses: [emptyCourse()] }]);
   const [gradingKey, setGradingKey] = useState('');
   const [branding, setBranding] = useState(EMPTY_BRANDING);
@@ -111,6 +116,23 @@ export function IssueDocuments({ classes = ['finance'] }: { classes?: DocClass[]
     const d = branding.default_templates[templateFamilyFor(kind)];
     if (d && TEMPLATES.some((t) => t.id === d && t.family === templateFamilyFor(kind)) && !saved.templateId) setTemplateId(d);
   }, [branding, kind]); // eslint-disable-line react-hooks/exhaustive-deps
+  /* keep org logo synced across Admin branding uploads, account logoUrl, WebP/SVG/URL formats */
+  useEffect(() => {
+    const onBrand = () => setBrandTick((t) => t + 1);
+    window.addEventListener(ORG_BRANDING_EVENT, onBrand);
+    return () => window.removeEventListener(ORG_BRANDING_EVENT, onBrand);
+  }, []);
+  const activeLogoUrl = resolveOrgLogo(org);
+  const activeBrand = loadOrgBranding();
+  const displayOrgName = activeBrand.name || org?.name || '';
+  useEffect(() => {
+    let live = true;
+    const sync = logoFromDataUrl(activeLogoUrl);
+    if (sync) { setResolvedLogo(sync); return; }
+    if (!activeLogoUrl) { setResolvedLogo(undefined); return; }
+    void logoForPdf(activeLogoUrl).then((b) => { if (live) setResolvedLogo(b); });
+    return () => { live = false; };
+  }, [activeLogoUrl, brandTick]);
   const changeSignature = async (png: string | null) => {
     setMySig(png); setSigMsg('');
     if (BACKEND_MODE) { const r = await idn.saveMySignature(png); setSigMsg(r.ok ? 'Signature saved to your account only.' : r.error ?? 'Could not save the signature.'); }
@@ -164,9 +186,9 @@ export function IssueDocuments({ classes = ['finance'] }: { classes?: DocClass[]
     const i = org;
     const input: DocInput = {
       kind, language, templateId, number, issueDate, dueDate: info.dueLabel && dueDate ? dueDate : undefined, reference: reference || undefined, currency,
-      issuer: { name: i?.name ?? '', monogram: i?.logoInitials ?? '', address: addressLines(i?.address), email: i?.email, phone: i?.phone, website: i?.website, logo: logoFromDataUrl(i?.logoUrl) },
+      issuer: { name: displayOrgName || i?.name || '', monogram: i?.logoInitials ?? '', address: addressLines(i?.address), email: i?.email, phone: i?.phone, website: i?.website, logo: resolvedLogo ?? logoFromDataUrl(activeLogoUrl) },
       watermark: wmOff ? undefined : watermarkOf(branding), footerNote: branding.footer_note ?? undefined,
-      accent: asHex(accent), client: { name: client.name, address: client.address.split(/\r?\n/).map((s) => s.trim()).filter(Boolean), email: client.email || undefined, phone: client.phone || undefined, taxId: client.taxId || undefined },
+      accent: asHex(accent) ?? asHex(activeBrand.accent), client: { name: client.name, address: client.address.split(/\r?\n/).map((s) => s.trim()).filter(Boolean), email: client.email || undefined, phone: client.phone || undefined, taxId: client.taxId || undefined },
       lines: parsedLines, statementRows: rows,
       discount: dm ? { type: discType, value: dm as number } : undefined,
       tax: rate > 0 ? { label: taxLabel || 'Tax', ratePct: rate, inclusive: taxInc } : undefined,
@@ -175,7 +197,7 @@ export function IssueDocuments({ classes = ['finance'] }: { classes?: DocClass[]
       body: body.split(/\n{1,}/).map((s) => s.trim()).filter(Boolean), subject: subject || undefined,
       signatory: { name: signName || undefined, title: signTitle || undefined },
       facts: info.docClass !== 'finance' && info.family !== 'certificate' ? facts.filter((f) => f.label.trim() && f.value.trim()) : undefined,
-      certificate: info.family === 'certificate' ? { lead: cert.lead || undefined, title: cert.title, detail: cert.detail || undefined, seal: cert.seal || undefined, signatories: cert.sigs.map((x) => ({ name: x.name || undefined, title: x.title || undefined })) } : undefined,
+      certificate: info.family === 'certificate' ? { orientation: cert.orientation, lead: cert.lead || undefined, title: cert.title, detail: cert.detail || undefined, seal: cert.seal || undefined, signatories: cert.sigs.map((x) => ({ name: x.name || undefined, title: x.title || undefined })) } : undefined,
       payslip: payslipOut, signoffs: signoffs.some((x) => x.label.trim()) ? signoffs.filter((x) => x.label.trim()).map((x) => ({ label: x.label, name: x.name || undefined })) : undefined,
       transcript: info.family === 'transcript' ? { terms: termsOut, gradingKey: gradingKey || undefined } : undefined,
     };
@@ -213,7 +235,13 @@ export function IssueDocuments({ classes = ['finance'] }: { classes?: DocClass[]
         let rec = issuedRef.current;
         if (!rec || rec.key !== key) {
           const r = await idn.issueDocument({ orgId, kind, template: templateId, language, issueDate, client: client.name, currency: currency.code, totalMinor: info.family === 'items' ? (resolveTotals(input).total) : 0, snapshot: snap });
-          if (!r.ok || !r.data) { setError(r.error ?? 'The number could not be issued.'); return null; }
+          if (!r.ok || !r.data) {
+            const msg = r.error ?? 'The number could not be issued.';
+            setError(/unknown document type|kind_check/i.test(msg)
+              ? 'This document type is ready locally but needs the latest additive database update applied on your server before issuing official numbers.'
+              : msg);
+            return null;
+          }
           rec = { key, id: r.data.id, number: r.data.number, recorded: false }; issuedRef.current = rec; fresh = true;
         }
         doc = { ...input, number: rec.number }; issuedId = rec.id; setNumber(rec.number);
@@ -263,7 +291,20 @@ export function IssueDocuments({ classes = ['finance'] }: { classes?: DocClass[]
     const number = m.number; const fileName = outName(number); const b = m.blob;
     const f = new File([b], fileName, { type: 'application/pdf' });
     const dept = departments.find((d) => /financ|account|bursar|treasur/i.test(d.name));
-    const r = await addDocument({ title: `${info.title} ${number}: ${client.name}`, category: 'Financial', fileName, sizeKb: Math.max(1, Math.round(f.size / 1024)), file: f, departmentId: dept?.id, security: 'Confidential' });
+    const catMap: Partial<Record<DocKind, DocCategory>> = {
+      invoice: 'Invoice', proforma: 'Invoice', quotation: 'Quotation', receipt: 'Receipt',
+      donation_receipt: 'Receipt', fee_receipt: 'Receipt', credit_note: 'Financial', debit_note: 'Financial',
+      delivery_note: 'Delivery Note', purchase_order: 'Purchase Order', payment_voucher: 'Voucher',
+      statement: 'Statement', invitation: 'Invitation', memo: 'Memo', circular: 'Circular',
+      meeting_notice: 'Minutes', press_release: 'Press Release', board_resolution: 'Board Resolution',
+      tender_notice: 'Tender / RFP', contract_award: 'Contract', nda: 'NDA',
+      offer_letter: 'Offer / Appointment', employment_letter: 'Offer / Appointment', admission_letter: 'Letter',
+      clearance_letter: 'Letter', reference_letter: 'Letter', leave_form: 'Leave Form',
+      payslip: 'Payslip', certificate: 'Certificate', honour_certificate: 'Certificate',
+      transcript: 'Transcript', medical_certificate: 'Medical', referral_letter: 'Referral',
+      discharge_summary: 'Discharge Summary', quality_form: 'Quality Form',
+    };
+    const r = await addDocument({ title: `${info.title} ${number}: ${client.name}`, category: catMap[kind] ?? (info.docClass === 'finance' ? 'Financial' : 'Letter'), fileName, sizeKb: Math.max(1, Math.round(f.size / 1024)), file: f, departmentId: info.docClass === 'finance' ? dept?.id : undefined, security: 'Confidential' });
     setBusy(''); if (r) { remember(); await seal(m, BACKEND_MODE ? r.id : undefined); }
   };
 
@@ -276,6 +317,22 @@ export function IssueDocuments({ classes = ['finance'] }: { classes?: DocClass[]
   return (
     <div className="grid lg:grid-cols-[minmax(0,1fr)_minmax(0,420px)] gap-4 items-start">
       <div className="space-y-4 min-w-0">
+        <div className="card p-3 flex flex-wrap items-center gap-3">
+          {activeLogoUrl ? (
+            <img src={activeLogoUrl} alt="" className="w-10 h-10 rounded-lg object-contain bg-white border border-line-soft p-1 shrink-0" />
+          ) : (
+            <span className="w-10 h-10 rounded-lg grid place-items-center text-white text-[12px] font-bold shrink-0" style={{ background: activeBrand.accent || org?.brand?.primary || '#0A72C2' }}>
+              {org?.logoInitials || 'CX'}
+            </span>
+          )}
+          <div className="min-w-0 flex-1">
+            <p className="text-[13px] font-semibold text-ink truncate">{displayOrgName || org?.name}</p>
+            <p className="text-[11px] text-ink-faint">
+              {activeLogoUrl ? 'Organisation logo synced into PDF letterhead & watermark.' : 'No logo uploaded yet — showing initials badge. Upload one in Admin → Organisation & branding.'}
+            </p>
+          </div>
+        </div>
+
         <div className="card p-4">
           <p className="label mb-2">What are you issuing?</p>
           {classes.map((cl) => (
@@ -296,6 +353,18 @@ export function IssueDocuments({ classes = ['finance'] }: { classes?: DocClass[]
         </div>
 
         <div className="card p-4 space-y-3">
+          {!BACKEND_MODE && (
+            <OfflineSerialPanel
+              orgId={orgId}
+              prefix={info.short.slice(0, 3).toUpperCase()}
+              docKind={info.title}
+              recipient={client.name}
+              onAssign={(serial) => {
+                setNumber(serial);
+                toast(`Assigned offline serial ${serial}`, 'success');
+              }}
+            />
+          )}
           <div className="grid sm:grid-cols-2 gap-3">
             <Field label={info.numberLabel} req hint={BACKEND_MODE ? 'The register assigns the permanent number when you download or file the document. Shown here is a placeholder.' : 'Suggested. The filed copy also receives its own file number in the register.'}><input className="input" aria-label={info.numberLabel} value={number} readOnly={BACKEND_MODE} onChange={(e) => setNumber(e.target.value)} /></Field>
             <Field label="Document language" hint={docLangFor(org?.language) !== (org?.language ?? 'en').slice(0, 2) ? `Your organisation's language (${org?.language}) has no printed wording yet, so English is used.` : undefined}>
@@ -377,6 +446,16 @@ export function IssueDocuments({ classes = ['finance'] }: { classes?: DocClass[]
 
         {info.family === 'certificate' && (
           <div className="card p-4 space-y-3">
+            <Field label="Certificate orientation" hint="Switch between classic horizontal framing and vertical wall/frame layout.">
+              <Seg
+                value={cert.orientation}
+                onChange={(v) => setCert({ ...cert, orientation: v })}
+                options={[
+                  { v: 'landscape', label: 'Landscape A4' },
+                  { v: 'portrait', label: 'Portrait A4' },
+                ]}
+              />
+            </Field>
             <Field label="Opening line" hint="Leave empty for the standard wording in the chosen language."><input className="input" aria-label="Opening line" value={cert.lead} onChange={(e) => setCert({ ...cert, lead: e.target.value })} /></Field>
             <Field label="Achievement" req hint="For example: has successfully completed the Housing Policy Fellowship."><input className="input" aria-label="Achievement" value={cert.title} onChange={(e) => setCert({ ...cert, title: e.target.value })} /></Field>
             <Field label="Further detail"><textarea className="input min-h-[60px]" aria-label="Further detail" value={cert.detail} onChange={(e) => setCert({ ...cert, detail: e.target.value })} /></Field>

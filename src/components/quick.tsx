@@ -9,6 +9,7 @@ import {
 import { dateOnly, fmtDate } from '../lib/utils';
 import { readHead, validateUpload, sanitizeFilename } from '../lib/security';
 import { Spinner } from './authbits';
+import { addFolioToFolder, loadRegistry } from '../lib/registry-suite';
 
 export type QAKey = 'corr' | 'doc' | 'meeting' | 'task' | 'memo' | 'matter' | 'contact' | null;
 
@@ -195,11 +196,13 @@ function DocForm({ open, onClose }: { open: boolean; onClose: () => void }) {
   const [isScan, setIsScan] = useState(false);
   const [body, setBody] = useState('');
   const [matterId, setMatterId] = useState('');
+  const [folderId, setFolderId] = useState('');
   const [tried, setTried] = useState(false);
   const [fileError, setFileError] = useState('');
   const [uploading, setUploading] = useState(false);
   const [progress, setProgress] = useState(0);
   const matters = db.matters.filter((m) => m.orgId === me?.orgId && !m.archived);
+  const folders = useMemo(() => loadRegistry().folders.filter((f) => !f.orgId || f.orgId === me?.orgId), [open, me?.orgId]);
 
   /* file intake: never trust File.type — sniff magic bytes, sanitise the name */
   const onFile = async (f: File) => {
@@ -233,7 +236,12 @@ function DocForm({ open, onClose }: { open: boolean; onClose: () => void }) {
           fileName: sanitizeFilename(fileName.trim()), sizeKb, body: body.trim() || undefined, ocr: isScan, file: file ?? undefined,
         });
         setUploading(false);
-        if (doc) { onClose(); setTitle(''); setFileName(''); setFile(null); setBody(''); setMatterId(''); setTried(false); setFileError(''); nav({ name: 'documents', id: doc.id }); }
+        if (doc) {
+          if (folderId) {
+            addFolioToFolder(folderId, { direction: 'ATTACHMENT', title: doc.title, ref: doc.fileNumber, filedByName: me?.name ?? 'User', linkedType: 'document', linkedId: doc.id });
+          }
+          onClose(); setTitle(''); setFileName(''); setFile(null); setBody(''); setMatterId(''); setFolderId(''); setTried(false); setFileError(''); nav({ name: 'documents', id: doc.id });
+        }
       })();
       return;
     }
@@ -258,7 +266,12 @@ function DocForm({ open, onClose }: { open: boolean; onClose: () => void }) {
       if (stored < original) toast(`Heavy file compressed on upload — saved ${original - stored} KB`, 'info');
       setUploading(false);
       setProgress(0);
-      if (doc) { onClose(); setTitle(''); setFileName(''); setBody(''); setMatterId(''); setTried(false); setFileError(''); nav({ name: 'documents', id: doc.id }); }
+      if (doc) {
+        if (folderId) {
+          addFolioToFolder(folderId, { direction: 'ATTACHMENT', title: doc.title, ref: doc.fileNumber, filedByName: me?.name ?? 'User', linkedType: 'document', linkedId: doc.id });
+        }
+        onClose(); setTitle(''); setFileName(''); setBody(''); setMatterId(''); setFolderId(''); setTried(false); setFileError(''); nav({ name: 'documents', id: doc.id });
+      }
     }, 780);
   };
 
@@ -330,6 +343,14 @@ function DocForm({ open, onClose }: { open: boolean; onClose: () => void }) {
             {matters.map((m) => <option key={m.id} value={m.id}>{m.fileNumber} · {m.title}</option>)}
           </select>
         </Field>
+        {folders.length > 0 && (
+          <Field label="File in Registry folder">
+            <select className="input" value={folderId} onChange={(e) => setFolderId(e.target.value)}>
+              <option value="">— None —</option>
+              {folders.map((f) => <option key={f.id} value={f.id}>{f.fileCode} · {f.title}</option>)}
+            </select>
+          </Field>
+        )}
         <div className="sm:col-span-2">
           <label className="flex items-center gap-2 text-[13px] text-ink-soft cursor-pointer">
             <Toggle checked={isScan} onChange={setIsScan} /> This is a scanned document — index extracted text (OCR)

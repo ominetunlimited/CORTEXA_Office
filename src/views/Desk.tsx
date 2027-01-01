@@ -1,5 +1,5 @@
 import { TemplateLauncher } from '../components/TemplateLauncher';
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useStore, canSee } from '../lib/store';
 import { PageHead, Stat, Chip, EmptyState, Avatar, Reveal, CountUp } from '../components/ui';
 import { DecisionRegister } from '../components/DecisionRegister';
@@ -7,10 +7,14 @@ import { QAHost, type QAKey } from '../components/quick';
 import {
   CORR_STATUS_META, TASK_STATUS_META, MEETING_STATUS_META, APPROVAL_META, PRIORITY_META,
 } from '../lib/types';
+import {
+  loadOrgHierarchy, ORG_HIERARCHY_EVENT, formatApprovalLimit, AUTHORITY_TIER_META,
+} from '../lib/org-hierarchy';
 import { cx, daysUntil, dueLabel, fmtDate, fmtTime12, relTime, dateOnly } from '../lib/utils';
 import {
   IcInbox, IcStamp, IcAlert, IcEnvelope, IcCheckSquare, IcCalendar, IcSend,
-  IcClock, IcSeal, IcCheck, IcX, IcEdit, IcEye, IcChevR,
+  IcClock, IcSeal, IcCheck, IcX, IcEdit, IcEye, IcChevR, IcFile, IcRegistry,
+  IcChart, IcColumns, IcUsers, IcChat, IcLink, IcScan, IcArchive, IcShield, IcBook, IcBranch,
 } from '../components/icons';
 
 /* ── Secretary Desk ──────────────────────────────────────────────────── */
@@ -136,6 +140,30 @@ export function SecretaryDesk() {
 /* ── Executive Desk ──────────────────────────────────────────────────── */
 export function ExecutiveDesk() {
   const { db, me, users, nav, canUser, decideApproval } = useStore();
+  const [hierarchyTick, setHierarchyTick] = useState(0);
+
+  useEffect(() => {
+    const onChange = () => setHierarchyTick((n) => n + 1);
+    window.addEventListener(ORG_HIERARCHY_EVENT, onChange);
+    return () => window.removeEventListener(ORG_HIERARCHY_EVENT, onChange);
+  }, []);
+
+  const hierarchy = useMemo(() => loadOrgHierarchy(me?.orgId), [me?.orgId, hierarchyTick]);
+  const execOffices = useMemo(
+    () =>
+      hierarchy.positions
+        .filter((p) => p.isExecutiveOffice || p.tier <= 3)
+        .sort((a, b) => a.tier - b.tier || a.title.localeCompare(b.title))
+        .slice(0, 8),
+    [hierarchy],
+  );
+  const activeDelegationsByPos = useMemo(() => {
+    const map = new Map<string, string>();
+    hierarchy.delegations.forEach((del) => {
+      if (del.active) map.set(del.positionId, del.actingPersonName);
+    });
+    return map;
+  }, [hierarchy]);
 
   const d = useMemo(() => {
     const corr = db.correspondence.filter((c) => c.orgId === me?.orgId && !c.archived && canSee(me, c.security));
@@ -161,12 +189,119 @@ export function ExecutiveDesk() {
         <TemplateLauncher module="Executive Desk" category="Memo" />
       </PageHead>
 
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 mb-5 stagger">
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 mb-4 stagger">
         <Stat label="Awaiting your decision" value={d.myApprovals.length} tone="brass" sub="documents in workflow" onClick={() => document.getElementById('exec-approvals')?.scrollIntoView({ behavior: 'smooth' })} />
         <Stat label="Today's meetings" value={d.today.length} tone="pine" sub={d.today[0] ? `${fmtTime12(d.today[0].startTime)} first` : 'none scheduled'} onClick={() => nav({ name: 'calendar' })} />
         <Stat label="Delegated tasks" value={d.delegated.filter((t) => t.status !== 'Completed').length} tone="steel" sub={`${d.delegated.filter((t) => t.status === 'Completed').length} completed`} onClick={() => nav({ name: 'tasks' })} />
         <Stat label="Overdue issues" value={d.overdueCorr.length + d.overdueTasks.length} tone="clay" sub="need escalation" onClick={() => nav({ name: 'tasks' })} />
       </div>
+
+      {/* Full-app Executive Access launcher */}
+      <section className="card p-3.5 mb-5" aria-label="Full workspace access">
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+          <p className="cx-kicker">Executive full-workspace access</p>
+          <span className="text-[11px] text-ink-faint">Jump directly to any section of the organisation</span>
+        </div>
+        <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 xl:grid-cols-8 gap-1.5">
+          {[
+            { label: 'Documents', icon: IcFile, r: { name: 'documents' as const } },
+            { label: 'Folders & Jackets', icon: IcRegistry, r: { name: 'documents' as const, tab: 'folders' } },
+            { label: 'Issue Docs', icon: IcStamp, r: { name: 'documents' as const, tab: 'issue' } },
+            { label: 'Correspondence', icon: IcEnvelope, r: { name: 'correspondence' as const } },
+            { label: 'Secretary Desk', icon: IcInbox, r: { name: 'desk-secretary' as const } },
+            { label: 'Matters', icon: IcSeal, r: { name: 'matters' as const } },
+            { label: 'Finance', icon: IcChart, r: { name: 'finance' as const } },
+            { label: 'Contracts', icon: IcShield, r: { name: 'contracts' as const } },
+            { label: 'Projects', icon: IcCheck, r: { name: 'projects' as const } },
+            { label: 'Procurement', icon: IcFile, r: { name: 'procurement' as const } },
+            { label: 'HR Admin', icon: IcUsers, r: { name: 'hr' as const } },
+            { label: 'Visitors & Mail', icon: IcUsers, r: { name: 'visitors' as const } },
+            { label: 'Inventory', icon: IcArchive, r: { name: 'inventory' as const } },
+            { label: 'Fleet', icon: IcBranch, r: { name: 'fleet' as const } },
+            { label: 'Facilities', icon: IcColumns, r: { name: 'facilities' as const } },
+            { label: 'Helpdesk', icon: IcInbox, r: { name: 'helpdesk' as const } },
+            { label: 'Travel & Expenses', icon: IcEnvelope, r: { name: 'travel' as const } },
+            { label: 'Compliance & Risk', icon: IcShield, r: { name: 'compliance' as const } },
+            { label: 'Payroll Prep', icon: IcChart, r: { name: 'payroll' as const } },
+            { label: 'Service Desk', icon: IcChat, r: { name: 'service-desk' as const } },
+            { label: 'Cloud Storage', icon: IcArchive, r: { name: 'cloud' as const } },
+            { label: 'Assets', icon: IcColumns, r: { name: 'assets' as const } },
+            { label: 'Approvals', icon: IcCheck, r: { name: 'approvals' as const } },
+            { label: 'Pipelines', icon: IcBranch, r: { name: 'workflows' as const } },
+            { label: 'Meetings', icon: IcUsers, r: { name: 'meetings' as const } },
+            { label: 'Scan & OCR', icon: IcScan, r: { name: 'scan' as const } },
+            { label: 'Office Chat', icon: IcChat, r: { name: 'chat' as const } },
+            { label: 'Connect', icon: IcLink, r: { name: 'connect' as const } },
+            { label: 'Reports', icon: IcBook, r: { name: 'reports' as const } },
+            { label: 'Archive', icon: IcArchive, r: { name: 'archive' as const } },
+            { label: 'Positions & Hierarchy', icon: IcUsers, r: { name: 'hierarchy' as const } },
+            { label: 'Admin', icon: IcShield, r: { name: 'admin' as const } },
+          ].map((item) => {
+            const Icon = item.icon;
+            return (
+              <button
+                key={item.label}
+                type="button"
+                onClick={() => nav(item.r)}
+                className="flex items-center gap-2 rounded-[10px] border border-line-soft bg-paper/70 hover:bg-pine-50 hover:border-pine-300 px-2.5 py-2 text-[11.5px] font-medium text-ink transition-colors cursor-pointer text-left"
+              >
+                <Icon size={13} className="text-pine-600 shrink-0" />
+                <span className="truncate">{item.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
+      {execOffices.length > 0 && (
+        <section className="card p-3.5 mb-5" aria-label="Executive and Director offices">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <div>
+              <p className="cx-kicker">Executive &amp; director offices</p>
+              <p className="text-[11.5px] text-ink-faint mt-0.5">
+                {hierarchy.positions.length} active positions across 7 authority tiers · {hierarchy.delegations.filter((x) => x.active).length} active acting cover
+              </p>
+            </div>
+            <button type="button" className="btn-ghost btn-sm" onClick={() => nav({ name: 'hierarchy' })}>
+              Manage hierarchy <IcChevR size={12} />
+            </button>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+            {execOffices.map((pos) => {
+              const acting = activeDelegationsByPos.get(pos.id);
+              const holders = [
+                ...pos.assignedUserIds.map((uid) => users.find((u) => u.id === uid)?.name).filter(Boolean) as string[],
+                ...pos.holderNames,
+              ];
+              return (
+                <button
+                  key={pos.id}
+                  type="button"
+                  onClick={() => nav({ name: 'hierarchy' })}
+                  className="text-left rounded-[10px] border border-line-soft bg-paper/70 hover:bg-pine-50 hover:border-pine-300 p-3 transition-colors cursor-pointer flex flex-col gap-1"
+                >
+                  <div className="flex items-center justify-between gap-2 text-[10.5px] font-mono text-ink-faint">
+                    <span>{AUTHORITY_TIER_META[pos.tier].short}</span>
+                    <span>{pos.gradeLabel}</span>
+                  </div>
+                  <p className="text-[13px] font-semibold text-ink leading-snug line-clamp-2">{pos.title}</p>
+                  <p className="text-[11px] text-ink-soft truncate">
+                    {holders.length > 0 ? holders.join(', ') : `${pos.seatCapacity} seat${pos.seatCapacity === 1 ? '' : 's'} · vacant`}
+                  </p>
+                  <p className="text-[11px] text-ink-faint mt-0.5">
+                    Limit: {formatApprovalLimit(pos.approvalLimit, hierarchy.currency)} · {pos.clearance}
+                  </p>
+                  {acting && (
+                    <p className="text-[11px] font-medium text-brass-700 mt-0.5 truncate">
+                      Acting: {acting}
+                    </p>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      )}
 
       <div className="grid lg:grid-cols-3 gap-4">
         <div className="lg:col-span-2 space-y-4">

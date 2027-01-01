@@ -95,11 +95,23 @@ export type TaskStatus = 'Not Started' | 'In Progress' | 'Pending' | 'Completed'
 export const TASK_STATUSES: TaskStatus[] = ['Not Started', 'In Progress', 'Pending', 'Completed', 'Cancelled'];
 
 export type DocCategory =
-  | 'Policy' | 'Report' | 'Contract' | 'Minutes' | 'Scan' | 'Memo' | 'Briefing'
-  | 'Financial' | 'Legal' | 'Communication' | 'Form' | 'Other';
+  | 'Memo' | 'Letter' | 'Circular' | 'Invitation' | 'Notice' | 'Report' | 'Audit Report'
+  | 'Policy' | 'SOP / Manual' | 'Contract' | 'Agreement' | 'NDA' | 'Affidavit'
+  | 'Minutes' | 'Board Resolution' | 'Briefing' | 'Proposal' | 'Tender / RFP'
+  | 'Invoice' | 'Receipt' | 'Quotation' | 'Purchase Order' | 'Voucher' | 'Statement' | 'Payslip' | 'Financial'
+  | 'Offer / Appointment' | 'Leave Form' | 'Certificate' | 'Transcript'
+  | 'Medical' | 'Referral' | 'Discharge Summary' | 'Delivery Note' | 'Quality Form'
+  | 'Press Release' | 'Spreadsheet' | 'Presentation' | 'Legal' | 'Communication'
+  | 'Form' | 'Scan' | 'Other';
 export const DOC_CATEGORIES: DocCategory[] = [
-  'Policy', 'Report', 'Contract', 'Minutes', 'Scan', 'Memo', 'Briefing',
-  'Financial', 'Legal', 'Communication', 'Form', 'Other',
+  'Memo', 'Letter', 'Circular', 'Invitation', 'Notice', 'Report', 'Audit Report',
+  'Policy', 'SOP / Manual', 'Contract', 'Agreement', 'NDA', 'Affidavit',
+  'Minutes', 'Board Resolution', 'Briefing', 'Proposal', 'Tender / RFP',
+  'Invoice', 'Receipt', 'Quotation', 'Purchase Order', 'Voucher', 'Statement', 'Payslip', 'Financial',
+  'Offer / Appointment', 'Leave Form', 'Certificate', 'Transcript',
+  'Medical', 'Referral', 'Discharge Summary', 'Delivery Note', 'Quality Form',
+  'Press Release', 'Spreadsheet', 'Presentation', 'Legal', 'Communication',
+  'Form', 'Scan', 'Other',
 ];
 
 export type Retention = 'Active' | 'Closed' | 'Archived' | 'Scheduled for Destruction';
@@ -853,7 +865,9 @@ export type RouteName =
   | 'correspondence' | 'matters' | 'matter' | 'documents' | 'meetings' | 'meeting'
   | 'tasks' | 'calendar' | 'contacts' | 'departments' | 'reports' | 'archive'
   | 'admin' | 'search' | 'account'
-  | 'finance' | 'assets' | 'announcements' | 'deadlines' | 'approvals' | 'notes' | 'workflows' | 'scan' | 'connect' | 'chat' | 'ominet-admin';
+  | 'finance' | 'assets' | 'announcements' | 'deadlines' | 'approvals' | 'notes' | 'workflows' | 'scan' | 'connect' | 'chat' | 'ominet-admin'
+  | 'contracts' | 'projects' | 'procurement' | 'hr' | 'cloud' | 'blog'
+  | 'visitors' | 'inventory' | 'fleet' | 'facilities' | 'helpdesk' | 'travel' | 'compliance' | 'payroll' | 'service-desk' | 'hierarchy';
 
 export interface Route {
   name: RouteName;

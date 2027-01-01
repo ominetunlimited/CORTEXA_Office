@@ -11,6 +11,7 @@ import { DocBrandingSection } from '../components/DocBrandingSection';
 import { WorkspaceTab, ServerModulesTab, PlanTab, OfflinePolicyTab } from './WorkspaceSettings';
 import { CloudConnections } from '../components/CloudStorage';
 import { OfficesTab } from './OfficesAdmin';
+import { OrgHierarchyView } from './OrgHierarchyView';
 import { DeliveryPolicy } from '../components/NotificationSettings';
 import { BACKEND_MODE } from '../lib/supabase';
 import { IcShield, IcPlus, IcSearch, IcCheck, IcX, IcAlert, IcStamp, IcUsers, IcSpark, IcLogout, IcLock, IcLink, IcTrash } from '../components/icons';
@@ -43,7 +44,7 @@ import {
   type OrgBranding,
 } from '../lib/org-branding';
 
-type AdminTab = 'users' | 'offices' | 'access' | 'tokens' | 'grants' | 'roles' | 'aiseats' | 'modules' | 'workspace' | 'cloud' | 'plan' | 'org' | 'workflow' | 'notifications' | 'audit' | 'security' | 'danger' | 'offline' | 'docbrand';
+type AdminTab = 'users' | 'hierarchy' | 'offices' | 'access' | 'tokens' | 'grants' | 'roles' | 'aiseats' | 'modules' | 'workspace' | 'cloud' | 'plan' | 'org' | 'workflow' | 'notifications' | 'audit' | 'security' | 'danger' | 'offline' | 'docbrand';
 
 const MATRIX: { cap: _C; label: string }[] = [
   { cap: 'register', label: 'Register correspondence' },
@@ -64,6 +65,7 @@ export function Admin() {
   const { canUser, org } = useStore();
   const available: { id: AdminTab; label: string }[] = [];
   if (canUser('manageUsers')) available.push({ id: 'users', label: 'Users' });
+  available.push({ id: 'hierarchy', label: 'Positions & Hierarchy' });
   if (canUser('manageUsers') && !BACKEND_MODE) available.push({ id: 'tokens', label: 'Access tokens' });
   if (canUser('manageUsers')) available.push({ id: 'access', label: 'Delegation' });
   if (canUser('manageUsers') && BACKEND_MODE) available.push({ id: 'grants', label: 'Temporary access' });
@@ -73,7 +75,7 @@ export function Admin() {
   if (canUser('manageOrg')) available.push({ id: 'offices', label: 'Offices' });
   if (canUser('manageOrg')) available.push({ id: 'docbrand', label: 'Documents' });
   if (canUser('manageOrg')) available.push({ id: 'modules', label: 'Modules' });
-  if (canUser('manageOrg') && BACKEND_MODE) available.push({ id: 'cloud', label: 'Cloud storage' });
+  if (canUser('manageOrg')) available.push({ id: 'cloud', label: 'Cloud storage' });
   if (canUser('manageOrg') && BACKEND_MODE) available.push({ id: 'offline', label: 'Offline' });
   if (canUser('manageOrg') && BACKEND_MODE) available.push({ id: 'plan', label: 'Plan' });
   if (canUser('manageOrg')) available.push({ id: 'org', label: 'Organisation' }, { id: 'workflow', label: 'Workflows' }, { id: 'notifications', label: 'Notifications' });
@@ -89,6 +91,7 @@ export function Admin() {
       <Tabs active={tab} onChange={(t) => setTab(t as AdminTab)} tabs={available} />
       <div className="mt-4">
         {tab === 'users' && <UsersTab />}
+        {tab === 'hierarchy' && <OrgHierarchyView embedded />}
         {tab === 'tokens' && <AdminAccessTokensTab />}
         {tab === 'access' && <DelegationTab />}
         {tab === 'grants' && <AccessGrantsAdmin />}

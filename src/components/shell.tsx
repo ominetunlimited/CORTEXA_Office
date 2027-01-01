@@ -7,7 +7,8 @@ import type { Route, NotificationItem } from '../lib/types';
 import { relTime, cx, fmtTime12, daysUntil } from '../lib/utils';
 import { useNetwork, queueSize } from '../lib/offline';
 import { SyncPanel } from './SyncPanel';
-import { Drawer, Avatar, RoleBadge, Chip, ToastHost } from './ui';
+import { Drawer, Avatar, RoleBadge, Chip, ToastHost, CopyActionButton } from './ui';
+import { draftOfficialDocument, scanRegisterAnomalies } from '../lib/register-ai';
 import { QAHost, type QAKey } from './quick';
 import {
   IcHome, IcGrid, IcInbox, IcStamp, IcBranch, IcLink, IcEnvelope, IcSeal, IcFile, IcUsers, IcCheckSquare,
@@ -38,6 +39,7 @@ import {
   loadOrgBranding,
   type OrgBranding,
 } from '../lib/org-branding';
+import { OMINET_EVENT, canAccessOminetAdmin } from '../lib/ominet-platform';
 
 const TITLES: Record<string, string> = {
   dashboard: 'Workspace',
@@ -69,9 +71,25 @@ const TITLES: Record<string, string> = {
   connect: 'Connect',
   chat: 'Office Chat',
   'ominet-admin': 'Ominet Admin Centre',
+  contracts: 'Contracts',
+  projects: 'Projects',
+  procurement: 'Procurement',
+  hr: 'HR Administration',
+  cloud: 'Cloud Storage',
+  blog: 'Blog & Feature Guide',
+  visitors: 'Front Desk & Visitors',
+  inventory: 'Inventory & Store',
+  fleet: 'Fleet & Vehicles',
+  facilities: 'Facilities & Rooms',
+  helpdesk: 'Helpdesk & Requests',
+  travel: 'Travel & Expenses',
+  compliance: 'Compliance & Risk',
+  payroll: 'Payroll Prep',
+  'service-desk': 'Service Desk',
+  hierarchy: 'Positions & Hierarchy',
 };
 
-type RailCat = 'workspace' | 'registry' | 'suite' | 'workflow' | 'organisation' | 'admin';
+type RailCat = 'workspace' | 'registry' | 'suite' | 'workflow' | 'ops' | 'organisation' | 'admin';
 
 /* Honest connectivity notice — stays silent when online */
 function NetworkStatus() {
@@ -237,11 +255,11 @@ export function Shell({ children }: { children: React.ReactNode }) {
   const headerOrgLogo = orgBrand.logo || org?.logoUrl || '';
 
   const chatUnread = useMemo(() => {
-    if (!me || backend) return 0;
+    if (!me) return 0;
     const st = loadChatState();
     return getUnreadCount(st, me);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [me, backend, chatTick, tokenTick]);
+  }, [me, chatTick, tokenTick]);
 
   const activeSchema = useMemo(() => getActiveOfficeSchema(org?.sector), [org?.sector, schemaId]); // eslint-disable-line react-hooks/exhaustive-deps
   const activeModeLabel = OFFICE_WORK_MODES.find((m) => m.value === workMode)?.shortLabel ?? 'Hybrid';
@@ -303,9 +321,16 @@ export function Shell({ children }: { children: React.ReactNode }) {
 
   const unitTerm = sector?.terminology?.unit ?? 'Department';
   const unitPlural = /s$/i.test(unitTerm) ? unitTerm : `${unitTerm}s`;
+  const [ominetTick, setOminetTick] = useState(0);
+  useEffect(() => {
+    const syncOminet = () => setOminetTick((n) => n + 1);
+    window.addEventListener(OMINET_EVENT, syncOminet);
+    return () => window.removeEventListener(OMINET_EVENT, syncOminet);
+  }, []);
   const showAdmin = canUser('manageOrg') || canUser('viewAudit') || canUser('manageUsers');
+  const showOwnerAdmin = useMemo(() => canAccessOminetAdmin(me?.email), [me?.email, ominetTick]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  type DrawerItem = { name: Route['name']; label: string; spec?: string; icon: (p: IcProps) => React.ReactElement; count?: number; urgent?: boolean };
+  type DrawerItem = { name: Route['name']; tab?: string; label: string; spec?: string; icon: (p: IcProps) => React.ReactElement; count?: number; urgent?: boolean };
   type DrawerGroup = { cat: RailCat; title: string; railLabel: string; icon: (p: IcProps) => React.ReactElement; items: DrawerItem[] };
 
   const opsItems: DrawerItem[] = [];
@@ -346,9 +371,10 @@ export function Shell({ children }: { children: React.ReactNode }) {
         railLabel: 'Suite',
         icon: IcFile,
         items: [
-          { name: 'documents', label: 'CORTEXA Word', spec: 'DOC · DOCX · ODT', icon: IcFile },
-          { name: 'documents', label: 'CORTEXA Sheet', spec: 'XLS · XLSX · CSV', icon: IcSheet },
-          { name: 'documents', label: 'CORTEXA PDF', spec: 'VIEW · OCR · SIGN', icon: IcPdf },
+          { name: 'documents', tab: 'word', label: 'CORTEXA Word', spec: 'DOC · DOCX · ODT', icon: IcFile },
+          { name: 'documents', tab: 'sheet', label: 'CORTEXA Sheet', spec: 'XLS · XLSX · CSV', icon: IcSheet },
+          { name: 'documents', tab: 'pdf', label: 'CORTEXA PDF', spec: 'VIEW · OCR · SIGN', icon: IcPdf },
+          { name: 'cloud', label: 'Cloud Storage', spec: '12 PROVIDERS', icon: IcArchive },
           { name: 'notes', label: 'Notes', icon: IcBook },
         ],
       },
@@ -358,7 +384,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
         railLabel: 'Flow',
         icon: IcLink,
         items: [
-          ...(!backend ? [{ name: 'chat' as const, label: 'Office Chat', icon: IcChat, count: chatUnread }] : []),
+          { name: 'chat', label: 'Office Chat', spec: backend ? 'PREVIEW' : undefined, icon: IcChat, count: chatUnread },
           { name: 'connect', label: 'CORTEXA Connect', icon: IcLink },
           { name: 'meetings', label: 'Meetings', icon: IcUsers },
           { name: 'approvals', label: 'Approvals', icon: IcStamp, count: pendingApprovals },
@@ -368,12 +394,34 @@ export function Shell({ children }: { children: React.ReactNode }) {
         ],
       },
       {
+        cat: 'ops',
+        title: 'Office operations',
+        railLabel: 'Ops',
+        icon: IcClock,
+        items: [
+          { name: 'visitors', label: 'Front Desk & Visitors', spec: 'MAILROOM', icon: IcUsers },
+          { name: 'inventory', label: 'Inventory & Store', spec: 'STOCK', icon: IcArchive },
+          { name: 'fleet', label: 'Fleet & Vehicles', icon: IcBranch },
+          { name: 'facilities', label: 'Facilities & Rooms', icon: IcColumns },
+          { name: 'helpdesk', label: 'Helpdesk & Requests', icon: IcInbox },
+          { name: 'travel', label: 'Travel & Expenses', icon: IcSend },
+          { name: 'compliance', label: 'Compliance & Risk', spec: 'GRC · HSE', icon: IcShield },
+          { name: 'payroll', label: 'Payroll Prep', icon: IcChart },
+          { name: 'service-desk', label: 'Service Desk', spec: '311 · CRM', icon: IcMail },
+        ],
+      },
+      {
         cat: 'organisation',
         title: 'Organisation',
         railLabel: 'Org',
         icon: IcColumns,
         items: [
           { name: 'departments', label: unitPlural, icon: IcColumns },
+          { name: 'hierarchy', label: 'Positions & Hierarchy', spec: 'TIERS 1–7', icon: IcUsers },
+          { name: 'contracts', label: 'Contracts', icon: IcShield },
+          { name: 'projects', label: 'Projects', icon: IcCheckSquare },
+          { name: 'procurement', label: 'Procurement', icon: IcFile },
+          { name: 'hr', label: 'HR Admin', icon: IcUsers },
           { name: 'contacts', label: 'Contacts', icon: IcBook },
           ...opsItems,
           { name: 'reports', label: 'Reports', icon: IcChart },
@@ -386,9 +434,12 @@ export function Shell({ children }: { children: React.ReactNode }) {
         icon: IcShield,
         items: [
           { name: 'account', label: 'Profile & appearance', icon: IcEye },
+          { name: 'blog', label: 'Blog & Feature Guide', spec: 'ALL FEATURES', icon: IcBook },
           ...(showAdmin ? [
             { name: 'admin' as const, label: 'Organisation Admin', icon: IcShield },
-            ...(!backend ? [{ name: 'ominet-admin' as const, label: 'Ominet Admin Centre', spec: 'PLATFORM', icon: IcHybrid }] : []),
+          ] : []),
+          ...(showOwnerAdmin ? [
+            { name: 'ominet-admin' as const, label: 'Ominet Admin Centre', spec: 'OWNER', icon: IcHybrid },
           ] : []),
         ],
       },
@@ -400,14 +451,16 @@ export function Shell({ children }: { children: React.ReactNode }) {
       }))
       .filter((g) => g.items.length > 0);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [backend, pendingApprovals, overdueTasks, chatUnread, unitPlural, showAdmin, moduleOn]);
+  }, [backend, pendingApprovals, overdueTasks, chatUnread, unitPlural, showAdmin, showOwnerAdmin, moduleOn]);
 
   const activeCat: RailCat = useMemo(() => {
     if (['dashboard', 'desk-executive', 'desk-secretary'].includes(route.name)) return 'workspace';
+    if (route.name === 'documents' && (route.tab === 'word' || route.tab === 'sheet' || route.tab === 'pdf')) return 'suite';
     if (['correspondence', 'matters', 'matter', 'documents', 'archive', 'scan'].includes(route.name)) return 'registry';
-    if (['notes'].includes(route.name)) return 'suite';
+    if (['notes', 'cloud'].includes(route.name)) return 'suite';
     if (['chat', 'connect', 'meetings', 'meeting', 'approvals', 'workflows', 'tasks', 'calendar'].includes(route.name)) return 'workflow';
-    if (['admin', 'ominet-admin', 'account'].includes(route.name)) return 'admin';
+    if (['visitors', 'inventory', 'fleet', 'facilities', 'helpdesk', 'travel', 'compliance', 'payroll', 'service-desk'].includes(route.name)) return 'ops';
+    if (['admin', 'ominet-admin', 'account', 'blog'].includes(route.name)) return 'admin';
     return 'organisation';
   }, [route.name]);
 
@@ -599,6 +652,37 @@ export function Shell({ children }: { children: React.ReactNode }) {
           )}
         </div>
 
+        {/* Mobile quick-access row for high-frequency collaboration tools */}
+        <div className="px-5 pb-2.5 grid grid-cols-2 gap-2 lg:hidden">
+          <button
+            type="button"
+            onClick={() => navTo({ name: 'chat' })}
+            className={cx(
+              'min-h-[42px] px-3 rounded-[11px] border flex items-center gap-2 text-[12px] font-medium cursor-pointer transition-colors',
+              route.name === 'chat' ? 'bg-surface-elevated border-pine-600/60 text-ink font-semibold' : 'bg-card border-line text-ink-soft hover:text-ink',
+            )}
+          >
+            <IcChat size={15} className="text-pine-600 shrink-0" />
+            <span className="truncate">Office Chat</span>
+            {chatUnread > 0 && (
+              <span className="ml-auto font-mono text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-pine-600 text-white tabular-nums">
+                {chatUnread > 9 ? '9+' : chatUnread}
+              </span>
+            )}
+          </button>
+          <button
+            type="button"
+            onClick={() => navTo({ name: 'connect' })}
+            className={cx(
+              'min-h-[42px] px-3 rounded-[11px] border flex items-center gap-2 text-[12px] font-medium cursor-pointer transition-colors',
+              route.name === 'connect' ? 'bg-surface-elevated border-pine-600/60 text-ink font-semibold' : 'bg-card border-line text-ink-soft hover:text-ink',
+            )}
+          >
+            <IcLink size={15} className="text-pine-600 shrink-0" />
+            <span className="truncate">Connect</span>
+          </button>
+        </div>
+
         {/* Category switcher pills inside drawer so users never lose orientation */}
         <div className="px-5 pb-2.5 flex gap-1.5 overflow-x-auto no-scrollbar">
           <button
@@ -636,14 +720,14 @@ export function Shell({ children }: { children: React.ReactNode }) {
               <h3 className="cx-kicker px-2.5 mb-2">{g.title}</h3>
               <div className="space-y-0.5">
                 {g.items.map((it, idx) => {
-                  const rowActive = isActive(it.name) && it.label !== 'CORTEXA Sheet' && it.label !== 'CORTEXA PDF';
+                  const rowActive = isActive(it.name) && (it.tab ? route.tab === it.tab : route.name !== 'documents' || !route.tab || !['word', 'sheet', 'pdf'].includes(route.tab));
                   const modKey = moduleForRoute(it.name);
                   const restricted = modKey && me ? !checkModuleAccess(me, modKey).allowed : false;
                   return (
                     <button
                       key={`${g.cat}-${it.label}-${idx}`}
                       type="button"
-                      onClick={() => navTo({ name: it.name })}
+                      onClick={() => navTo({ name: it.name, tab: it.tab })}
                       onPointerEnter={() => { const v = viewForRoute(it.name); if (v) prefetchView(v); }}
                       aria-current={rowActive ? 'page' : undefined}
                       className={cx(
@@ -835,22 +919,20 @@ export function Shell({ children }: { children: React.ReactNode }) {
               <span className="text-ink-faint">{activeModeLabel}</span>
             </button>
 
-            {!backend && (
-              <button
-                type="button"
-                onClick={() => navTo({ name: 'chat' })}
-                className="relative hidden sm:grid w-[38px] h-[38px] rounded-[12px] border border-line bg-card text-ink-soft hover:text-pine-600 hover:border-pine-600/50 place-items-center cursor-pointer transition-colors"
-                title="Office Chat & Connect"
-                aria-label={`Office Chat${chatUnread ? `, ${chatUnread} unread` : ''}`}
-              >
-                <IcChat size={16} />
-                {chatUnread > 0 && (
-                  <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-pine-600 text-white font-mono text-[9px] font-medium grid place-items-center tabular-nums">
-                    {chatUnread > 9 ? '9+' : chatUnread}
-                  </span>
-                )}
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={() => navTo({ name: 'chat' })}
+              className="relative hidden sm:grid w-[38px] h-[38px] rounded-[12px] border border-line bg-card text-ink-soft hover:text-pine-600 hover:border-pine-600/50 place-items-center cursor-pointer transition-colors"
+              title="Office Chat & Connect"
+              aria-label={`Office Chat${chatUnread ? `, ${chatUnread} unread` : ''}`}
+            >
+              <IcChat size={16} />
+              {chatUnread > 0 && (
+                <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-pine-600 text-white font-mono text-[9px] font-medium grid place-items-center tabular-nums">
+                  {chatUnread > 9 ? '9+' : chatUnread}
+                </span>
+              )}
+            </button>
 
             <button
               type="button"
@@ -1122,6 +1204,20 @@ export const HIT_GROUPS: { kind: HitKind; label: string; route: Route['name']; p
   { kind: 'meeting', label: 'Meetings', route: 'meeting', preview: 2 },
   { kind: 'task', label: 'Tasks', route: 'tasks', preview: 2 },
   { kind: 'contact', label: 'Contacts', route: 'contacts', preview: 2 },
+  { kind: 'contract', label: 'Contracts', route: 'contracts', preview: 2 },
+  { kind: 'project', label: 'Projects', route: 'projects', preview: 2 },
+  { kind: 'procurement', label: 'Procurement', route: 'procurement', preview: 2 },
+  { kind: 'hr', label: 'HR Staff', route: 'hr', preview: 2 },
+  { kind: 'connect', label: 'Connect Workspaces', route: 'connect', preview: 2 },
+  { kind: 'visitor', label: 'Visitors', route: 'visitors', preview: 2 },
+  { kind: 'inventory', label: 'Inventory', route: 'inventory', preview: 2 },
+  { kind: 'fleet', label: 'Fleet Vehicles', route: 'fleet', preview: 2 },
+  { kind: 'facility', label: 'Facilities Work Orders', route: 'facilities', preview: 2 },
+  { kind: 'helpdesk', label: 'Helpdesk Tickets', route: 'helpdesk', preview: 2 },
+  { kind: 'travel', label: 'Travel Requests', route: 'travel', preview: 2 },
+  { kind: 'compliance', label: 'Compliance Filings', route: 'compliance', preview: 2 },
+  { kind: 'service', label: 'Service Desk Cases', route: 'service-desk', preview: 2 },
+  { kind: 'position', label: 'Positions & Ranks', route: 'hierarchy', preview: 3 },
 ];
 
 export function GlobalSearch({ autoFocus, big }: { autoFocus?: boolean; big?: boolean }) {
@@ -1304,13 +1400,27 @@ function NotificationsPanel({ open, onClose, items, onRead, onReadAll, nav }: {
 interface AiMsg { who: 'me' | 'ai'; text: string; links?: { label: string; route: Route }[] }
 
 function AssistantDrawer({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const { askAssistant, nav } = useStore();
+  const { askAssistant, nav, db, me, org, canUser } = useStore();
+  const [mode, setMode] = useState<'query' | 'draft' | 'audit'>('query');
   const [msgs, setMsgs] = useState<AiMsg[]>([]);
   const [input, setInput] = useState('');
   const [thinking, setThinking] = useState(false);
   const endRef = useRef<HTMLDivElement>(null);
 
+  // Statutory Drafter state (human-in-the-loop)
+  const [draftKind, setDraftKind] = useState<'memo' | 'circular' | 'brief'>('memo');
+  const [draftRecipient, setDraftRecipient] = useState('');
+  const [draftSubject, setDraftSubject] = useState('');
+  const [draftPoints, setDraftPoints] = useState('');
+  const [draftOutput, setDraftOutput] = useState('');
+
   useEffect(() => { endRef.current?.scrollIntoView({ behavior: 'smooth' }); }, [msgs, thinking]);
+
+  const canSeeFinance = !!me && (me.role === 'Super Admin' || me.role === 'Organisation Admin' || me.role === 'Executive' || canUser('manageOrg') || canUser('viewAudit'));
+  const anomalies = useMemo(
+    () => (open && mode === 'audit' && me ? scanRegisterAnomalies(db, me, org, canSeeFinance) : []),
+    [open, mode, db, me, org, canSeeFinance],
+  );
 
   const SUGGESTIONS = [
     'What tasks are overdue?',
@@ -1333,77 +1443,194 @@ function AssistantDrawer({ open, onClose }: { open: boolean; onClose: () => void
     }, 320);
   };
 
+  const generateDraft = () => {
+    if (!me || !org) return;
+    const text = draftOfficialDocument({
+      kind: draftKind,
+      orgName: org.name,
+      authorName: me.name,
+      authorTitle: me.title || me.role,
+      recipient: draftRecipient,
+      subject: draftSubject,
+      keyPoints: draftPoints,
+      refPrefix: org.refPrefix,
+    });
+    setDraftOutput(text);
+  };
+
   return (
     <Drawer
       open={open}
       onClose={onClose}
       title={<span className="flex items-center gap-2"><IcSpark size={16} className="text-pine-600" />Register Assistant</span>}
-      subtitle="Queries respect your role permissions and never modify records"
+      subtitle="Permission-scoped local intelligence — never sends data outside or signs automatically"
       w="max-w-lg"
       footer={
-        <div className="flex gap-2">
-          <input
-            className="input flex-1"
-            placeholder="Ask about correspondence, deadlines, matters…"
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            onKeyDown={(e) => e.key === 'Enter' && ask(input)}
-          />
-          <button className="btn-primary !px-3.5" onClick={() => ask(input)} aria-label="Send query">
-            <IcSend size={15} />
-          </button>
-        </div>
+        mode === 'query' ? (
+          <div className="flex gap-2">
+            <input
+              className="input flex-1"
+              placeholder="Ask about correspondence, deadlines, matters…"
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              onKeyDown={(e) => e.key === 'Enter' && ask(input)}
+            />
+            <button className="btn-primary !px-3.5" onClick={() => ask(input)} aria-label="Send query">
+              <IcSend size={15} />
+            </button>
+          </div>
+        ) : undefined
       }
     >
-      {msgs.length === 0 ? (
-        <div>
-          <p className="text-[13px] text-ink-soft leading-relaxed">
-            Search the institutional register using plain language, including scanned document text. Only records visible to your account are returned.
-          </p>
-          <p className="label mt-5">Suggested queries</p>
-          <div className="divide-y divide-line-soft border-y border-line-soft">
-            {SUGGESTIONS.map((s) => (
+      <div className="grid grid-cols-3 gap-1 p-1 rounded-[11px] border border-line bg-surface-elevated/60 mb-4" role="tablist" aria-label="Assistant tools">
+        {([
+          ['query', 'Query'],
+          ['draft', 'Draft'],
+          ['audit', 'Audit scan'],
+        ] as const).map(([id, lbl]) => (
+          <button
+            key={id}
+            type="button"
+            role="tab"
+            aria-selected={mode === id}
+            onClick={() => setMode(id)}
+            className={cx(
+              'min-h-[34px] rounded-[8px] text-[12px] font-medium cursor-pointer transition-colors',
+              mode === id ? 'bg-card text-ink font-semibold shadow-sm' : 'text-ink-soft hover:text-ink',
+            )}
+          >
+            {lbl}
+          </button>
+        ))}
+      </div>
+
+      {mode === 'query' && (
+        msgs.length === 0 ? (
+          <div>
+            <p className="text-[13px] text-ink-soft leading-relaxed">
+              Search the institutional register using plain language, including scanned document text. Only records visible to your account are returned.
+            </p>
+            <p className="label mt-5">Suggested queries</p>
+            <div className="divide-y divide-line-soft border-y border-line-soft">
+              {SUGGESTIONS.map((s) => (
+                <button
+                  key={s}
+                  onClick={() => ask(s)}
+                  className="w-full text-left text-[13px] py-2.5 px-1 text-ink hover:text-pine-600 transition-colors cursor-pointer flex items-center justify-between gap-2"
+                >
+                  <span>{s}</span>
+                  <IcSend size={13} className="text-ink-faint shrink-0" />
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : (
+          <div className="space-y-3">
+            {msgs.map((m, i) => (
+              <div key={i} className={cx('anim-rise', m.who === 'me' ? 'flex justify-end' : '')}>
+                <div className={cx(
+                  'max-w-[92%] rounded-[14px] px-4 py-3 text-[13px] leading-relaxed',
+                  m.who === 'me' ? 'bg-[#170f42] text-white' : 'bg-surface-elevated border border-line text-ink',
+                )}>
+                  {m.text}
+                  {m.links && m.links.length > 0 && (
+                    <div className="mt-2.5 flex flex-col gap-1">
+                      {m.links.map((l, j) => (
+                        <button
+                          key={j}
+                          onClick={() => { nav(l.route); onClose(); }}
+                          className={cx(
+                            'text-left text-[12px] font-medium rounded-[9px] px-2.5 py-1.5 transition-colors cursor-pointer flex items-center gap-1.5 border',
+                            m.who === 'me' ? 'bg-white/10 border-white/15 text-white hover:bg-white/15' : 'bg-card border-line text-pine-600 hover:border-control',
+                          )}
+                        >
+                          <IcPaperclip size={12} /> {l.label}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+            ))}
+            {thinking && <p className="text-[12px] text-ink-faint">Consulting the register…</p>}
+            <div ref={endRef} />
+          </div>
+        )
+      )}
+
+      {mode === 'draft' && (
+        <div className="space-y-3">
+          <div className="grid grid-cols-3 gap-1.5">
+            {([['memo', 'Memo'], ['circular', 'Circular'], ['brief', 'Exec Brief']] as const).map(([k, lbl]) => (
               <button
-                key={s}
-                onClick={() => ask(s)}
-                className="w-full text-left text-[13px] py-2.5 px-1 text-ink hover:text-pine-600 transition-colors cursor-pointer flex items-center justify-between gap-2"
+                key={k}
+                type="button"
+                onClick={() => setDraftKind(k)}
+                className={cx(
+                  'py-2 rounded-[9px] border text-[12px] font-medium cursor-pointer transition-colors',
+                  draftKind === k ? 'border-pine-600/60 bg-pine-50 text-pine-700' : 'border-line bg-card text-ink-soft hover:text-ink',
+                )}
               >
-                <span>{s}</span>
-                <IcSend size={13} className="text-ink-faint shrink-0" />
+                {lbl}
               </button>
             ))}
           </div>
-        </div>
-      ) : (
-        <div className="space-y-3">
-          {msgs.map((m, i) => (
-            <div key={i} className={cx('anim-rise', m.who === 'me' ? 'flex justify-end' : '')}>
-              <div className={cx(
-                'max-w-[92%] rounded-[14px] px-4 py-3 text-[13px] leading-relaxed',
-                m.who === 'me' ? 'bg-[#170f42] text-white' : 'bg-surface-elevated border border-line text-ink',
-              )}>
-                {m.text}
-                {m.links && m.links.length > 0 && (
-                  <div className="mt-2.5 flex flex-col gap-1">
-                    {m.links.map((l, j) => (
-                      <button
-                        key={j}
-                        onClick={() => { nav(l.route); onClose(); }}
-                        className={cx(
-                          'text-left text-[12px] font-medium rounded-[9px] px-2.5 py-1.5 transition-colors cursor-pointer flex items-center gap-1.5 border',
-                          m.who === 'me' ? 'bg-white/10 border-white/15 text-white hover:bg-white/15' : 'bg-card border-line text-pine-600 hover:border-control',
-                        )}
-                      >
-                        <IcPaperclip size={12} /> {l.label}
-                      </button>
-                    ))}
-                  </div>
-                )}
+          <input className="input" placeholder="To / Recipient desk" value={draftRecipient} onChange={(e) => setDraftRecipient(e.target.value)} />
+          <input className="input" placeholder="Subject" value={draftSubject} onChange={(e) => setDraftSubject(e.target.value)} />
+          <textarea
+            className="input !py-2 min-h-[88px]"
+            placeholder="Key points (one per line)…"
+            value={draftPoints}
+            onChange={(e) => setDraftPoints(e.target.value)}
+          />
+          <button type="button" className="btn-primary w-full" onClick={generateDraft}>
+            <IcSpark size={14} /> Generate statutory draft
+          </button>
+          {draftOutput && (
+            <div className="space-y-2 pt-2">
+              <pre className="whitespace-pre-wrap font-mono text-[11.5px] leading-relaxed rounded-[12px] border border-line bg-surface-elevated p-3 text-ink max-h-[260px] overflow-y-auto">
+                {draftOutput}
+              </pre>
+              <div className="flex justify-end">
+                <CopyActionButton text={draftOutput} label="Copy draft" copiedLabel="Copied" />
               </div>
             </div>
-          ))}
-          {thinking && <p className="text-[12px] text-ink-faint">Consulting the register…</p>}
-          <div ref={endRef} />
+          )}
+        </div>
+      )}
+
+      {mode === 'audit' && (
+        <div className="space-y-2.5">
+          <p className="text-[12px] text-ink-soft">
+            {canSeeFinance
+              ? 'Scanning duplicate invoices, split procurements, stalled correspondence, overdue approvals, and overdue tasks.'
+              : 'Scanning correspondence, approvals, and tasks visible to your role (Finance records are excluded).'}
+          </p>
+          {anomalies.length === 0 ? (
+            <div className="rounded-[12px] border border-moss-600/30 bg-moss-50/60 p-4 text-[12.5px] text-moss-700 font-medium">
+              No anomalies detected across records visible to your account.
+            </div>
+          ) : (
+            <div className="space-y-2">
+              {anomalies.map((f) => (
+                <button
+                  key={f.id}
+                  type="button"
+                  onClick={() => { nav(f.route); onClose(); }}
+                  className="w-full text-left rounded-[12px] border border-line bg-card hover:bg-surface-elevated/70 p-3 transition-colors cursor-pointer space-y-1"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-mono text-[10px] uppercase tracking-[0.08em] text-ink-faint">{f.category}</span>
+                    <span className={cx('chip text-[10px]', f.severity === 'high' ? 'bg-clay-100 text-clay-700' : f.severity === 'medium' ? 'bg-brass-100 text-brass-700' : 'bg-line-soft text-ink-soft')}>
+                      {f.severity}
+                    </span>
+                  </div>
+                  <p className="text-[13px] font-semibold text-ink">{f.title}</p>
+                  <p className="text-[11.5px] text-ink-soft leading-snug">{f.detail}</p>
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       )}
     </Drawer>

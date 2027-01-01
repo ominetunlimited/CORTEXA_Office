@@ -476,6 +476,53 @@ export function saveChatState(state: ChatState) {
   broadcast();
 }
 
+/** Ensures a non-demo organisation has starter channels instead of an empty screen. */
+export function ensureOrgChatRooms(orgId: string, creator: User) {
+  const st = loadChatState();
+  if (st.channels.some((c) => c.orgId === orgId)) return;
+  const now = new Date().toISOString();
+  const genId = `ch_gen_${orgId.slice(0, 8)}`;
+  const regId = `ch_reg_${orgId.slice(0, 8)}`;
+  st.channels.push(
+    {
+      id: genId,
+      orgId,
+      name: 'General Secretariat',
+      description: 'Organisation-wide notices, coordination, and official updates.',
+      kind: 'org',
+      memberIds: [creator.id],
+      removedMembers: [],
+      pinnedMessageIds: [],
+      createdById: creator.id,
+      createdAt: now,
+    },
+    {
+      id: regId,
+      orgId,
+      name: 'Registry & Dispatch',
+      description: 'Incoming correspondence triage, filing, and dispatch coordination.',
+      kind: 'group',
+      memberIds: [creator.id],
+      removedMembers: [],
+      pinnedMessageIds: [],
+      createdById: creator.id,
+      createdAt: now,
+    },
+  );
+  st.messages.push({
+    id: `msg_boot_${Date.now().toString(36)}`,
+    channelId: genId,
+    orgId,
+    senderId: 'system',
+    senderName: 'System',
+    body: 'General Secretariat room initialised. Use Promote to File Jacket on any message to freeze it into an official record.',
+    reactions: {},
+    system: true,
+    createdAt: now,
+  });
+  saveChatState(st);
+}
+
 export function canAccessChannel(user: User | null | undefined, channel: ChatChannel): {
   allowed: boolean;
   reason?: string;

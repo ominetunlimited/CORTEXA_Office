@@ -58,7 +58,7 @@ import { cx, fmtDate, fmtDateTime, relTime } from '../lib/utils';
 type SubTab = 'folders' | 'transit' | 'dispatch' | 'verify' | 'handover';
 
 export function RegistryFolders() {
-  const { me, org, users, departments, toast } = useStore();
+  const { db, me, org, users, departments, nav, toast } = useStore();
   const [reg, setReg] = useState(() => loadRegistry());
   const [tab, setTab] = useState<SubTab>('folders');
   const [q, setQ] = useState('');
@@ -222,11 +222,14 @@ export function RegistryFolders() {
         <FolderJacketModal
           folder={openFolder}
           allFolders={reg.folders}
+          docs={db.documents.filter((d) => (!me?.orgId || d.orgId === me.orgId) && !d.archived)}
           users={users}
           me={me}
           toast={toast}
           onClose={() => setOpenFolderId(null)}
           onOpenFolder={(id) => setOpenFolderId(id)}
+          onOpenDoc={(id) => { setOpenFolderId(null); nav({ name: 'documents', id }); }}
+          onOpenCorr={(id) => { setOpenFolderId(null); nav({ name: 'correspondence', id }); }}
           onPrintQr={() => setQrFolder(openFolder)}
         />
       )}
@@ -255,20 +258,26 @@ export function RegistryFolders() {
 function FolderJacketModal({
   folder,
   allFolders,
+  docs,
   users,
   me,
   toast,
   onClose,
   onOpenFolder,
+  onOpenDoc,
+  onOpenCorr,
   onPrintQr,
 }: {
   folder: RegistryFolder;
   allFolders: RegistryFolder[];
+  docs: { id: string; title: string; fileNumber: string; category: string }[];
   users: { id: string; name: string; title: string; color: string; active: boolean }[];
   me: { id: string; name: string } | null;
   toast: (m: string, k?: 'success' | 'error' | 'info') => void;
   onClose: () => void;
   onOpenFolder: (id: string) => void;
+  onOpenDoc: (id: string) => void;
+  onOpenCorr: (id: string) => void;
   onPrintQr: () => void;
 }) {
   const cm = JACKET_COLORS[folder.color];
@@ -276,11 +285,34 @@ function FolderJacketModal({
   const [folTitle, setFolTitle] = useState('');
   const [folRef, setFolRef] = useState('');
   const [folDir, setFolDir] = useState<FolioEntry['direction']>('IN');
+  const [linkDocId, setLinkDocId] = useState('');
   const [toUserId, setToUserId] = useState(users.find((u) => u.active && u.id !== folder.holderUserId)?.id ?? '');
   const [purpose, setPurpose] = useState('');
   const [refTarget, setRefTarget] = useState('');
   const [refNote, setRefNote] = useState('');
   const [holdReason, setHoldReason] = useState(folder.legalHoldReason ?? '');
+
+  const linkedDocIds = useMemo(
+    () => new Set(folder.folios.filter((x) => x.linkedType === 'document' && x.linkedId).map((x) => x.linkedId!)),
+    [folder.folios],
+  );
+
+  const linkExistingDoc = () => {
+    const doc = docs.find((d) => d.id === linkDocId);
+    if (!doc) return;
+    const f = addFolioToFolder(folder.id, {
+      direction: 'ATTACHMENT',
+      title: `${doc.title} (${doc.category})`,
+      ref: doc.fileNumber,
+      filedByName: me?.name ?? 'Officer',
+      linkedType: 'document',
+      linkedId: doc.id,
+    });
+    if (f) {
+      toast(`Linked ${doc.fileNumber} as Folio ${String(f.folioNo).padStart(2, '0')} in ${folder.fileCode}.`, 'success');
+      setLinkDocId('');
+    }
+  };
 
   const addFolio = (e: React.FormEvent) => {
     e.preventDefault();
@@ -390,18 +422,49 @@ function FolderJacketModal({
                       {fol.redacted && fol.redactionNote ? ` · ${fol.redactionNote}` : ''}
                     </p>
                   </div>
-                  <button
-                    type="button"
-                    className="btn-ghost btn-sm"
-                    onClick={() => {
-                      toggleFolioRedaction(folder.id, fol.id, fol.redacted ? '' : 'Sensitive identifiers masked for external release.');
-                      toast(fol.redacted ? 'Restored internal folio view.' : 'Marked as redacted public copy.');
-                    }}
-                  >
-                    <IcEye size={12} /> {fol.redacted ? 'Unredact' : 'Mark redacted'}
-                  </button>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    {fol.linkedType === 'document' && fol.linkedId && (
+                      <button type="button" className="btn-ghost btn-sm" onClick={() => onOpenDoc(fol.linkedId!)}>
+                        <IcFile size={12} /> Open doc
+                      </button>
+                    )}
+                    {fol.linkedType === 'correspondence' && fol.linkedId && (
+                      <button type="button" className="btn-ghost btn-sm" onClick={() => onOpenCorr(fol.linkedId!)}>
+                        <IcLink size={12} /> Open letter
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      className="btn-ghost btn-sm"
+                      onClick={() => {
+                        toggleFolioRedaction(folder.id, fol.id, fol.redacted ? '' : 'Sensitive identifiers masked for external release.');
+                        toast(fol.redacted ? 'Restored internal folio view.' : 'Marked as redacted public copy.');
+                      }}
+                    >
+                      <IcEye size={12} /> {fol.redacted ? 'Unredact' : 'Mark redacted'}
+                    </button>
+                  </div>
                 </div>
               ))}
+            </div>
+
+            {/* Link an existing repository document directly into this jacket */}
+            <div className="rounded-xl border border-line bg-surface-elevated/50 p-3 flex flex-wrap items-center gap-2">
+              <IcFile size={14} className="text-pine-600 shrink-0" />
+              <select
+                aria-label="Link existing document into jacket"
+                className="input !h-9 !text-[12px] flex-1 min-w-[210px]"
+                value={linkDocId}
+                onChange={(e) => setLinkDocId(e.target.value)}
+              >
+                <option value="">Link existing document from repository…</option>
+                {docs.filter((d) => !linkedDocIds.has(d.id)).map((d) => (
+                  <option key={d.id} value={d.id}>{d.fileNumber} — {d.title} ({d.category})</option>
+                ))}
+              </select>
+              <button type="button" className="btn-primary btn-sm !h-9" disabled={!linkDocId} onClick={linkExistingDoc}>
+                <IcLink size={13} /> Link document
+              </button>
             </div>
 
             <form onSubmit={addFolio} className="grid sm:grid-cols-12 gap-2.5 items-end pt-2 border-t border-line-soft">

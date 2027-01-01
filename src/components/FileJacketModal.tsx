@@ -16,7 +16,7 @@ import {
   setKivEntry,
   type JacketMinute,
 } from '../lib/governance';
-import { brandInitials, loadOrgBranding } from '../lib/org-branding';
+import { ORG_BRANDING_EVENT, brandInitials, loadOrgBranding, resolveOrgLogo } from '../lib/org-branding';
 import {
   REGISTRY_EVENT,
   addFolioToFolder,
@@ -73,10 +73,11 @@ export function FileJacketModal({
   onCreateTask?: () => void;
   onArchive?: () => void;
 }) {
-  const { db, me, org, users, departments, canUser, nav, addComment, logEvent, toast } = useStore();
+  const { db, me, org, users, departments, canUser, nav, addComment, updateCorrespondence, logEvent, toast } = useStore();
   const [gov, setGov] = useState(loadGovernance);
   const [leftTab, setLeftTab] = useState<LeftTab>('minutes');
   const [rightTab, setRightTab] = useState<RightTab>('document');
+  const [mobilePane, setMobilePane] = useState<'left' | 'right'>('right');
   const [stamp, setStamp] = useState<JacketMinute['stamp']>('Pls treat');
   const [minuteText, setMinuteText] = useState('');
   const [chatText, setChatText] = useState('');
@@ -89,14 +90,20 @@ export function FileJacketModal({
   const [targetFolderId, setTargetFolderId] = useState('');
   const [filedBadge, setFiledBadge] = useState<string | null>(null);
 
+  const [brandTick, setBrandTick] = useState(0);
+  const [linkDocId, setLinkDocId] = useState('');
+
   useEffect(() => {
     const sync = () => setGov(loadGovernance());
     const syncReg = () => setRegistry(loadRegistry());
+    const syncBrand = () => setBrandTick((t) => t + 1);
     window.addEventListener(GOVERNANCE_EVENT, sync);
     window.addEventListener(REGISTRY_EVENT, syncReg);
+    window.addEventListener(ORG_BRANDING_EVENT, syncBrand);
     return () => {
       window.removeEventListener(GOVERNANCE_EVENT, sync);
       window.removeEventListener(REGISTRY_EVENT, syncReg);
+      window.removeEventListener(ORG_BRANDING_EVENT, syncBrand);
     };
   }, []);
 
@@ -106,9 +113,10 @@ export function FileJacketModal({
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
 
+  void brandTick;
   const orgBrand = loadOrgBranding();
   const orgName = orgBrand.name || org?.name || 'CORTEXA Office';
-  const orgLogo = orgBrand.logo || org?.logoUrl || '';
+  const orgLogo = resolveOrgLogo(org);
 
   const officer = users.find((u) => u.id === c.assignedTo);
   const dept = departments.find((d) => d.id === c.departmentId);
@@ -212,7 +220,7 @@ export function FileJacketModal({
       aria-label={`Digital File Jacket ${c.ref}`}
       className="fixed inset-0 z-[70] bg-black/55 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4 lg:p-6"
     >
-      <div className="w-full max-w-[1440px] h-[94vh] rounded-[20px] border border-line bg-paper shadow-2xl overflow-hidden flex flex-col">
+      <div className="w-full max-w-[1440px] h-[94dvh] max-h-[94dvh] rounded-[20px] border border-line bg-paper shadow-2xl overflow-hidden flex flex-col">
         {/* Top File Jacket Bar */}
         <header className="px-4 sm:px-6 py-3.5 border-b border-line bg-card flex flex-wrap items-center gap-3 shrink-0">
           <div className="flex items-center gap-2.5 min-w-0 flex-1">
@@ -259,10 +267,38 @@ export function FileJacketModal({
           </div>
         </header>
 
+        {/* Mobile / Portrait Tablet Pane Switcher */}
+        <div className="lg:hidden px-3 py-2 border-b border-line bg-surface-elevated/60 grid grid-cols-2 gap-1.5 shrink-0" role="tablist" aria-label="File jacket pane">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mobilePane === 'right'}
+            onClick={() => setMobilePane('right')}
+            className={cx(
+              'min-h-[38px] rounded-[10px] text-[12px] font-medium transition-colors cursor-pointer border',
+              mobilePane === 'right' ? 'bg-card border-pine-600/50 text-ink font-semibold shadow-sm' : 'border-transparent text-ink-soft',
+            )}
+          >
+            Document &amp; Stamp
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mobilePane === 'left'}
+            onClick={() => setMobilePane('left')}
+            className={cx(
+              'min-h-[38px] rounded-[10px] text-[12px] font-medium transition-colors cursor-pointer border',
+              mobilePane === 'left' ? 'bg-card border-pine-600/50 text-ink font-semibold shadow-sm' : 'border-transparent text-ink-soft',
+            )}
+          >
+            Minutes &amp; KIV ({minutes.length})
+          </button>
+        </div>
+
         {/* Split-View Body */}
-        <div className="flex-1 min-h-0 grid lg:grid-cols-[minmax(360px,0.92fr)_minmax(0,1.18fr)] divide-y lg:divide-y-0 lg:divide-x divide-line overflow-hidden">
+        <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-[minmax(360px,0.92fr)_minmax(0,1.18fr)] lg:divide-x divide-line overflow-hidden">
           {/* ── LEFT PANE: Chronological Minute Sheet / Informal Discussion / KIV ── */}
-          <section className="flex flex-col min-h-0 bg-card/70">
+          <section className={cx('flex flex-col min-h-0 bg-card/70', mobilePane !== 'left' && 'hidden lg:flex')}>
             <div className="px-4 py-2.5 border-b border-line-soft flex items-center justify-between gap-2 bg-surface-elevated/45 shrink-0">
               <div className="flex items-center gap-1">
                 {([
@@ -457,7 +493,7 @@ export function FileJacketModal({
           </section>
 
           {/* ── RIGHT PANE: Official Document / Scanned PDF & Metadata ── */}
-          <section className="flex flex-col min-h-0 bg-surface-elevated/35">
+          <section className={cx('flex flex-col min-h-0 bg-surface-elevated/35', mobilePane !== 'right' && 'hidden lg:flex')}>
             <div className="px-4 py-2.5 border-b border-line-soft flex items-center justify-between gap-2 bg-surface-elevated/60 shrink-0">
               <div className="flex items-center gap-1">
                 {([
@@ -646,26 +682,64 @@ export function FileJacketModal({
               )}
 
               {rightTab === 'attachments' && (
-                <div className="max-w-xl mx-auto space-y-2.5">
+                <div className="max-w-xl mx-auto space-y-3">
+                  {canUser('create') && (() => {
+                    const linkableDocs = db.documents.filter((d) => d.orgId === me?.orgId && !d.archived && !c.attachments.includes(d.id));
+                    return (
+                      <div className="card p-3 flex flex-wrap items-center gap-2">
+                        <select
+                          aria-label="Link existing document to jacket"
+                          className="input !h-8 !text-[12px] flex-1 min-w-[200px]"
+                          value={linkDocId}
+                          onChange={(e) => setLinkDocId(e.target.value)}
+                        >
+                          <option value="">Link an existing document to this jacket…</option>
+                          {linkableDocs.map((ld) => (
+                            <option key={ld.id} value={ld.id}>{ld.fileNumber} — {ld.title} ({ld.category})</option>
+                          ))}
+                        </select>
+                        <button
+                          type="button"
+                          className="btn-primary btn-sm"
+                          disabled={!linkDocId}
+                          onClick={() => {
+                            const doc = db.documents.find((x) => x.id === linkDocId);
+                            if (!doc) return;
+                            updateCorrespondence(c.id, { attachments: [...c.attachments, doc.id] }, `Linked document ${doc.fileNumber}`);
+                            logEvent('Linked document to file jacket', 'correspondence', `${c.ref} ← ${doc.fileNumber}`);
+                            toast(`Linked ${doc.fileNumber} to ${c.ref}.`, 'success');
+                            setLinkDocId('');
+                          }}
+                        >
+                          <IcPaperclip size={12} /> Link
+                        </button>
+                      </div>
+                    );
+                  })()}
                   {attachDocs.length === 0 ? (
                     <div className="card p-8 text-center text-[13px] text-ink-faint">
-                      No supporting documents attached yet. Attach scanned PDFs, memos, or vouchers to review them side-by-side.
+                      No supporting documents attached yet. Link any document from the repository above to review it side-by-side.
                     </div>
                   ) : (
                     attachDocs.map((doc) => (
-                      <div key={doc.id} className={cx('card p-3.5 flex items-center gap-3', activeDoc?.id === doc.id && 'border-pine-600/60')}>
+                      <div key={doc.id} className={cx('card p-3.5 flex flex-wrap items-center gap-3', activeDoc?.id === doc.id && 'border-pine-600/60')}>
                         <button
                           type="button"
                           onClick={() => { setSelectedDocId(doc.id); setRightTab('document'); }}
-                          className="flex-1 min-w-0 flex items-center gap-3 text-left cursor-pointer"
+                          className="flex-1 min-w-[180px] flex items-center gap-3 text-left cursor-pointer"
                         >
                           <IcPaperclip size={16} className="text-pine-600 shrink-0" />
                           <div className="min-w-0">
                             <p className="text-[13px] font-semibold text-ink truncate">{doc.title}</p>
-                            <p className="text-[11px] font-mono text-ink-faint">{doc.fileNumber}</p>
+                            <p className="text-[11px] font-mono text-ink-faint">{doc.fileNumber} · {doc.category}</p>
                           </div>
                         </button>
-                        <OpenInEditor docId={doc.id} />
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <OpenInEditor docId={doc.id} />
+                          <button type="button" className="btn-ghost btn-sm" onClick={() => { onClose(); nav({ name: 'documents', id: doc.id }); }}>
+                            Open
+                          </button>
+                        </div>
                       </div>
                     ))
                   )}
