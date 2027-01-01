@@ -305,7 +305,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
   const unitPlural = /s$/i.test(unitTerm) ? unitTerm : `${unitTerm}s`;
   const showAdmin = canUser('manageOrg') || canUser('viewAudit') || canUser('manageUsers');
 
-  type DrawerItem = { name: Route['name']; label: string; spec?: string; icon: (p: IcProps) => React.ReactElement; count?: number; urgent?: boolean };
+  type DrawerItem = { name: Route['name']; tab?: string; label: string; spec?: string; icon: (p: IcProps) => React.ReactElement; count?: number; urgent?: boolean };
   type DrawerGroup = { cat: RailCat; title: string; railLabel: string; icon: (p: IcProps) => React.ReactElement; items: DrawerItem[] };
 
   const opsItems: DrawerItem[] = [];
@@ -346,9 +346,9 @@ export function Shell({ children }: { children: React.ReactNode }) {
         railLabel: 'Suite',
         icon: IcFile,
         items: [
-          { name: 'documents', label: 'CORTEXA Word', spec: 'DOC · DOCX · ODT', icon: IcFile },
-          { name: 'documents', label: 'CORTEXA Sheet', spec: 'XLS · XLSX · CSV', icon: IcSheet },
-          { name: 'documents', label: 'CORTEXA PDF', spec: 'VIEW · OCR · SIGN', icon: IcPdf },
+          { name: 'documents', tab: 'word', label: 'CORTEXA Word', spec: 'DOCX · DOCM · ODT', icon: IcFile },
+          { name: 'documents', tab: 'sheet', label: 'CORTEXA Sheet', spec: 'XLSX · XLSM · CSV', icon: IcSheet },
+          { name: 'documents', tab: 'pdf', label: 'CORTEXA PDF', spec: 'VIEW · OCR · SIGN', icon: IcPdf },
           { name: 'notes', label: 'Notes', icon: IcBook },
         ],
       },
@@ -404,6 +404,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
 
   const activeCat: RailCat = useMemo(() => {
     if (['dashboard', 'desk-executive', 'desk-secretary'].includes(route.name)) return 'workspace';
+    if (route.name === 'documents' && (route.tab === 'word' || route.tab === 'sheet' || route.tab === 'pdf')) return 'suite';
     if (['correspondence', 'matters', 'matter', 'documents', 'archive', 'scan'].includes(route.name)) return 'registry';
     if (['notes'].includes(route.name)) return 'suite';
     if (['chat', 'connect', 'meetings', 'meeting', 'approvals', 'workflows', 'tasks', 'calendar'].includes(route.name)) return 'workflow';
@@ -636,14 +637,14 @@ export function Shell({ children }: { children: React.ReactNode }) {
               <h3 className="cx-kicker px-2.5 mb-2">{g.title}</h3>
               <div className="space-y-0.5">
                 {g.items.map((it, idx) => {
-                  const rowActive = isActive(it.name) && it.label !== 'CORTEXA Sheet' && it.label !== 'CORTEXA PDF';
+                  const rowActive = isActive(it.name) && (it.tab ? route.tab === it.tab : !(it.name === 'documents' && (route.tab === 'word' || route.tab === 'sheet' || route.tab === 'pdf')));
                   const modKey = moduleForRoute(it.name);
                   const restricted = modKey && me ? !checkModuleAccess(me, modKey).allowed : false;
                   return (
                     <button
                       key={`${g.cat}-${it.label}-${idx}`}
                       type="button"
-                      onClick={() => navTo({ name: it.name })}
+                      onClick={() => navTo(it.tab ? { name: it.name, tab: it.tab } : { name: it.name })}
                       onPointerEnter={() => { const v = viewForRoute(it.name); if (v) prefetchView(v); }}
                       aria-current={rowActive ? 'page' : undefined}
                       className={cx(

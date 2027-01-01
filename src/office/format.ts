@@ -7,8 +7,8 @@ export const SHEET_EXT = '.cortexa-sheet.json';
 export const EDITOR_NAME: Record<EditorKind, string> = { word: 'Word', sheet: 'Sheet', pdf: 'PDF' };
 export const isNative = (mime?: string) => mime === WORD_MIME || mime === SHEET_MIME;
 export function editorFor(mime?: string, fileName?: string): EditorKind | null {
-  if (mime === WORD_MIME || /\.(docx|odt|rtf|txt|md|html?)$/i.test(fileName ?? '')) return 'word';
-  if (mime === SHEET_MIME || /\.(xlsx|xls|ods|csv|tsv)$/i.test(fileName ?? '')) return 'sheet';
+  if (mime === WORD_MIME || /\.(docx|docm|odt|rtf|txt|md|html?)$/i.test(fileName ?? '')) return 'word';
+  if (mime === SHEET_MIME || /\.(xlsx|xlsm|xls|ods|csv|tsv)$/i.test(fileName ?? '')) return 'sheet';
   if (/\.pdf$/i.test(fileName ?? '')) return 'pdf';
   return null;
 }

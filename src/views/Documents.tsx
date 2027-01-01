@@ -2,7 +2,7 @@ import { CommentThread } from '../components/CommentThread';
 import { EDITOR_NAME, editorFor, isNative, SHEET_EXT, SHEET_MIME, WORD_EXT, WORD_MIME } from '../office/format';
 import { ExternalEdit } from '../components/ExternalEdit';
 import { DocumentCloud } from '../components/CloudStorage';
-import React, { useMemo, useState, lazy, Suspense, useRef } from 'react';
+import React, { useEffect, useMemo, useState, lazy, Suspense, useRef } from 'react';
 import { useStore, canSee } from '../lib/store';
 import { IssueDocuments } from '../components/IssueDocuments';
 import { Tabs, PageHead, Chip, EmptyState, Drawer, KV, Avatar, Field, Modal, Confirm, Hi, Seg } from '../components/ui';
@@ -19,7 +19,11 @@ import { IcFile, IcSearch, IcPlus, IcDownload, IcPaperclip, IcHistory, IcStamp, 
 import { RegistryFolders } from './RegistryFolders';
 
 export function Documents() {
+  const { route } = useStore();
   const [pane, setPane] = useState<'list' | 'folders' | 'issue'>('list');
+  useEffect(() => {
+    if (route.tab === 'word' || route.tab === 'sheet' || route.tab === 'pdf') setPane('list');
+  }, [route.tab]);
   return (
     <div>
       <Tabs
@@ -83,10 +87,13 @@ function DocumentsList() {
   const [qa, setQa] = useState(false);
   const [mineOnly, setMineOnly] = useState(false);
 
+  const suite = route.tab === 'word' || route.tab === 'sheet' || route.tab === 'pdf' ? route.tab : '';
+
   const docs = useMemo(() => {
     const qq = q.trim().toLowerCase();
     return db.documents
       .filter((d) => d.orgId === me?.orgId && !d.archived && canSee(me, d.security))
+      .filter((d) => !suite || editorFor(d.mime, d.fileName) === suite)
       .filter((d) => !cat || d.category === cat)
       .filter((d) => !deptId || d.departmentId === deptId)
       .filter((d) => !sec || d.security === sec)
@@ -94,7 +101,7 @@ function DocumentsList() {
       .filter((d) => !mineOnly || d.routeToUserId === me?.id)
       .filter((d) => !qq || [d.title, d.fileNumber, d.fileName, d.body, d.category].some((s) => s?.toLowerCase().includes(qq)))
       .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-  }, [db.documents, me, q, cat, deptId, sec, status, mineOnly]);
+  }, [db.documents, me, suite, q, cat, deptId, sec, status, mineOnly]);
 
   const sel = route.id ? db.documents.find((d) => d.id === route.id) : undefined;
 
@@ -103,11 +110,25 @@ function DocumentsList() {
       {templates && <Suspense fallback={null}><TemplatePicker orgName={db.orgs.find((o) => o.id === me?.orgId)?.name ?? ''} userName={me?.name ?? ''} onClose={() => setTemplates(false)} onPick={(x) => void fromTemplate(x)} /></Suspense>}
       {editorId && <Suspense fallback={null}><OfficeEditor startEditing={!readFirst} docId={editorId} onClose={() => setEditorId(null)} onOpen={setEditorId} /></Suspense>}
       {canUser('create') && <div className="flex flex-wrap justify-end gap-2 mb-2"><input ref={pdfInput} type="file" accept="application/pdf,.pdf" className="hidden" aria-label="PDF file" onChange={(e) => { void openPdf(e.target.files?.[0]); e.target.value = ''; }} /><button className="btn-ghost btn-sm" onClick={() => pdfInput.current?.click()}><IcEdit size={13} /> Open a PDF</button><button className="btn-ghost btn-sm" onClick={() => setTemplates(true)}><IcEdit size={13} /> From template</button><button className="btn-ghost btn-sm" disabled={starting} onClick={() => void newSpreadsheet()}><IcEdit size={13} /> New spreadsheet</button><button className="btn-primary btn-sm" disabled={starting} onClick={() => void newWordDocument()}><IcEdit size={13} /> New Word document</button></div>}
-      <PageHead kicker="Records vault" title="Institutional documents"
+      <PageHead kicker={suite ? `Records vault · CORTEXA ${EDITOR_NAME[suite]}` : 'Records vault'} title={suite ? `CORTEXA ${EDITOR_NAME[suite]} files` : 'Institutional documents'}
         sub="Policies, minutes, contracts, scans and memos — versioned, security-classified and searchable, including OCR text.">
         <button className="btn-ghost" onClick={() => nav({ name: 'scan' })}><IcScan size={15} /> Scan</button>
         {canUser('create') && <button className="btn-primary" onClick={() => setQa(true)}><IcPlus size={15} /> Upload document</button>}
       </PageHead>
+
+      <div className="flex flex-wrap items-center gap-1.5 mb-3" role="group" aria-label="Filter by office suite">
+        {([['', 'All formats'], ['word', 'Word'], ['sheet', 'Sheet'], ['pdf', 'PDF']] as const).map(([val, label]) => (
+          <button
+            key={val || 'all'}
+            type="button"
+            aria-pressed={suite === val}
+            onClick={() => nav(val ? { name: 'documents', tab: val } : { name: 'documents' })}
+            className={cx('chip cursor-pointer transition-colors', suite === val ? 'bg-pine-700 text-pine-50' : 'bg-line-soft text-ink-faint hover:text-ink')}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
 
       <div className="card p-3 mb-4 flex flex-wrap items-center gap-2">
         <div className="relative flex-1 min-w-[220px]">
