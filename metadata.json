@@ -1,0 +1,6 @@
+{
+  "name": "CORTEXA Office",
+  "description": "Multi-tenant institutional office, registry, document, operations, AI assistant, e-signature, and e-seal platform built by Ominet Digital.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
