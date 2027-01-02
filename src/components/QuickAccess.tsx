@@ -19,7 +19,7 @@ const ICONS: Record<QAId, (p: { size?: number }) => React.ReactElement> = {
 /* Quick Access: up to five shortcuts on the dashboard hero (desktop) and a
    horizontal rail below it (mobile). Saved per user; every shortcut opens a
    real page and only appears if the user may open that page.              */
-export function QuickAccess({ variant }: { variant: 'hero' | 'rail' }) {
+export function QuickAccess({ variant }: { variant: 'hero' | 'rail' | 'bar' }) {
   const { me, nav, flag, canUser } = useStore();
   const ctx: QAContext = useMemo(
     () => ({ flag, canManage: canUser('manageOrg') || canUser('viewAudit') || canUser('manageUsers') }),
@@ -69,7 +69,7 @@ export function QuickAccess({ variant }: { variant: 'hero' | 'rail' }) {
   };
 
   return (
-    <div className={hero ? 'relative' : 'lg:hidden mb-5'} aria-label="Quick Access" role="group">
+    <div className={hero ? 'relative' : variant === 'bar' ? '' : 'lg:hidden mb-5'} aria-label="Quick Access" role="group">
       <div className={cx('flex items-center gap-2 mb-2', hero ? 'justify-end' : 'justify-between')}>
         <h3 className={cx('text-[10px] font-bold uppercase tracking-[0.18em]', hero ? 'text-[#75dff0]' : 'text-ink-faint')}>Quick Access</h3>
         <button onClick={() => setEditing((v) => !v)} aria-pressed={editing}

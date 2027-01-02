@@ -1,5 +1,6 @@
 /* Branding, payslip, leave form, honour certificate, e-signature stamp, check sheet (Stage 11C) on the demo build: DIST=dist NODE_PATH=$(npm root -g) node tests/e2e-stage11c.cjs */
 const { chromium } = require('playwright');
+const { openModule } = require('./harness/nav.cjs');
 const http = require('node:http'), fs = require('node:fs'), path = require('node:path');
 const { PDFDocument } = require('pdf-lib');
 const PORT = 4273, DIST = process.env.DIST || 'dist';
@@ -18,7 +19,7 @@ const srv = http.createServer((q, r) => {
   await p.goto(`http://localhost:${PORT}/?demo=admin`); await p.waitForTimeout(3500);
 
   /* branding in the administration settings */
-  await p.locator('aside nav').getByText('Admin Console', { exact: false }).first().click(); await p.waitForTimeout(800);
+  await openModule(p, 'Organisation Admin'); await p.waitForTimeout(800);
   await p.getByRole('tab', { name: 'Documents' }).click().catch(async () => { await p.getByText('Documents', { exact: true }).last().click(); }); await p.waitForTimeout(600);
   const section = p.getByRole('region', { name: 'Document branding' });
   ok(await section.isVisible().catch(() => false), 'Document branding appears in the administration settings');
@@ -30,7 +31,7 @@ const srv = http.createServer((q, r) => {
     ok(true, 'branding saved');
   }
 
-  await p.locator('aside nav').getByText('Documents', { exact: true }).first().click();
+  await openModule(p, 'Documents');
   await p.getByText('Issue documents').first().click(); await p.waitForSelector('text=What are you issuing?');
 
   /* payslip */

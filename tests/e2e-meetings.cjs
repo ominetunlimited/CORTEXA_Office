@@ -2,6 +2,7 @@
 // Build: VITE_SUPABASE_URL=https://mock.supabase.co VITE_SUPABASE_PUBLISHABLE_KEY=sb_publishable_mock VITE_DEMO_MODE=false npx vite build --outDir /tmp/work/dist-backend --emptyOutDir
 // Run:   NODE_PATH=$(npm root -g) node tests/e2e-meetings.cjs
 const { chromium } = require('playwright');
+const { openModule } = require('./harness/nav.cjs');
 const { spawn } = require('node:child_process');
 const crypto = require('node:crypto');
 const corp = require('../src/config/sectors/corporate.json');
@@ -112,7 +113,7 @@ const ok = (c, m) => { c ? pass++ : fail++; console.log(`${c ? 'PASS' : 'FAIL'} 
   await page.waitForSelector(`text=${ORG.name.toUpperCase()}`, { timeout: 15000 }).catch(() => page.waitForSelector(`text=${ORG.name}`, { timeout: 15000 }));
   ok(true, 'signs in against the mocked backend');
 
-  await page.locator('nav').getByText('Meetings', { exact: true }).first().click();
+  await openModule(page, 'Meetings');
   await page.waitForSelector('text=Supplier review meeting', { timeout: 10000 });
   ok(true, 'the meeting list shows the meeting the server returned');
   await page.getByText('Supplier review meeting').first().click();
@@ -125,8 +126,8 @@ const ok = (c, m) => { c ? pass++ : fail++; console.log(`${c ? 'PASS' : 'FAIL'} 
   ok(um && um.b.p_title === null && um.b.p_date === null && um.b.p_participants === null, 'a status change touches nothing else');
   await page.keyboard.press('Escape');
 
-  await page.getByRole('button', { name: 'Quick actions' }).click();
-  await page.getByText('Create Meeting', { exact: true }).click();
+  await page.getByRole('button', { name: 'Create new record' }).click();
+  await page.getByText('Schedule meeting', { exact: true }).click();
   await page.waitForSelector('text=Participants are notified', { timeout: 8000 });
   await page.getByPlaceholder(/Grant due-diligence war room/).fill('Tender evaluation');
   await page.getByPlaceholder('Boardroom / Virtual / City').fill('Room 2');
@@ -136,7 +137,7 @@ const ok = (c, m) => { c ? pass++ : fail++; console.log(`${c ? 'PASS' : 'FAIL'} 
   ok(!!cm && cm.b.p_org === ORG.id && cm.b.p_title === 'Tender evaluation' && cm.b.p_venue === 'Room 2' && /^\d{2}:\d{2}/.test(cm.b.p_start), 'scheduling sends the organisation, title, venue and wall-clock times');
   ok(cm && Array.isArray(cm.b.p_participants) && Array.isArray(cm.b.p_agenda), 'participants and agenda are sent as lists');
 
-  await page.locator('nav').getByText('Matters', { exact: true }).first().click();
+  await openModule(page, 'Matters');
   await page.waitForSelector('text=Site access negotiations', { timeout: 10000 });
   ok(true, 'the matter list shows the matter the server returned');
   await page.getByText('Site access negotiations').first().click();
@@ -152,8 +153,8 @@ const ok = (c, m) => { c ? pass++ : fail++; console.log(`${c ? 'PASS' : 'FAIL'} 
   ok(!!um2 && um2.b.p_id === MID && um2.b.p_expected === 2 && um2.b.p_status === 'Closed', 'closing a matter sends the status and the version it was loaded at');
   await page.keyboard.press('Escape');
 
-  await page.getByRole('button', { name: 'Quick actions' }).click();
-  await page.getByText('Create Matter', { exact: true }).click();
+  await page.getByRole('button', { name: 'Create new record' }).click();
+  await page.getByText('Open matter', { exact: true }).click();
   await page.getByPlaceholder(/Abuja Housing Policy Engagement/).fill('Staff housing scheme');
   await page.getByRole('button', { name: 'Open matter' }).click();
   await page.waitForTimeout(1000);

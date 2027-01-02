@@ -1,5 +1,6 @@
 /* Issue documents (Stage 11A) on the demo build: DIST=dist NODE_PATH=$(npm root -g) node tests/e2e-issue-documents.cjs */
 const { chromium } = require('playwright');
+const { openModule } = require('./harness/nav.cjs');
 const http = require('node:http'), fs = require('node:fs'), path = require('node:path');
 const { PDFDocument } = require('pdf-lib');
 const PORT = 4271, DIST = process.env.DIST || 'dist';
@@ -15,7 +16,7 @@ const srv = http.createServer((q, r) => {
   const ctx = await b.newContext({ viewport: { width: 1360, height: 900 }, acceptDownloads: true }); const p = await ctx.newPage();
   const errs = []; p.on('pageerror', (e) => errs.push(e.message)); p.on('console', (m) => { if (m.type() === 'error' && !/mock\.supabase|Failed to load resource/.test(m.text())) errs.push(m.text()); });
   await p.goto(`http://localhost:${PORT}/?demo=admin`); await p.waitForTimeout(3500);
-  await p.locator('aside nav').getByText('Finance', { exact: true }).first().click();
+  await openModule(p, 'Finance');
   await p.getByRole('tab', { name: /Issue documents/ }).click().catch(async () => { await p.getByText('Issue documents').first().click(); });
   await p.waitForSelector('text=What are you issuing?');
   ok(true, 'Finance has an Issue documents tab');
@@ -48,7 +49,7 @@ const srv = http.createServer((q, r) => {
   const pdf = await PDFDocument.load(bytes); const { width, height } = pdf.getPage(0).getSize();
   ok(Math.abs(width - 419.53) < 0.1 && Math.abs(height - 595.28) < 0.1, `the page is A5 (${width.toFixed(1)} x ${height.toFixed(1)} pt)`);
   await p.getByRole('button', { name: /File in Documents/ }).click(); await p.waitForTimeout(1500);
-    await p.locator('aside nav').getByText('Documents', { exact: true }).first().click(); await p.waitForTimeout(1500);
+    await openModule(p, 'Documents'); await p.waitForTimeout(1500);
   ok((await p.getByText(/Receipt .*: Ọlámidé Adéyẹmi/).count()) > 0, 'the receipt now appears in Documents');
   ok(errs.length === 0, `no page errors ${errs.join(' | ').slice(0, 200)}`);
   await ctx.close();
@@ -56,8 +57,8 @@ const srv = http.createServer((q, r) => {
   const m = await b.newContext({ viewport: { width: 360, height: 700 }, isMobile: true, hasTouch: true }); const q = await m.newPage();
   await q.goto(`http://localhost:${PORT}/?demo=admin`); await q.waitForTimeout(3500);
   await q.goto(`http://localhost:${PORT}/?demo=admin`); await q.waitForTimeout(500);
-  await q.evaluate(() => { const m = document.querySelector('button[aria-label="Open menu"]'); m && m.click(); }); await q.waitForTimeout(400);
-  await q.locator('aside nav').getByText('Finance', { exact: true }).first().click(); await q.waitForTimeout(400);
+  await q.evaluate(() => { const m = document.querySelector('button[aria-label="Open workspace menu"]'); m && m.click(); }); await q.waitForTimeout(400);
+  await openModule(q, 'Finance'); await q.waitForTimeout(400);
   await q.getByText('Issue documents').first().click(); await q.waitForSelector('text=What are you issuing?');
   const over = await q.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   ok(over <= 1, `no sideways scrolling on a 360 px phone (overflow ${over}px)`);

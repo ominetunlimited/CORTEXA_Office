@@ -1,3 +1,4 @@
+import { LOCAL_SUITES } from '../lib/suites';
 import { TemplateLauncher } from '../components/TemplateLauncher';
 import React, { useMemo, useState } from 'react';
 import { useStore } from '../lib/store';
@@ -57,7 +58,7 @@ export function FinanceView() {
 
   const TABS = [
     { id: 'overview', label: 'Overview' },
-    { id: 'records', label: 'All record types' },
+    ...(LOCAL_SUITES ? [{ id: 'records', label: 'All record types' }] : []),
     { id: 'charts', label: 'Graphs & charts' },
     { id: 'income', label: 'Income', count: fin.filter((t) => t.kind === 'income').length },
     { id: 'expenditure', label: 'Expenditure', count: fin.filter((t) => t.kind === 'expenditure').length },
@@ -227,6 +228,7 @@ function ChartTitle({ t, s }: { t: string; s: string }) {
 }
 
 function matchThreshold(amount: number, thresholds: ApprovalThreshold[]): ApprovalThreshold | undefined {
+  if (!LOCAL_SUITES) return undefined; // browser-held rules must not block a live payment
   return thresholds.find((th) => amount >= th.minAmount && (th.maxAmount === null || amount < th.maxAmount));
 }
 
@@ -259,7 +261,7 @@ function TxnTable({ kind, rows, fmtMoney, deptName, userName }: {
 
   return (
     <div>
-      {kind === 'expenditure' && (
+      {LOCAL_SUITES && kind === 'expenditure' && (
         <div className="mb-3 rounded-lg border border-line bg-card px-3.5 py-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11.5px] text-ink-soft">
           <span className="inline-flex items-center gap-1.5 font-semibold text-ink">
             <IcShield size={13} className="text-pine-600" /> Maker → Auditor → Checker → Paid
@@ -309,7 +311,7 @@ function TxnTable({ kind, rows, fmtMoney, deptName, userName }: {
                 <td className="td min-w-[155px]">
                   <div className="text-[10.5px] leading-snug space-y-0.5 text-ink-faint">
                     <span className="block truncate">Maker: <span className="text-ink-soft">{makerName}</span></span>
-                    {kind === 'expenditure' && (
+                    {LOCAL_SUITES && kind === 'expenditure' && (
                       audit ? (
                         <span className="inline-flex items-center gap-1 text-moss-700 font-medium">
                           <IcCheck size={10} /> Audited: {audit.byName}
@@ -328,7 +330,7 @@ function TxnTable({ kind, rows, fmtMoney, deptName, userName }: {
                 <td className="td"><Chip meta={{ label: t.status, chip: EXP_META[t.status].chip, dot: EXP_META[t.status].dot }} /></td>
                 <td className="td whitespace-nowrap">
                   <div className="flex flex-wrap items-center gap-1">
-                    {kind === 'expenditure' && canAudit && ['Submitted', 'Pending Approval', 'Approved'].includes(t.status) && !audit && t.requestedById !== me?.id && (
+                    {LOCAL_SUITES && kind === 'expenditure' && canAudit && ['Submitted', 'Pending Approval', 'Approved'].includes(t.status) && !audit && t.requestedById !== me?.id && (
                       <button className="btn-ghost btn-sm !text-pine-700" onClick={() => { setAuditNote(''); setAuditing(t); }}>
                         Audit OK
                       </button>
@@ -346,7 +348,7 @@ function TxnTable({ kind, rows, fmtMoney, deptName, userName }: {
                         <button className="btn-ghost btn-sm !text-clay-600" onClick={() => { setReason(''); setRejecting(t); }}>Reject</button>
                       </>
                     )}
-                    {['Submitted', 'Pending Approval'].includes(t.status) && t.requestedById === me?.id && <span className="text-[11px] text-ink-faint">Awaiting auditor/checker</span>}
+                    {['Submitted', 'Pending Approval'].includes(t.status) && t.requestedById === me?.id && <span className="text-[11px] text-ink-faint">{LOCAL_SUITES ? 'Awaiting auditor/checker' : 'Awaiting another approver'}</span>}
                     {can && t.status === 'Approved' && t.approvedById !== me?.id && (
                       <button
                         className="btn-ghost btn-sm"
@@ -357,7 +359,7 @@ function TxnTable({ kind, rows, fmtMoney, deptName, userName }: {
                         Mark paid
                       </button>
                     )}
-                    {t.status === 'Approved' && t.approvedById === me?.id && <span className="text-[11px] text-ink-faint">Another officer pays</span>}
+                    {t.status === 'Approved' && t.approvedById === me?.id && <span className="text-[11px] text-ink-faint">Another officer records payment</span>}
                   </div>
                 </td>
               </tr>

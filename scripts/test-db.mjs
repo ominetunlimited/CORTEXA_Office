@@ -3615,5 +3615,33 @@ ok((await fails(`select public.update_billing_profile($1,'a@b.org')`, [delta])) 
   ok((await q(`select count(*)::int n from public.connect_participants p join public.connect_workspaces w on w.id=p.workspace_id where w.owner_org_id=$1 and p.status='invited'`, [o]))[0].n === 0, 'and its waiting invitations are withdrawn');
 }
 
+/* ── Design 03 additive draft: branding, verification, read rules ───── */
+{
+  const u = async (email) => { await db.exec('reset role'); const id = (await q(`select gen_random_uuid() id`))[0].id; await q(`insert into auth.users (id, email, email_confirmed_at) values ($1,$2,now())`, [id, email]); return id; };
+  const boss = await u('lead@brand.test'), other = await u('lead@other.test');
+  await as(boss); const o = (await q(`select public.create_organisation('Brand Org','ngo') id`))[0].id;
+  await as(other); await q(`select public.create_organisation('Other Org','ngo')`);
+  ok((await fails(`select public.save_org_branding($1,'{"display_name":"Theirs"}')`, [o])) !== null, 'branding: another organisation cannot change it');
+  await as(boss); await q(`select public.save_org_branding($1,'{"display_name":"Brand","brand_accent":"#0b8cd0"}')`, [o]);
+  ok((await q(`select display_name d from public.organisations where id=$1`, [o]))[0].d === 'Brand', 'branding: an administrator saves it');
+  ok((await fails(`select public.save_org_branding($1,'{"logo_url":"https://example.com/a.png"}')`, [o])) !== null, 'branding: a remote image is refused');
+  ok((await fails(`select public.save_org_branding($1,'{"plan":"enterprise"}')`, [o])) !== null, 'branding: unknown fields are refused');
+  ok((await fails(`insert into public.registry_folders (org_id,file_number,title) values ($1,'A/1','x')`, [o])) !== null, 'registry: no direct writes');
+  await db.exec('reset role');
+  await q(`insert into public.registry_folders (org_id,file_number,title) values ($1,'A/1','Staff matters')`, [o]);
+  await q(`insert into public.verification_codes (org_id,code,reference) values ($1,'CTX-ABCD-EFGH-IJKL-MNOP','BO/001')`, [o]);
+  await q(`insert into public.platform_blog (title,status,published_at) values ('Draft post','draft',null), ('Live post','published',now())`);
+  ok((await fails(`insert into public.disposal_certificates (org_id,record_kind,record_id,record_ref,reason,status,requested_by,decided_by,decided_at) values ($1,'document',gen_random_uuid(),'R1','expired','certified',$2,$2,now())`, [o, boss])) !== null, 'disposal: one officer cannot certify their own request');
+  await as(boss); ok((await q(`select id from public.registry_folders`)).length === 1, 'registry: the registry officer reads folders');
+  await as(other); ok((await q(`select id from public.registry_folders`)).length === 0, 'registry: other organisations see nothing');
+  ok((await q(`select id from public.platform_blog where status='draft'`)).length === 0, 'platform: drafts are hidden from non-operators');
+  await as(null);
+  ok((await fails(`select * from public.verification_codes`)) !== null, 'verify: the code table is closed to the public');
+  const v = await q(`select * from public.verify_document('ctx-abcd-efgh-ijkl-mnop')`);
+  ok(v.length === 1 && v[0].status === 'valid' && Object.keys(v[0]).sort().join() === 'document_class,issued_on,organisation,reference,status', 'verify: a public check returns only safe fields');
+  ok((await q(`select * from public.verify_document('CTX-NOPE')`)).length === 0, 'verify: an unknown code returns nothing');
+  ok((await q(`select title from public.platform_blog`)).map((r) => r.title).join() === 'Live post', 'platform: only published posts are public');
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

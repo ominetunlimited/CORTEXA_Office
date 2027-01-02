@@ -145,7 +145,7 @@ async function newSheet(p) {
   const phone = await (await b.newContext({ ...devices['Pixel 7'] })).newPage(); phone.on('pageerror', (e) => errs.push(e.message));
   await phone.goto(URL0); await phone.waitForTimeout(3500);
   await phone.getByRole('button', { name: 'Skip intro' }).click().catch(() => {}); await phone.waitForTimeout(800);
-  await phone.getByRole('button', { name: 'Files', exact: true }).click();
+  await phone.getByRole('button', { name: 'Docs', exact: true }).click();
   await phone.waitForTimeout(1200);
   await phone.getByRole('button', { name: 'New spreadsheet' }).click();
   const ps = phone.getByRole('dialog', { name: /CORTEXA Sheet/ }); await ps.waitFor({ timeout: 15000 }); await phone.waitForTimeout(800);

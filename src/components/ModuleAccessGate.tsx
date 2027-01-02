@@ -1,3 +1,4 @@
+import { LOCAL_SUITES } from '../lib/suites';
 import React, { useEffect, useState } from 'react';
 import { useStore } from '../lib/store';
 import {
@@ -54,6 +55,10 @@ export function ModuleAccessGate({ module, children, compact = false, onBack }: 
       window.clearInterval(iv);
     };
   }, []);
+
+  // On a live workspace the server decides who may read what (permissions and row security).
+  // Browser-held role lists and tokens must not add to or override that.
+  if (!LOCAL_SUITES) return <>{children}</>;
 
   const tokens = loadAccessTokens();
   const decision = checkModuleAccess(me, module, tokens);

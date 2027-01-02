@@ -2,6 +2,7 @@
 // Build: VITE_SUPABASE_URL=https://mock.supabase.co VITE_SUPABASE_PUBLISHABLE_KEY=sb_publishable_mock VITE_DEMO_MODE=false npx vite build --outDir /tmp/work/dist-backend --emptyOutDir
 // Run:   NODE_PATH=$(npm root -g) node tests/e2e-ops.cjs
 const { chromium } = require('playwright');
+const { openModule } = require('./harness/nav.cjs');
 const { spawn } = require('node:child_process');
 const crypto = require('node:crypto');
 const corp = require('../src/config/sectors/corporate.json');
@@ -125,7 +126,7 @@ const ok = (c, m) => { c ? pass++ : fail++; console.log(`${c ? 'PASS' : 'FAIL'} 
   await page.waitForSelector(`text=${ORG.name.toUpperCase()}`, { timeout: 15000 }).catch(() => page.waitForSelector(`text=${ORG.name}`, { timeout: 15000 }));
   ok(true, 'signs in against the mocked backend');
 
-  await page.locator('nav').getByText('Contacts', { exact: true }).first().click();
+  await openModule(page, 'Contacts');
   await page.waitForSelector('text=Permanent Secretary', { timeout: 10000 });
   ok(true, 'the directory shows the contact the server returned');
   await page.getByRole('button', { name: 'Add contact' }).first().click();
@@ -137,7 +138,7 @@ const ok = (c, m) => { c ? pass++ : fail++; console.log(`${c ? 'PASS' : 'FAIL'} 
   const cc = calls.find((c) => c.n === 'create_contact');
   ok(!!cc && cc.b.p_org === ORG.id && cc.b.p_name === 'Ada Eze' && cc.b.p_email === 'ada@donor.org' && Array.isArray(cc.b.p_tags), 'adding a contact sends it to the server');
 
-  await page.locator('nav').getByText('Announcements', { exact: true }).first().click();
+  await openModule(page, 'Announcements');
   await page.waitForSelector('text=Office closed Friday', { timeout: 10000 });
   ok(true, 'announcements come from the server');
   await page.getByRole('button', { name: /Publish announcement/ }).first().click();
@@ -148,7 +149,7 @@ const ok = (c, m) => { c ? pass++ : fail++; console.log(`${c ? 'PASS' : 'FAIL'} 
   const pa = calls.find((c) => c.n === 'publish_announcement');
   ok(!!pa && pa.b.p_org === ORG.id && pa.b.p_title === 'Fire drill' && pa.b.p_body === 'Tomorrow at ten' && pa.b.p_department === null, 'publishing sends title, body, priority and audience to the server');
 
-  await page.locator('nav').getByText('Assets', { exact: true }).first().click();
+  await openModule(page, 'Assets');
   await page.waitForSelector('text=HTL/FIN/2026/0001', { timeout: 10000 });
   ok(true, 'the asset register comes from the server with its register code');
   await page.getByRole('button', { name: 'Assign' }).first().click();

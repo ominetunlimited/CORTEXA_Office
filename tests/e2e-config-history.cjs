@@ -2,6 +2,7 @@
 // Build: VITE_SUPABASE_URL=https://mock.supabase.co VITE_SUPABASE_PUBLISHABLE_KEY=sb_publishable_mock VITE_DEMO_MODE=false npx vite build --outDir /tmp/work/dist-backend --emptyOutDir
 // Run:   NODE_PATH=$(npm root -g) node tests/e2e-config-history.cjs
 const { chromium } = require('playwright');
+const { openModule } = require('./harness/nav.cjs');
 const { spawn } = require('node:child_process');
 const corp = require('../src/config/sectors/corporate.json');
 
@@ -98,7 +99,7 @@ const ok = (c, m) => { c ? pass++ : fail++; console.log(`${c ? 'PASS' : 'FAIL'} 
 
 
   await boot();
-  await page.getByRole('button', { name: 'Admin Console' }).click();
+  await openModule(page, 'Organisation Admin');
   await page.getByRole('button', { name: 'Workspace', exact: true }).click();
   await page.waitForSelector('text=Configuration history', { timeout: 8000 });
   ok(await page.locator('text=Revision 3 (current)').count() === 1, 'the history lists the current revision');

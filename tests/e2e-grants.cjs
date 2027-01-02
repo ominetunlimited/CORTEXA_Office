@@ -2,6 +2,7 @@
 // Build: VITE_SUPABASE_URL=https://mock.supabase.co VITE_SUPABASE_PUBLISHABLE_KEY=sb_publishable_mock VITE_DEMO_MODE=false npx vite build --outDir /tmp/work/dist-backend --emptyOutDir
 // Run:   NODE_PATH=$(npm root -g) node tests/e2e-notifications.cjs
 const { chromium } = require('playwright');
+const { openModule } = require('./harness/nav.cjs');
 const { spawn } = require('node:child_process');
 const corp = require('../src/config/sectors/corporate.json');
 
@@ -124,7 +125,7 @@ const ok = (c, m) => { c ? pass++ : fail++; console.log(`${c ? 'PASS' : 'FAIL'} 
   await page.waitForSelector('button[aria-label="Account menu"]', { timeout: 15000 });
 
   // open Admin, Temporary access
-  await page.getByRole('button', { name: 'Admin Console' }).first().click();
+  await openModule(page, 'Organisation Admin');
   await page.getByRole('button', { name: 'Temporary access', exact: true }).click();
   await page.waitForSelector('text=Give temporary access', { timeout: 8000 });
   ok(await page.getByText('Nothing issued yet').isVisible(), 'an empty list says so plainly');
@@ -168,17 +169,17 @@ const ok = (c, m) => { c ? pass++ : fail++; console.log(`${c ? 'PASS' : 'FAIL'} 
   ok(await page.getByText('Approve or reject documents').isVisible(), 'the person sees what has been lent to them, with the reason and end time');
 
   // 6. organisation policy for the lock screen
-  await page.getByRole('button', { name: 'Admin Console' }).first().click();
+  await openModule(page, 'Organisation Admin');
   await page.getByRole('button', { name: 'Workspace', exact: true }).click();
   await page.waitForSelector('text=Choose whether people may pick their own background', { timeout: 8000 });
   await page.getByLabel('The same background for everyone').check();
-  await page.locator('main select').last().selectOption('navy');
+  await page.locator('main').getByRole('button', { name: 'Orbital Indigo' }).click();
   await page.getByRole('button', { name: 'Save lock screen setting' }).click();
   await page.waitForSelector('text=Lock screen setting saved', { timeout: 6000 });
   ok(calls.some((c) => c.n === 'update_org_config' && c.b.p_section === 'lock_screen' && c.b.p_value.mode === 'fixed' && c.b.p_value.background === 'navy'), 'the organisation policy is saved on the server');
   await page.keyboard.press('Control+Alt+l');
   await page.waitForSelector('[data-testid="lock-screen"]', { timeout: 6000 });
-  ok(/linear-gradient/.test(await page.locator('[data-testid="lock-screen"]').evaluate((e) => e.style.background)), 'a fixed organisation background overrides the personal choice');
+  ok(/-gradient/.test(await page.locator('[data-testid="lock-screen"] .cx-lock-kenburns').first().evaluate((e) => e.style.background)), 'a fixed organisation background overrides the personal choice');
 
   ok(errors.length === 0, 'no page errors' + (errors.length ? ': ' + errors[0] : ''));
   console.log(`\n${pass} passed, ${fail} failed`);

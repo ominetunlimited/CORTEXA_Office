@@ -180,12 +180,12 @@ export function FinanceSecurityGuard({ children }: { children: React.ReactNode }
           </div>
 
           <div className="p-6 space-y-4">
-            <div className="grid grid-cols-3 gap-1.5 p-1 rounded-lg bg-line-soft/70 border border-line">
+            <div className={cx('grid gap-1.5 p-1 rounded-lg bg-line-soft/70 border border-line', BACKEND_MODE ? 'grid-cols-2' : 'grid-cols-3')}>
               {([
                 { id: 'password', label: 'Password' },
                 { id: 'biometric', label: 'Biometric' },
                 { id: 'totp', label: '2FA Code' },
-              ] as { id: Method; label: string }[]).map((m) => (
+              ] as { id: Method; label: string }[]).filter((m) => !(BACKEND_MODE && m.id === 'totp')).map((m) => (
                 <button
                   key={m.id}
                   type="button"
@@ -279,11 +279,11 @@ export function FinanceSecurityGuard({ children }: { children: React.ReactNode }
             )}
 
             <div className="pt-3 border-t border-line-soft flex flex-wrap gap-x-4 gap-y-1 text-[10.5px] text-ink-faint">
-              <span>Maker ≠ Auditor ≠ Checker enforced</span>
-              <span>·</span>
-              <span>Anti-leak viewer watermark active</span>
-              <span>·</span>
-              <span>API returns 403 without desk capability</span>
+              {BACKEND_MODE ? (
+                <span>Your access to finance records is also checked by the server on every request.</span>
+              ) : (
+                <span>Demonstration: this check runs in your browser.</span>
+              )}
             </div>
           </div>
         </div>

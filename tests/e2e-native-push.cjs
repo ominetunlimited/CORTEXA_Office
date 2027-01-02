@@ -96,7 +96,7 @@ const ok = (c, m) => { c ? pass++ : fail++; console.log(`${c ? 'PASS' : 'FAIL'} 
   const boot = async (path = '/') => {
     await page.goto(`http://localhost:${PORT}${path}`);
     await page.getByText('Skip intro').click({ timeout: 1500 }).catch(() => {});
-    await page.waitForSelector(`text=${ORG.name.toUpperCase()}`, { timeout: 15000 }).catch(() => page.waitForSelector(`text=${ORG.name}`, { timeout: 15000 }));
+    await page.locator('main').getByText(ORG.name).first().waitFor({ timeout: 15000 });
   };
   const openTab = async () => {
     await page.getByRole('button', { name: 'Account menu' }).click();
@@ -140,6 +140,7 @@ const ok = (c, m) => { c ? pass++ : fail++; console.log(`${c ? 'PASS' : 'FAIL'} 
   // sign-out forgets the phone on the server but keeps the choice
   const keptChoice = await page.evaluate(() => localStorage.getItem('cortexa.native-push'));
   ok(keptChoice === '1', 'the choice is remembered on the phone');
+  await page.getByRole('button', { name: 'Account menu' }).click();
   await page.getByRole('button', { name: 'Sign out', exact: true }).first().dispatchEvent('click');
   await page.waitForTimeout(800);
   ok(removed.includes(TOKEN), 'signing out removes this phone from the server so the next person is not sent alerts');

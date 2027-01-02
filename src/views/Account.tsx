@@ -1,3 +1,4 @@
+import { LOCAL_SUITES } from '../lib/suites';
 import React, { useRef, useState } from 'react';
 import { SyncList } from '../components/SyncPanel';
 import { MyTemporaryAccess } from '../components/AccessGrants';
@@ -71,7 +72,7 @@ export function Account() {
         { id: 'appearance', label: 'Appearance' },
         { id: 'security', label: 'Security' },
         { id: 'lock', label: 'Screen lock' },
-        { id: 'tokens', label: 'Access tokens' },
+        ...(LOCAL_SUITES ? [{ id: 'tokens' as const, label: 'Access tokens' }] : []),
         ...(backend ? [{ id: 'devices', label: 'Devices' }, { id: 'access', label: 'Temporary access' }] : []),
         { id: 'activity', label: 'Login activity' },
         { id: 'notifications', label: 'Notifications' },
@@ -98,6 +99,12 @@ export function Account() {
 }
 
 /* ── appearance & document reading ───────────────────────────────────── */
+function dataUrlToFile(dataUrl: string): File {
+  const [head, body] = dataUrl.split(',');
+  const bytes = Uint8Array.from(atob(body), (c) => c.charCodeAt(0));
+  return new File([bytes], 'photo', { type: head.slice(5, head.indexOf(';')) });
+}
+
 function AppearanceTab() {
   const { toast } = useStore();
   const [choice, setChoice] = useState<ThemeChoice>(() => getThemeChoice());
@@ -124,7 +131,7 @@ function AppearanceTab() {
     setLocale(next);
     setUiLocale(next);
     const meta = UI_LOCALES.find((l) => l.code === next);
-    toast(`Interface language set to ${meta?.label ?? next}`, 'success');
+    toast(`Previewing ${meta?.label ?? next} terms`, 'success');
   };
   const strings = UI_STRINGS[locale];
 
@@ -213,7 +220,7 @@ function AppearanceTab() {
           <div>
             <h3 className="font-display font-semibold text-[15px] text-ink">Interface language</h3>
             <p className="text-[13px] text-ink-soft mt-1">
-              Choose English or regional Nigerian office wording (Hausa, Yoruba, or Igbo) for your personal workspace preferences.
+              A preview of a few office terms in Hausa, Yoruba and Igbo. The rest of CORTEXA stays in English for now, and these terms still need review by native speakers.
             </p>
           </div>
           <span className="font-mono text-[10.5px] uppercase tracking-[0.12em] text-pine-700 bg-pine-50 border border-pine-200 px-2.5 py-1 rounded">
@@ -395,7 +402,11 @@ function ProfileTab() {
         onApply={async (dataUrl) => {
           setCropSrc('');
           setPBusy(true);
-          const r = await setProfilePhoto(dataUrl);
+          /* the cropper gives a large PNG; shrink it to the small JPEG the server accepts */
+          let small: string;
+          try { small = await photoToAvatar(dataUrlToFile(dataUrl)); }
+          catch (e) { setErr(e instanceof Error ? e.message : 'That picture could not be read.'); setPBusy(false); return; }
+          const r = await setProfilePhoto(small);
           if (!r.ok) setErr(r.error ?? 'Could not save your photo.');
           setPBusy(false);
         }}
@@ -557,8 +568,8 @@ function LockTab() {
             </div>
           </div>
 
-          {/* Quick 4-digit PIN */}
-          <div className="pt-2 border-t border-line-soft space-y-2">
+          {/* Quick 4-digit PIN (demonstration only: a 4-digit PIN checked in the browser is weaker than the account password) */}
+          {LOCAL_SUITES && <div className="pt-2 border-t border-line-soft space-y-2">
             <div className="flex items-center justify-between gap-2">
               <div>
                 <p className="text-[12.5px] font-semibold text-ink">Quick 4-digit unlock PIN</p>
@@ -593,7 +604,7 @@ function LockTab() {
                 Save PIN
               </button>
             </div>
-          </div>
+          </div>}
         </div>
       </div>
 
@@ -672,6 +683,7 @@ function LockTab() {
               <button
                 key={b.key}
                 type="button"
+                aria-pressed={selected}
                 disabled={busy || !loaded || fixed}
                 onClick={() => void apply({ lockBackground: b.key }, `${b.label} selected`)}
                 className={cx(

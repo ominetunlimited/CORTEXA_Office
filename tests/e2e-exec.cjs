@@ -2,6 +2,7 @@
 // Build: VITE_SUPABASE_URL=https://mock.supabase.co VITE_SUPABASE_PUBLISHABLE_KEY=sb_publishable_mock VITE_DEMO_MODE=false npx vite build --outDir /tmp/work/dist-backend --emptyOutDir
 // Run:   NODE_PATH=$(npm root -g) node tests/e2e-ops.cjs
 const { chromium } = require('playwright');
+const { openModule } = require('./harness/nav.cjs');
 const { spawn } = require('node:child_process');
 const crypto = require('node:crypto');
 const corp = require('../src/config/sectors/corporate.json');
@@ -171,7 +172,7 @@ const ok = (c, m) => { c ? pass++ : fail++; console.log(`${c ? 'PASS' : 'FAIL'} 
   ok(true, 'signs in against the mocked backend');
 
   // decision picker
-  await page.locator('nav').getByText('Executive Desk', { exact: true }).first().click();
+  await openModule(page, 'Executive Desk');
   await page.waitForSelector('text=Decisions register', { timeout: 10000 });
   await page.getByRole('button', { name: /Record decision/ }).first().click();
   await page.locator('.fixed textarea').fill('Link this decision');
@@ -182,7 +183,7 @@ const ok = (c, m) => { c ? pass++ : fail++; console.log(`${c ? 'PASS' : 'FAIL'} 
   ok(calls.some((c) => c.n === 'record_exec_decision' && c.b.p_decision === 'Link this decision' && 'p_matter' in c.b && 'p_task' in c.b), 'the matter and task are sent with the decision');
 
   // offices
-  await page.getByRole('button', { name: 'Admin Console' }).first().click();
+  await openModule(page, 'Organisation Admin');
   await page.getByRole('button', { name: 'Offices', exact: true }).click();
   await page.waitForSelector('[data-office="DIR"]', { timeout: 8000 });
   ok(/Office of the Director/.test(await page.locator('[data-office="DIR"]').innerText()), 'the server office is listed');
@@ -200,7 +201,7 @@ const ok = (c, m) => { c ? pass++ : fail++; console.log(`${c ? 'PASS' : 'FAIL'} 
   await page.locator('.fixed').getByRole('button', { name: 'Done' }).click();
 
   // executive reports
-  await page.locator('nav').getByText('Reports', { exact: true }).first().click();
+  await openModule(page, 'Reports');
   await page.getByRole('button', { name: 'Executive reports' }).click();
   await page.waitForSelector('[data-report="REP/HTL/GEN/2026/0001"]', { timeout: 8000 });
   await page.locator('[data-report="REP/HTL/GEN/2026/0002"]').click();
@@ -215,8 +216,8 @@ const ok = (c, m) => { c ? pass++ : fail++; console.log(`${c ? 'PASS' : 'FAIL'} 
   await page.locator('.fixed').getByRole('button', { name: 'Approve and freeze' }).click(); await page.waitForTimeout(600);
   ok(calls.some((c) => c.n === 'approve_exec_report' && c.b.p_id === reportsRows[0].id && c.b.p_expected === 3), 'approving sends the report and version');
   await page.locator('[data-report="REP/HTL/GEN/2026/0003"]').click();
-  ok(await page.locator('.fixed.inset-0 textarea').count() === 0 && /Frozen on approval/.test(await page.locator('.fixed.inset-0').innerText()), 'an approved report is read-only and says it is frozen');
-  await page.locator('.fixed.inset-0').getByRole('button', { name: 'Archive' }).click(); await page.waitForTimeout(600);
+  ok(await page.locator('.fixed.inset-0.z-50 textarea').count() === 0 && /Frozen on approval/.test(await page.locator('.fixed.inset-0.z-50').innerText()), 'an approved report is read-only and says it is frozen');
+  await page.locator('.fixed.inset-0.z-50').getByRole('button', { name: 'Archive' }).click(); await page.waitForTimeout(600);
   ok(calls.some((c) => c.n === 'archive_exec_report'), 'archiving is sent to the server');
   await page.getByRole('button', { name: /Compile report/ }).click();
   await page.locator('.fixed input.input').first().fill('Annual report');

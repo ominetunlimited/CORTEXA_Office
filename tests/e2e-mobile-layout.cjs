@@ -1,4 +1,5 @@
 const { chromium } = require('playwright');
+const { openDrawer, openModule } = require('./harness/nav.cjs');
 const http = require('node:http'), fs = require('node:fs'), path = require('node:path');
 const DIST = process.env.DIST || 'dist', PORT = 4271;
 /* Phone-size check (360x640, demo build): every dialog and panel opened from a page or the quick-create menu must keep its action buttons
@@ -13,7 +14,8 @@ const W = +process.env.W || 360, H = +process.env.H || 640;
   await p.goto(`http://localhost:${PORT}/`); await p.getByText('Skip intro').click({ timeout: 5000 }).catch(() => {});
   await p.getByText(/^sign in$/i).first().click(); await p.waitForSelector('text=Demo tenant');
   await p.locator('p:has-text("Demo tenant") + div button').nth(0).click(); await p.waitForTimeout(2500);
-  const labels = await p.evaluate(() => [...new Set([...document.querySelectorAll('aside nav a, aside nav button')].map((e) => e.innerText.trim().split('\n')[0]).filter(Boolean))]);
+  await openDrawer(p);
+  const labels = await p.evaluate(() => [...new Set([...document.querySelectorAll('nav[aria-label="Workspace modules"] button')].map((e) => e.innerText.trim().split('\n')[0]).filter(Boolean))]);
   console.log('PAGES', labels.join(' | '));
   const issues = [];
   const check = async (where) => {
@@ -35,8 +37,11 @@ const W = +process.env.W || 360, H = +process.env.H || 640;
   };
   for (const label of labels) {
     try {
-      await p.evaluate(() => { const m = document.querySelector('button[aria-label*="menu" i]'); m && m.click(); }); await p.waitForTimeout(150);
-      await p.locator('aside nav').getByText(label, { exact: true }).first().click({ timeout: 1500 }).catch(() => {}); await p.waitForTimeout(500);
+      p.setDefaultTimeout(5000); // a dialog left open must not stall the whole sweep
+      if (await p.locator('[role=dialog][aria-modal=true]').count()) await p.keyboard.press('Escape');
+      await openModule(p, label).catch(async () => { await p.goto(`http://localhost:${PORT}/`); await p.waitForTimeout(2500); await openModule(p, label); });
+      console.log('AT', label, new Date().toISOString().slice(14, 19));
+      await p.waitForTimeout(500);
       const btns = await p.evaluate(() => [...document.querySelectorAll('main button, header button')].map((e) => e.innerText.trim()).filter((t) => /^(\+ ?)?(new|add|create|schedule|upload|log|record|register|compose|invite|issue|raise)/i.test(t)));
       for (const t of [...new Set(btns)].slice(0, 4)) {
         await p.locator('main button, header button').filter({ hasText: t }).first().click({ timeout: 1500 }).catch(() => {}); await p.waitForTimeout(400);

@@ -2,6 +2,7 @@
 // Build: VITE_SUPABASE_URL=https://mock.supabase.co VITE_SUPABASE_PUBLISHABLE_KEY=sb_publishable_mock VITE_DEMO_MODE=false npx vite build --outDir /tmp/work/dist-backend --emptyOutDir
 // Run:   NODE_PATH=$(npm root -g) node tests/e2e-switcher.cjs
 const { chromium } = require('playwright');
+const { modulesText } = require('./harness/nav.cjs');
 const { spawn } = require('node:child_process');
 const mfg = require('../src/config/sectors/manufacturing.json');
 const edu = require('../src/config/sectors/education.json');
@@ -95,7 +96,7 @@ const ok = (c, m) => { c ? pass++ : fail++; console.log(`${c ? 'PASS' : 'FAIL'} 
   ok((await cur()).includes('Unity University'), 'Home goes to the first organisation');
   await page.keyboard.press('Tab');
   ok(await page.getByRole('menu').count() === 0, 'Tab closes the menu');
-  const eduNav = (await page.locator('nav').first().innerText()).toLowerCase();
+  const eduNav = (await modulesText(page)).toLowerCase();
 
   await page.getByTitle('Switch organisation').click();
   await page.getByRole('menuitemradio', { name: /Delta Foods Plant/ }).click();

@@ -87,7 +87,7 @@ const srv = http.createServer((q, r) => {
 
   // ---- saved file holds no spacers
   await p.keyboard.press('Control+s'); await p.waitForTimeout(2000);
-  await word.getByRole('button', { name: 'Close', exact: true }).first().click(); await p.waitForTimeout(800);
+  await word.getByRole('button', { name: 'Close editor', exact: true }).first().click(); await p.waitForTimeout(800);
   await p.getByText('Untitled').first().click(); await p.waitForTimeout(800);
   await p.getByRole('button', { name: 'Open in Word' }).click(); await area.waitFor({ timeout: 15000 }); await p.waitForTimeout(1500);
   ok(await area.locator('table').count() === 1 && await area.locator('tr:not(.cx-gap-row)').count() >= 30, 'the table is whole when reopened, with nothing of the page spacers saved into it');

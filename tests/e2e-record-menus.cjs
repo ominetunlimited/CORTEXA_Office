@@ -1,6 +1,7 @@
 /* Right-click and keyboard menus on records across the app (demonstration build).
    Run: npm run build && NODE_PATH=$(npm root -g) node tests/e2e-record-menus.cjs */
 const { chromium, devices } = require('playwright');
+const { openDrawer, openModule } = require('./harness/nav.cjs');
 const http = require('node:http'), fs = require('node:fs'), path = require('node:path');
 const PORT = 4285, DIST = process.env.DIST || 'dist', SHOTS = process.env.SHOTS || '/tmp';
 let pass = 0, fail = 0; const ok = (c, m) => { c ? pass++ : fail++; console.log(`${c ? 'PASS' : 'FAIL'} ${m}`); };
@@ -19,12 +20,13 @@ const srv = http.createServer((q, r) => {
   const home = async () => { await p.goto(`http://localhost:${PORT}/?demo=admin`); await p.waitForTimeout(3500); await p.getByRole('button', { name: 'Skip intro' }).click({ timeout: 500 }).catch(() => {}); };
   const go = async (label) => {
     await home();
-    const link = p.locator('aside nav').getByText(label, { exact: true }).first();
-    if (!(await link.count())) return false;
-    await link.click(); await p.waitForTimeout(1200); return true;
+    await openDrawer(p);
+    if (!(await p.locator('nav[aria-label="Workspace modules"]').getByText(label, { exact: true }).count())) return false;
+    await openModule(p, label); await p.waitForTimeout(1200); return true;
   };
   await home();
-  const labels = (await p.locator('aside nav button').allInnerTexts()).map((t) => t.split('\n')[0].trim()).filter(Boolean);
+  await openDrawer(p);
+  const labels = (await p.locator('nav[aria-label="Workspace modules"] button').allTextContents()).map((t) => t.split('\n')[0].trim()).filter(Boolean);
   console.log('screens:', labels.join(', '));
   for (const label of labels) {
     if (!(await go(label))) continue;

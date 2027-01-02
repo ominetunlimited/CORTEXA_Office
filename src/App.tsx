@@ -1,3 +1,4 @@
+import { LOCAL_SUITES } from './lib/suites';
 import { WritingAssist } from './components/WritingAssist';
 import React, { Suspense, useEffect } from 'react';
 import { StoreProvider, useStore } from './lib/store';
@@ -152,6 +153,17 @@ function Router() {
     if (hit) demoLogin(hit.id);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   if (backend && recoveryState) return <NewPassword state={recoveryState} />;
+  if (verifyCode !== null && !LOCAL_SUITES) {
+    return (
+      <div className="min-h-screen grid place-items-center bg-paper px-6">
+        <div className="max-w-md text-center">
+          <h1 className="text-[18px] font-semibold text-ink">Online verification is not switched on yet</h1>
+          <p className="text-[13px] text-ink-soft mt-2">This page cannot confirm or deny that a document is genuine. Please contact the office that issued it.</p>
+          <button className="btn-primary mt-4" onClick={() => clearUnknownAndGo({ name: 'dashboard' })}>Go to CORTEXA</button>
+        </div>
+      </div>
+    );
+  }
   if (verifyCode !== null) {
     return (
       <>
@@ -198,7 +210,7 @@ function Router() {
     case 'notes': view = <View.notes />; break;
     case 'scan': view = <View.scan />; break;
     case 'connect': view = <View.connect />; break;
-    case 'chat': view = <View.chat />; break;
+    case 'chat': view = LOCAL_SUITES ? <View.chat /> : <Dashboard />; break;
     case 'tasks': view = <View.tasks />; break;
     case 'calendar': view = <View.calendar />; break;
     case 'contacts': view = <View.contacts />; break;
@@ -206,7 +218,7 @@ function Router() {
     case 'reports': view = <ModuleAccessGate module="reports"><View.reports /></ModuleAccessGate>; break;
     case 'archive': view = <ModuleAccessGate module="archive"><View.archive /></ModuleAccessGate>; break;
     case 'admin': view = <ModuleAccessGate module="admin"><View.admin /></ModuleAccessGate>; break;
-    case 'ominet-admin': view = <ModuleAccessGate module="admin"><View.ominetAdmin /></ModuleAccessGate>; break;
+    case 'ominet-admin': view = LOCAL_SUITES ? <ModuleAccessGate module="admin"><View.ominetAdmin /></ModuleAccessGate> : <Dashboard />; break;
     case 'account': view = <View.account />; break;
     case 'search': view = <SearchView />; break;
     case 'finance': view = <ModuleAccessGate module="finance"><View.finance /></ModuleAccessGate>; break;

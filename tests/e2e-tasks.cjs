@@ -2,6 +2,7 @@
 // Build: VITE_SUPABASE_URL=https://mock.supabase.co VITE_SUPABASE_PUBLISHABLE_KEY=sb_publishable_mock VITE_DEMO_MODE=false npx vite build --outDir /tmp/work/dist-backend --emptyOutDir
 // Run:   NODE_PATH=$(npm root -g) node tests/e2e-documents.cjs
 const { chromium } = require('playwright');
+const { openModule } = require('./harness/nav.cjs');
 const { spawn } = require('node:child_process');
 const crypto = require('node:crypto');
 const corp = require('../src/config/sectors/corporate.json');
@@ -104,7 +105,7 @@ const ok = (c, m) => { c ? pass++ : fail++; console.log(`${c ? 'PASS' : 'FAIL'} 
   await page.keyboard.press('Escape');
 
   // tasks
-  await page.locator('nav').getByText('Tasks', { exact: true }).first().click();
+  await openModule(page, 'Tasks');
   await page.waitForSelector('text=Reconcile October supplier invoices', { timeout: 10000 });
   ok(true, 'the task list shows the task the server returned');
   await page.getByRole('checkbox', { name: 'Complete Reconcile October supplier invoices' }).click();
@@ -122,7 +123,7 @@ const ok = (c, m) => { c ? pass++ : fail++; console.log(`${c ? 'PASS' : 'FAIL'} 
 
   await page.keyboard.press('Escape'); // the dialog now sits above the whole page (it used to hide under the sidebar), so close it before navigating
   // notes
-  await page.locator('nav').getByText('Notes', { exact: true }).first().click();
+  await openModule(page, 'Notes');
   await page.waitForSelector('text=Board pack reminders', { timeout: 10000 });
   ok(true, 'the notes list shows the note the server returned');
   await page.getByRole('button', { name: /New note/ }).first().click();

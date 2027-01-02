@@ -1,3 +1,4 @@
+import { LOCAL_SUITES } from '../lib/suites';
 import { TemplateLauncher } from '../components/TemplateLauncher';
 import React, { useMemo, useState } from 'react';
 import { useStore, canSee } from '../lib/store';
@@ -233,14 +234,14 @@ function Donut({ data }: { data: { label: string; value: number }[] }) {
 export function Reports() {
   const { canUser } = useStore();
   const canExec = canUser('approve') || canUser('manageOrg') || canUser('viewAudit');
-  const [tab, setTab] = useState<'studio' | 'charts' | 'analytics' | 'exec'>('studio');
+  const [tab, setTab] = useState<'studio' | 'charts' | 'analytics' | 'exec'>(LOCAL_SUITES ? 'studio' : 'analytics');
   return (
     <div className="space-y-4">
       <Tabs
         active={tab}
         onChange={(t) => setTab(t as 'studio' | 'charts' | 'analytics' | 'exec')}
         tabs={[
-          { id: 'studio', label: 'Report studio & schemas' },
+          ...(LOCAL_SUITES ? [{ id: 'studio', label: 'Report studio & schemas' }] : []),
           { id: 'charts', label: 'Graphs & charts' },
           { id: 'analytics', label: 'Register analytics' },
           ...(canExec ? [{ id: 'exec', label: 'Executive reports' }] : []),

@@ -2,6 +2,7 @@
 // Build: VITE_SUPABASE_URL=https://mock.supabase.co VITE_SUPABASE_PUBLISHABLE_KEY=sb_publishable_mock VITE_DEMO_MODE=false npx vite build --outDir /tmp/work/dist-backend --emptyOutDir
 // Run:   NODE_PATH=$(npm root -g) node tests/e2e-ops.cjs
 const { chromium } = require('playwright');
+const { openModule } = require('./harness/nav.cjs');
 const { spawn } = require('node:child_process');
 const crypto = require('node:crypto');
 const corp = require('../src/config/sectors/corporate.json');
@@ -203,7 +204,7 @@ const ok = (c, m) => { c ? pass++ : fail++; console.log(`${c ? 'PASS' : 'FAIL'} 
   ok(true, 'signs in against the mocked backend');
 
   // 1. organisation connection from Admin
-  await page.getByRole('button', { name: 'Admin Console' }).first().click();
+  await openModule(page, 'Organisation Admin');
   await page.getByRole('button', { name: 'Cloud storage', exact: true }).click();
   await page.waitForSelector('text=No cloud storage connected', { timeout: 8000 });
   ok(true, 'Admin has a Cloud storage tab that starts empty');
@@ -230,7 +231,7 @@ const ok = (c, m) => { c ? pass++ : fail++; console.log(`${c ? 'PASS' : 'FAIL'} 
   ok(await page.getByText('What staff may connect').isVisible(), 'administrators see the organisation policy switches');
 
   // 2. document: save a copy and bring one back
-  await page.locator('nav').getByText('Documents', { exact: true }).first().click();
+  await openModule(page, 'Documents');
   await page.getByText('Supplier framework agreement').first().click();
   await page.getByRole('button', { name: 'Cloud storage' }).click();
   const d2 = page.locator('.fixed.inset-0').last();

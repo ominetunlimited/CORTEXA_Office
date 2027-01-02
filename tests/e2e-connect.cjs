@@ -2,6 +2,7 @@
 // to an in-process Postgres loaded with all the migrations, so screen and database are checked against each other.
 // Run: DIST=<mock backend build> NODE_PATH=$(npm root -g) node tests/e2e-connect.cjs
 const { chromium } = require('playwright');
+const { openModule } = require('./harness/nav.cjs');
 const { spawn } = require('node:child_process');
 const { readFileSync, readdirSync, mkdirSync } = require('node:fs');
 const path = require('node:path');
@@ -123,7 +124,7 @@ const ok = (c, m) => { c ? pass++ : fail++; console.log(`${c ? 'PASS' : 'FAIL'} 
   }
   if (SHOTS) mkdirSync(SHOTS, { recursive: true });
   const shot = (page, n) => SHOTS && page.screenshot({ path: `${SHOTS}/${n}.png`, fullPage: true });
-  const openConnect = async (page) => { await page.getByRole('button', { name: 'Connect', exact: true }).first().click(); await page.getByRole('heading', { name: 'CORTEXA Connect' }).waitFor({ timeout: 10000 }); };
+  const openConnect = async (page) => { await openModule(page, 'CORTEXA Connect'); await page.getByRole('heading', { name: 'CORTEXA Connect' }).waitFor({ timeout: 10000 }); };
   const see = async (page, text, t = 8000) => page.getByText(text).first().waitFor({ timeout: t }).then(() => true, () => false);
 
   // ---- the lead organisation opens a workspace and invites ----
@@ -230,6 +231,8 @@ const ok = (c, m) => { c ? pass++ : fail++; console.log(`${c ? 'PASS' : 'FAIL'} 
   await form.locator('select').last().selectOption('own');
   await form.getByRole('button', { name: 'Add' }).click();
   ok(await see(e, 'INTERNAL: hold the second tranche'), 'the partner keeps a private note');
+  // the form empties itself once the server has answered; typing before that would be wiped
+  await e.waitForFunction(() => document.querySelector('form[aria-label="Add to the discussion"] textarea').value === '');
   await form.locator('textarea').fill('Please attach the attendance sheets');
   await form.locator('select').first().selectOption('correction');
   await form.locator('select').last().selectOption('everyone');
@@ -338,7 +341,6 @@ const ok = (c, m) => { c ? pass++ : fail++; console.log(`${c ? 'PASS' : 'FAIL'} 
 
   // ---- phone width ----
   const { page: m } = await session(people.eva, { width: 390, height: 844 });
-  await m.getByRole('button', { name: 'Open menu' }).click();
   await openConnect(m);
   await m.getByRole('button', { name: /GBV project reporting/ }).click();
   await m.getByText('q3-report-v2.pdf').waitFor({ timeout: 8000 });

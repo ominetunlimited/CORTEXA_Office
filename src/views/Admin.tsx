@@ -1,3 +1,4 @@
+import { LOCAL_SUITES } from '../lib/suites';
 import React, { useEffect, useMemo, useState } from 'react';
 import { ApprovalDelegation } from '../components/ApprovalDelegation';
 import * as idn from '../lib/identity';
@@ -63,7 +64,7 @@ const MATRIX: { cap: _C; label: string }[] = [
 export function Admin() {
   const { canUser, org } = useStore();
   const available: { id: AdminTab; label: string }[] = [];
-  if (canUser('manageUsers')) available.push({ id: 'users', label: 'Users' }, { id: 'tokens', label: 'Access tokens' }, { id: 'access', label: 'Delegation' });
+  if (canUser('manageUsers')) available.push({ id: 'users', label: 'Users' }, ...(LOCAL_SUITES ? [{ id: 'tokens' as const, label: 'Access tokens' }] : []), { id: 'access', label: 'Delegation' });
   if (canUser('manageUsers') && BACKEND_MODE) available.push({ id: 'grants', label: 'Temporary access' });
   available.push({ id: 'roles', label: 'Roles & Permissions' });
   if (canUser('manageUsers')) available.push({ id: 'aiseats', label: 'AI Assistant' });
@@ -190,7 +191,7 @@ function UsersTab() {
       </div>
 
       {/* Two-Tier Identity & Mother Organisation Staff Invite Link Manager */}
-      <OrgInviteLinksPanel />
+      {LOCAL_SUITES && <OrgInviteLinksPanel />}
 
       {backend && me && <PendingInvitations orgId={me.orgId} canManage={canUser('manageUsers')} refreshKey={users.length} />}
 
@@ -503,7 +504,7 @@ function OrgTab() {
   return (
     <div className="space-y-4">
       {/* Organisation Branding Studio (inside app — updates Home, Clarity First Hero, Sign-in, Header, Lock Screen & Reports) */}
-      <div className="card p-5">
+      {LOCAL_SUITES && <div className="card p-5">
         <div className="flex flex-wrap items-start justify-between gap-3 pb-4 border-b border-line-soft">
           <div>
             <p className="cx-kicker">Mother organisation identity · applies to all staff</p>
@@ -817,7 +818,7 @@ function OrgTab() {
             </div>
           </div>
         </div>
-      </div>
+      </div>}
 
       {/* Interactive Image & Logo Cropper */}
       <ImageCropperModal
@@ -902,7 +903,7 @@ function WorkflowTab() {
         </div>
       </div>
 
-      <ApprovalThresholdsBuilder canManage={canUser('manageOrg')} currencySymbol={org.currency?.symbol ?? '₦'} />
+      {LOCAL_SUITES && <ApprovalThresholdsBuilder canManage={canUser('manageOrg')} currencySymbol={org.currency?.symbol ?? '₦'} />}
     </div>
   );
 }
@@ -1149,7 +1150,7 @@ function AISeatsTab() {
       </div>
 
       {/* AI & Data-Loss Prevention (DLP) Policy Toggles */}
-      <div className="card p-4 space-y-3">
+      {LOCAL_SUITES && <div className="card p-4 space-y-3">
         <div>
           <p className="label flex items-center gap-1.5"><IcShield size={12} /> AI & DLP (Data-Loss Prevention) policy</p>
           <p className="text-[12px] text-ink-soft mt-0.5">Changes apply immediately across Digital File Jackets, Finance, and exports.</p>
@@ -1220,7 +1221,7 @@ function AISeatsTab() {
             </div>
           </div>
         )}
-      </div>
+      </div>}
 
       <div className="card overflow-hidden">
         <div className="overflow-x-auto">
@@ -1308,7 +1309,7 @@ function SecurityTab() {
   const sessions = db.sessions.filter((s) => users.some((u) => u.id === s.userId));
   const locked = Object.entries(db.security.loginAttempts).filter(([, v]) => v.lockedUntil > now);
   const otpPending = Object.values(db.security.otp).filter((o) => o.expiresAt > now);
-  const maxSessions = gov.dlp.maxConcurrentSessions || 3;
+  const maxSessions = gov.dlp.maxConcurrentSessions || 3; // browser-held, shown only in the demonstration
   const overLimit = sessions.length > maxSessions;
   const requests = gov.custodianRequests;
   const activeAdmins = users.filter((u) => u.active && ['Organisation Admin', 'Super Admin', 'Executive'].includes(u.role));
@@ -1350,19 +1351,19 @@ function SecurityTab() {
   return (
     <div className="space-y-4">
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        <Stat label="Active sessions" value={`${sessions.length}/${maxSessions}`} tone={overLimit ? 'clay' : undefined} />
+        <Stat label="Active sessions" value={LOCAL_SUITES ? `${sessions.length}/${maxSessions}` : sessions.length} tone={LOCAL_SUITES && overLimit ? 'clay' : undefined} />
         <Stat label="Locked sign-ins" value={locked.length} tone={locked.length ? 'clay' : undefined} />
         <Stat label="Open OTP codes" value={otpPending.length} tone={otpPending.length ? 'brass' : undefined} />
-        <Stat label="2-of-2 pending" value={requests.filter((r) => r.status === 'pending').length} tone={requests.some((r) => r.status === 'pending') ? 'brass' : undefined} />
+        {LOCAL_SUITES ? <Stat label="2-of-2 pending" value={requests.filter((r) => r.status === 'pending').length} tone={requests.some((r) => r.status === 'pending') ? 'brass' : undefined} /> : <Stat label="Security events" value={securityLog.length} />}
       </div>
 
       {/* Concurrent session cap banner */}
-      <div className="card px-4 py-3 flex flex-wrap items-center gap-3 text-[12px]">
+      {LOCAL_SUITES && <div className="card px-4 py-3 flex flex-wrap items-center gap-3 text-[12px]">
         <IcShield size={15} className="text-pine-600 shrink-0" />
         <p className="text-ink-soft flex-1">
           <span className="font-semibold text-ink">Concurrent session cap: {maxSessions} devices max.</span> When a device is lost or an officer is offboarded, trigger a <span className="font-semibold text-ink">Remote Vault Wipe</span> to revoke the session and instruct the client to clear its offline IndexedDB cache on next sync.
         </p>
-      </div>
+      </div>}
 
       <div className="grid lg:grid-cols-2 gap-4">
         <div className="card overflow-hidden">
@@ -1386,9 +1387,9 @@ function SecurityTab() {
                   </div>
                   {!current && (
                     <span className="flex items-center gap-1">
-                      <button className="btn-ghost btn-sm !text-clay-600" onClick={() => setWipeTarget({ id: s.id, userName: u?.name ?? 'Unknown', device: s.device })}>
+                      {LOCAL_SUITES && <button className="btn-ghost btn-sm !text-clay-600" onClick={() => setWipeTarget({ id: s.id, userName: u?.name ?? 'Unknown', device: s.device })}>
                         <IcTrash size={12} /> Wipe vault
-                      </button>
+                      </button>}
                       <button className="btn-ghost btn-sm" onClick={() => revokeSession(s.id)}><IcLogout size={12} /> Revoke</button>
                     </span>
                   )}
@@ -1422,7 +1423,7 @@ function SecurityTab() {
       </div>
 
       {/* Break-Glass Root Custodians (2-of-2 approval queue) */}
-      <div className="card p-4 space-y-3">
+      {LOCAL_SUITES && <div className="card p-4 space-y-3">
         <div className="flex flex-wrap items-start justify-between gap-2 border-b border-line-soft pb-2.5">
           <div>
             <p className="label flex items-center gap-1.5"><IcShield size={12} /> Break-Glass Root Custodians (2-of-2 approval)</p>
@@ -1489,7 +1490,7 @@ function SecurityTab() {
             );
           })}
         </div>
-      </div>
+      </div>}
 
       <Confirm
         open={Boolean(wipeTarget)}

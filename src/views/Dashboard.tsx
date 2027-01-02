@@ -1,3 +1,6 @@
+import { LOCAL_SUITES } from '../lib/suites';
+import { SectorPriorities } from '../components/SectorPriorities';
+import { QuickAccess } from '../components/QuickAccess';
 import React, { useEffect, useMemo, useState } from 'react';
 import { useStore } from '../lib/store';
 import { Modal, Toggle } from '../components/ui';
@@ -215,12 +218,16 @@ export function Dashboard() {
         });
     }
 
-    const totalAttention = myApprovals.length + overdueCorr.length + overdueTasks.length;
+    const pendingInvites = corr.filter((c) => c.type === 'Invitation' && c.responseStatus === 'Pending');
+    const meetingsToAnswer = meetings.filter((m) => m.isInvitation && m.response === 'Pending' && m.participantIds.includes(me?.id ?? ''));
+    const invitesWaiting = pendingInvites.length + meetingsToAnswer.length;
+
+    const totalAttention = myApprovals.length + overdueCorr.length + overdueTasks.length + invitesWaiting;
 
     return {
       docs, corr, pendingCorr, overdueCorr, openMatters, recentDocs,
       upcoming, agendaToday, openTasks, myOpenTasks, overdueTasks,
-      approvals, myApprovals, queue, horizon, totalAttention,
+      approvals, myApprovals, queue, horizon, totalAttention, invitesWaiting,
     };
   }, [db, me, canUser, nav, updateTask]);
 
@@ -231,7 +238,7 @@ export function Dashboard() {
   const firstName = (me?.name.split(' ').find((w) => !/^(dr|prof|mr|mrs|ms|mx|engr|barr|rev|hon|chief)\.?$/i.test(w)) ?? me?.name ?? '').trim();
 
   const instruments: { label: string; sub: string; icon: React.ReactElement; go: () => void }[] = [
-    { label: 'Office Chat', sub: chatUnread > 0 ? `${chatUnread} unread` : 'Team & Connect', icon: <IcChat size={19} variant="branded" />, go: () => nav({ name: 'chat' }) },
+    ...(LOCAL_SUITES ? [{ label: 'Office Chat', sub: chatUnread > 0 ? `${chatUnread} unread` : 'Team & Connect', icon: <IcChat size={19} variant="branded" />, go: () => nav({ name: 'chat' }) }] : []),
     { label: 'Documents', sub: 'Records & files', icon: <IcFile size={19} variant="branded" />, go: () => nav({ name: 'documents' }) },
     { label: 'Correspondence', sub: 'Registry desk', icon: <IcEnvelope size={19} variant="branded" />, go: () => nav({ name: 'correspondence' }) },
     { label: 'Connect', sub: 'Partner spaces', icon: <IcLink size={19} variant="branded" />, go: () => nav({ name: 'connect' }) },
@@ -444,6 +451,7 @@ export function Dashboard() {
                 { label: 'Tasks assigned to you', val: data.myOpenTasks.length || data.openTasks.length, hot: data.overdueTasks.length > 0, go: () => nav({ name: 'tasks' }) },
                 { label: 'Meetings ahead', val: data.upcoming.length, hot: false, go: () => nav({ name: 'calendar' }) },
                 { label: 'Open correspondence', val: data.pendingCorr.length, hot: data.overdueCorr.length > 0, go: () => nav({ name: 'correspondence' }) },
+                ...(data.invitesWaiting > 0 ? [{ label: 'Invitations awaiting a response', val: data.invitesWaiting, hot: true, go: () => nav({ name: 'correspondence' }) }] : []),
               ]).map((row) => (
                 <button
                   key={row.label}
@@ -461,6 +469,10 @@ export function Dashboard() {
           </aside>
         )}
       </section>
+
+      <SectorPriorities />
+
+      <QuickAccess variant="bar" />
 
       {/* ── C. Mid Row: Connected Office Constellation + Decision Queue ── */}
       {(prefs.showConstellation || prefs.showQueue) && (

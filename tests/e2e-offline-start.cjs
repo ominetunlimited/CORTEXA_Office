@@ -2,6 +2,7 @@
 // Build: VITE_SUPABASE_URL=https://mock.supabase.co VITE_SUPABASE_PUBLISHABLE_KEY=sb_publishable_mock VITE_DEMO_MODE=false npx vite build --outDir /tmp/work/dist-backend --emptyOutDir
 // Run:   NODE_PATH=$(npm root -g) node tests/e2e-offline-start.cjs
 const { chromium } = require('playwright');
+const { openModule } = require('./harness/nav.cjs');
 const { spawn } = require('node:child_process');
 const crypto = require('node:crypto');
 const corp = require('../src/config/sectors/corporate.json');
@@ -100,7 +101,7 @@ const ok = (c, m) => { c ? pass++ : fail++; console.log(`${c ? 'PASS' : 'FAIL'} 
   };
   await boot();
   await page.waitForSelector(`text=${ORG.name.toUpperCase()}`, { timeout: 15000 }).catch(() => page.waitForSelector(`text=${ORG.name}`, { timeout: 15000 }));
-  await page.locator('nav').getByText('Tasks', { exact: true }).first().click();
+  await openModule(page, 'Tasks');
   await page.waitForSelector('text=Reconcile October supplier invoices', { timeout: 10000 });
 
   // wait for the sealed snapshot to be written (it is saved a few seconds after fresh data arrives)
@@ -116,7 +117,7 @@ const ok = (c, m) => { c ? pass++ : fail++; console.log(`${c ? 'PASS' : 'FAIL'} 
   await page.waitForSelector('text=You opened CORTEXA without a connection', { timeout: 15000 });
   ok(true, 'reloading with no connection opens the workspace and says plainly that it is a saved copy');
   ok(!(await page.getByText('Sign in', { exact: true }).first().isVisible().catch(() => false)), 'being offline did not sign the person out');
-  await page.locator('nav').getByText('Tasks', { exact: true }).first().click();
+  await openModule(page, 'Tasks');
   await page.waitForSelector('text=Reconcile October supplier invoices', { timeout: 8000 });
   ok(true, 'tasks from the saved copy are readable offline');
   ok(!!(await page.evaluate(() => localStorage.getItem('sb-mock-auth-token'))), 'the stored session was not destroyed');

@@ -2,6 +2,7 @@
 // Build: VITE_SUPABASE_URL=https://mock.supabase.co VITE_SUPABASE_PUBLISHABLE_KEY=sb_publishable_mock VITE_DEMO_MODE=false npx vite build --outDir /tmp/work/dist-backend --emptyOutDir
 // Run:   NODE_PATH=$(npm root -g) node tests/e2e-documents.cjs
 const { chromium } = require('playwright');
+const { openModule } = require('./harness/nav.cjs');
 const { spawn } = require('node:child_process');
 const crypto = require('node:crypto');
 const corp = require('../src/config/sectors/corporate.json');
@@ -75,7 +76,7 @@ const ok = (c, m) => { c ? pass++ : fail++; console.log(`${c ? 'PASS' : 'FAIL'} 
   await page.getByText('Skip intro').click({ timeout: 8000 }).catch(() => {});
   await page.waitForSelector(`text=${ORG.name.toUpperCase()}`, { timeout: 15000 }).catch(() => page.waitForSelector(`text=${ORG.name}`, { timeout: 15000 }));
   ok(true, 'signs in against the mocked backend');
-  await page.locator('nav').getByText('Documents', { exact: true }).first().click();
+  await openModule(page, 'Documents');
   await page.waitForSelector('text=HTL/FIN/2026/0001', { timeout: 10000 });
   ok(true, 'the register shows the document the server returned, with its server file number');
   ok((await page.locator('body').innerText()).includes('Supplier framework agreement'), 'the title from the server is shown');
@@ -117,7 +118,7 @@ const ok = (c, m) => { c ? pass++ : fail++; console.log(`${c ? 'PASS' : 'FAIL'} 
   await page.keyboard.press('Escape');
   await page.waitForTimeout(500);
   if (process.env.DEBUG_DOC) console.log((await page.locator('body').innerText()).slice(0, 700));
-  await page.locator('nav').getByText('Documents', { exact: true }).first().click();
+  await openModule(page, 'Documents');
   await page.getByText('Upload document', { exact: false }).first().click();
   const bytes = Buffer.concat([Buffer.from('%PDF-1.4\n'), Buffer.from('cortexa test document body '.repeat(40))]);
   await page.locator('input[type=file]').first().setInputFiles({ name: 'board-paper.pdf', mimeType: 'application/pdf', buffer: bytes });

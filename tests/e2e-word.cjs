@@ -23,7 +23,7 @@ const srv = http.createServer((q, r) => {
   await area.click(); await p.keyboard.type('Quarterly budget review for the board.');
   await p.keyboard.press('Control+s'); await p.waitForTimeout(2000);
   ok(await p.getByText(/Document saved/).count() > 0, 'Ctrl+S saves and says so');
-  await dlg.getByRole('button', { name: 'Close', exact: true }).first().click(); await p.waitForTimeout(800);
+  await dlg.getByRole('button', { name: 'Close editor', exact: true }).first().click(); await p.waitForTimeout(800);
   ok(await dlg.count() === 0, 'the editor closes');
   await p.getByText('Untitled').first().click(); await p.waitForTimeout(1000);
   await p.getByRole('button', { name: 'Open in Word' }).click();

@@ -2,6 +2,7 @@
 // Build: VITE_SUPABASE_URL=https://mock.supabase.co VITE_SUPABASE_PUBLISHABLE_KEY=sb_publishable_mock VITE_DEMO_MODE=false npx vite build --outDir /tmp/work/dist-backend --emptyOutDir
 // Run:   NODE_PATH=$(npm root -g) node tests/e2e-documents.cjs
 const { chromium } = require('playwright');
+const { openModule } = require('./harness/nav.cjs');
 const { spawn } = require('node:child_process');
 const crypto = require('node:crypto');
 const corp = require('../src/config/sectors/corporate.json');
@@ -96,7 +97,7 @@ const ok = (c, m) => { c ? pass++ : fail++; console.log(`${c ? 'PASS' : 'FAIL'} 
   await page.waitForSelector(`text=${ORG.name.toUpperCase()}`, { timeout: 15000 }).catch(() => page.waitForSelector(`text=${ORG.name}`, { timeout: 15000 }));
   ok(true, 'signs in against the mocked backend');
 
-  await page.locator('nav').getByText('Correspondence', { exact: true }).first().click();
+  await openModule(page, 'Correspondence');
   await page.waitForSelector('text=HTL/GEN/2026/0003', { timeout: 10000 });
   ok(true, 'the register shows the item the server returned, with its server registry number');
   ok((await page.locator('body').innerText()).includes('Request for site access permit'), 'the subject from the server is shown');
@@ -112,8 +113,8 @@ const ok = (c, m) => { c ? pass++ : fail++; console.log(`${c ? 'PASS' : 'FAIL'} 
   await page.keyboard.press('Escape');
 
   // register a new item through Quick
-  await page.getByRole('button', { name: 'Quick actions' }).click();
-  await page.getByText('Register Correspondence', { exact: true }).click();
+  await page.getByRole('button', { name: 'Create new record' }).click();
+  await page.getByText('Register correspondence', { exact: true }).click();
   await page.waitForSelector('text=assigned by the server', { timeout: 8000 });
   ok(true, 'the form does not invent a registry number, it says the server assigns it');
   await page.getByPlaceholder(/Invitation to the National Housing Dialogue/).fill('Notice of tender opening');

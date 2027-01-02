@@ -20,6 +20,7 @@
      Sales Dispatch Invoice
    ========================================================================== */
 
+import { LOCAL_SUITES } from './suites';
 import type { OrgPosture } from './office-schemas';
 
 export type FinanceDirection = 'inflow' | 'outflow' | 'neutral';
@@ -346,6 +347,7 @@ export function saveFinanceSchema(schema: FinanceRecordSchema): FinanceRecordSch
 }
 
 export function loadExtendedFinanceRecords(orgId?: string): ExtendedFinanceRecord[] {
+  if (!LOCAL_SUITES) return []; // never mix sample rows into a live organisation's figures
   try {
     const raw = localStorage.getItem(FIN_RECORDS_KEY);
     const all = raw ? (JSON.parse(raw) as ExtendedFinanceRecord[]) : [];

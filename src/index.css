@@ -632,9 +632,11 @@ body {
     display: flex;
     flex-direction: column;
     transform: translateX(-110%);
-    transition: transform 240ms cubic-bezier(0.16, 1, 0.3, 1);
+    /* hidden once closed, so it cannot be tabbed into or read aloud while off screen */
+    visibility: hidden;
+    transition: transform 240ms cubic-bezier(0.16, 1, 0.3, 1), visibility 0s linear 240ms;
   }
-  .cx-navdrawer.open { transform: translateX(0); }
+  .cx-navdrawer.open { transform: translateX(0); visibility: visible; transition-delay: 0s; }
   @media (max-width: 1023px) {
     .cx-navdrawer {
       left: 0;

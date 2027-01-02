@@ -36,6 +36,7 @@ import * as xedit from './external-edit';
 import * as acctSvc from './account';
 import type { AccountStatus } from './account';
 import * as idn from './identity';
+import { LOCAL_SUITES } from './suites';
 import * as dev from './devices';
 import { resumeNativePush, disableNativePush, nativePushSupported, OPEN_NOTIFICATION_EVENT } from '../platform/push';
 import { bundledSector, sectorForOrgType, type SectorConfig } from './sectors';
@@ -2659,7 +2660,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       audit(dd, patch.active === false ? 'Suspended user' : patch.role ? `Changed role to ${patch.role}` : 'Updated user', 'user', u.name, u.id);
       if (patch.role) secAudit(dd, `Role changed to ${patch.role}`, `${u.email}`, 'success', me);
     });
-    if (suspendedHolder.user) {
+    if (LOCAL_SUITES && suspendedHolder.user) {
       const evicted = evictUserFromAllChatSpaces(suspendedHolder.user.id, me?.name ?? 'Administrator', 'Account suspended');
       if (evicted.channelsRemoved > 0 || evicted.tokensRevoked > 0) {
         toast(`${suspendedHolder.user.name} suspended — removed from ${evicted.channelsRemoved} chat/Connect room(s) and revoked ${evicted.tokensRevoked} token(s).`, 'info');
@@ -2786,8 +2787,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       secAudit(dd, 'Staff offboarded', user.email, 'success', me);
       notify(dd, succ.id, 'System', `Work handed over from ${user.name}`, `${pre.tasks} task(s), ${pre.documents} document(s) on the desk and ${pre.owned} owned document(s).`, { name: 'tasks' });
     });
-    const evicted = evictUserFromAllChatSpaces(userId, me.name, reason.trim());
-    toast(`${u.name} offboarded. Work moved to ${succ.name}; removed from ${evicted.channelsRemoved} chat/Connect room(s) and revoked ${evicted.tokensRevoked} token(s).`);
+    const evicted = LOCAL_SUITES ? evictUserFromAllChatSpaces(userId, me.name, reason.trim()) : null;
+    toast(`${u.name} offboarded. Work moved to ${succ.name}${evicted ? `; removed from ${evicted.channelsRemoved} chat/Connect room(s) and revoked ${evicted.tokensRevoked} token(s)` : ''}.`);
     return { ok: true };
   }, [me, canUser, mutate, offboardPreview, toast]);
 

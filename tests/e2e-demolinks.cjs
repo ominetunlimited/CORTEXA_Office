@@ -1,5 +1,6 @@
 /* Direct demo links (/?demo=name). DIST=dist for the demo build, DIST=/tmp/work/dist-backend EXPECT=backend for the real-backend build. */
 const { chromium } = require('playwright');
+const { openDrawer } = require('./harness/nav.cjs');
 const http = require('node:http'), fs = require('node:fs'), path = require('node:path');
 const PORT = 4270, DIST = process.env.DIST || 'dist', BACKEND = process.env.EXPECT === 'backend';
 let pass = 0, fail = 0; const ok = (c, m) => { c ? pass++ : fail++; console.log(`${c ? 'PASS' : 'FAIL'} ${m}`); };
@@ -21,7 +22,8 @@ const cases = [['admin', 'Adaeze Okonkwo', true], ['secretary', 'Folake Adeyemi'
       ok(/Dashboard|Documents|Correspondence/.test(body) && !(await p.locator('#boot-error').isVisible()), `?demo=${key} signs straight in`);
       ok((await p.getByText(name.split(' ').pop(), { exact: false }).count()) > 0, `?demo=${key} is ${name}`);
       ok(!/demo=/.test(p.url()), `?demo=${key}: the link name is removed from the address`);
-      ok((await p.getByText('Admin Console').count() > 0) === isAdmin, `?demo=${key}: Admin Console ${isAdmin ? 'visible' : 'hidden'} for this role`);
+      await openDrawer(p);
+      ok((await p.getByText('Organisation Admin').count() > 0) === isAdmin, `?demo=${key}: Admin Console ${isAdmin ? 'visible' : 'hidden'} for this role`);
       await p.reload(); await p.waitForTimeout(2500);
       ok(/Dashboard|Documents|Correspondence/.test(await p.locator('body').innerText()), `?demo=${key}: session survives a refresh`);
     }

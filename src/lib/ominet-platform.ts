@@ -1,3 +1,4 @@
+import { LOCAL_SUITES } from './suites';
 import { STUDIO_ASSETS } from './studio-assets';
 
 /* ==========================================================================
@@ -568,6 +569,8 @@ export function syncPublicCatalog(state: OminetPlatformState): void {
 }
 
 export function loadPublicCatalog(): PublicCatalog {
+  // Plans and posts here are browser-held samples: never show them as real offers on a live deployment.
+  if (!LOCAL_SUITES) return { plans: [], blog: [], currency: DEFAULT_STATE.payments.defaultCurrency, updatedAt: '' };
   try {
     const raw = localStorage.getItem(PUBLIC_CATALOG_KEY);
     if (raw) {

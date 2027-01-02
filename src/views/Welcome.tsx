@@ -1,3 +1,4 @@
+import { LOCAL_SUITES } from '../lib/suites';
 import React from 'react';
 import { BrandHorizontalAuto } from '../components/brand';
 import { STUDIO_ASSETS } from '../lib/studio-assets';
@@ -55,8 +56,8 @@ export function Welcome({ onSignIn, onGetStarted }: { onSignIn: () => void; onGe
           <nav aria-label="Sections" className="hidden lg:flex items-center gap-6 text-[11.5px] font-medium text-ink-soft">
             <a className="hover:text-ink transition-colors whitespace-nowrap shrink-0" href="#blueprints">Schemas</a>
             <a className="hover:text-ink transition-colors whitespace-nowrap shrink-0" href="#capabilities">Capabilities</a>
-            <a className="hover:text-ink transition-colors whitespace-nowrap shrink-0" href="#plans">Plans</a>
-            <a className="hover:text-ink transition-colors whitespace-nowrap shrink-0" href="#updates">Updates</a>
+            {catalog.plans.length > 0 && <a className="hover:text-ink transition-colors whitespace-nowrap shrink-0" href="#plans">Plans</a>}
+            {catalog.blog.length > 0 && <a className="hover:text-ink transition-colors whitespace-nowrap shrink-0" href="#updates">Updates</a>}
             <a className="hover:text-ink transition-colors whitespace-nowrap shrink-0" href="#connect">Connect</a>
           </nav>
           <div className="flex items-center gap-2">
@@ -314,6 +315,7 @@ export function Welcome({ onSignIn, onGetStarted }: { onSignIn: () => void; onGe
                 <h2 className="font-editorial font-medium text-[clamp(28px,3.6vw,44px)] leading-[1.08] tracking-[-0.04em] mt-2.5">
                   Start free, scale to sovereign control.
                 </h2>
+                {LOCAL_SUITES && <p className="text-[12px] text-ink-faint mt-2">Sample plans for demonstration. These are not real prices.</p>}
               </div>
               <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4 items-stretch">
                 {catalog.plans.map((p) => (

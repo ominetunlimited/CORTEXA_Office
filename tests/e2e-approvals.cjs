@@ -2,6 +2,7 @@
 // Build: VITE_SUPABASE_URL=https://mock.supabase.co VITE_SUPABASE_PUBLISHABLE_KEY=sb_publishable_mock VITE_DEMO_MODE=false npx vite build --outDir /tmp/work/dist-backend --emptyOutDir
 // Run:   NODE_PATH=$(npm root -g) node tests/e2e-approvals.cjs
 const { chromium } = require('playwright');
+const { modulesText, openModule } = require('./harness/nav.cjs');
 const { spawn } = require('node:child_process');
 const crypto = require('node:crypto');
 const corp = require('../src/config/sectors/corporate.json');
@@ -109,9 +110,9 @@ const ok = (c, m) => { c ? pass++ : fail++; console.log(`${c ? 'PASS' : 'FAIL'} 
 
   // badge on the sidebar comes from server-derived authority
   await page.waitForTimeout(600);
-  const navText = await page.locator('nav').first().innerText();
+  const navText = await modulesText(page);
   ok(/Approvals\s*\n?\s*1/.test(navText), 'the sidebar counts one approval waiting for me, from the server answer');
-  await page.locator('nav').getByText('Approvals', { exact: true }).first().click();
+  await openModule(page, 'Approvals');
   await page.waitForSelector('text=Vendor onboarding policy', { timeout: 10000 });
   const txt = await page.locator('body').innerText();
   ok(txt.includes('HTL/GEN/2026/0010') && txt.includes('version 2'), 'the approval shows its server reference and the document version it covers');
@@ -145,7 +146,7 @@ const ok = (c, m) => { c ? pass++ : fail++; console.log(`${c ? 'PASS' : 'FAIL'} 
   await page.keyboard.press('Escape');
 
   // send a draft for approval
-  await page.locator('nav').getByText('Documents', { exact: true }).first().click();
+  await openModule(page, 'Documents');
   await page.getByText('Supplier framework agreement').first().click();
   await page.getByRole('button', { name: 'Send for approval' }).click();
   await page.waitForTimeout(800);

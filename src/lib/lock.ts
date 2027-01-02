@@ -53,7 +53,9 @@ export const LOCK_BACKGROUNDS: LockBackground[] = [
 export interface LockPolicy { mode: 'user' | 'fixed'; background?: string }
 export function normalisePolicy(raw: unknown): LockPolicy {
   const r = (raw ?? {}) as { mode?: unknown; background?: unknown };
-  const bg = typeof r.background === 'string' && LOCK_BACKGROUNDS.some((b) => b.key === r.background) ? r.background : undefined;
+  /* organisations that fixed a wallpaper before the gallery keep an equivalent one */
+  const key = typeof r.background === 'string' ? (LEGACY_BG_MAP[r.background] ?? r.background) : undefined;
+  const bg = key && LOCK_BACKGROUNDS.some((b) => b.key === key) ? key : undefined;
   return r.mode === 'fixed' && bg ? { mode: 'fixed', background: bg } : { mode: 'user' };
 }
 

@@ -221,7 +221,7 @@ function WorkspaceView({ ws, busy, act, onBack, onRefresh }: ViewProps & { onBac
   const [tab, setTab] = useState('documents');
   const [marks, setMarks] = useState<Marks>(cn.noMarks);
   const [viewing, setViewing] = useState<{ version: string; focus: string | null } | null>(null);
-  const { toast, nav } = useStore();
+  const { toast } = useStore();
   /* Read again whenever the workspace is, so a mark just added or resolved shows at once. */
   useEffect(() => {
     let live = true;
@@ -236,9 +236,6 @@ function WorkspaceView({ ws, busy, act, onBack, onRefresh }: ViewProps & { onBac
     <>
       <button className="btn-ghost btn-sm mb-3" onClick={onBack}>← All workspaces</button>
       <PageHead kicker={w.ref} title={w.title} sub={w.purpose || undefined}>
-        <button type="button" className="btn-ghost" onClick={() => nav({ name: 'chat', tab: 'connect' })}>
-          <IcChat size={14} /> Open Connect Chat
-        </button>
         <button className="btn-ghost" onClick={onRefresh}>Refresh</button>
       </PageHead>
       <p className="text-[12px] text-ink-faint mb-3">
@@ -338,7 +335,8 @@ function Documents({ ws, busy, act, marks, view }: Reading) {
           <textarea className="textarea" rows={3} maxLength={2000} value={reason} onChange={(e) => setReason(e.target.value)} />
         </Field>
       </Modal>
-      <UploadModal ws={ws} target={upload} onClose={() => setUpload(null)} act={act} busy={busy} />
+      {/* mounted per opening, so the fields start empty without a late effect that could wipe a file just chosen */}
+      {upload && <UploadModal ws={ws} target={upload} onClose={() => setUpload(null)} act={act} busy={busy} />}
     </div>
   );
 }
@@ -347,7 +345,6 @@ function UploadModal({ ws, target, onClose, act, busy }: ViewProps & { target: {
   const [file, setFile] = useState<File | null>(null);
   const [title, setTitle] = useState('');
   const [note, setNote] = useState('');
-  useEffect(() => { if (target) { setFile(null); setTitle(''); setNote(''); } }, [target]);
   const revision = target?.item;
   return (
     <Modal open={!!target} onClose={onClose} title={revision ? 'Upload a revision' : 'Submit a document'} subtitle={revision?.title}

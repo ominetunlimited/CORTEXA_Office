@@ -1,3 +1,4 @@
+import { LOCAL_SUITES } from '../lib/suites';
 import { OpenInEditor } from '../components/OpenInEditor';
 import React, { useEffect, useMemo, useState } from 'react';
 import { useStore, canSee } from '../lib/store';
@@ -158,7 +159,7 @@ export function ArchiveView() {
   return (
     <div className="space-y-4">
       <PageHead kicker="Institutional archive" title="Archive & retention"
-        sub="Records are never destroyed silently. Apply Legal Holds to freeze records or issue dual-signed Disposal Certificates.">
+        sub={LOCAL_SUITES ? 'Records are never destroyed silently. Apply Legal Holds to freeze records or issue dual-signed Disposal Certificates.' : 'Records are never destroyed silently. Archived records stay searchable and restorable.'}>
         <Seg value={kind} onChange={setKind} options={[
           { v: 'all', label: 'All' }, { v: 'correspondence', label: 'Corr.' }, { v: 'document', label: 'Docs' },
           { v: 'matter', label: 'Matters' }, { v: 'meeting', label: 'Meetings' }, { v: 'task', label: 'Tasks' },
@@ -181,7 +182,10 @@ export function ArchiveView() {
         <div className="card p-4 md:col-span-2 flex gap-3">
           <span className="text-brass-600 mt-0.5"><IcShield size={18} /></span>
           <div>
-            {backend ? <>
+            {!LOCAL_SUITES ? <>
+              <p className="text-[13px] font-semibold text-ink">No retention schedule yet</p>
+              <p className="text-[12px] text-ink-soft mt-1 leading-relaxed">Archived records are kept until someone with the right permission removes them. Nothing is deleted automatically, and records under legal hold cannot be deleted.</p>
+            </> : backend ? <>
               <p className="text-[13px] font-semibold text-ink">Legal hold &amp; dual-officer disposal protection</p>
               <p className="text-[12px] text-ink-soft mt-1 leading-relaxed">Archived records are kept until someone with the right permission completes review. Nothing is deleted automatically, and records under Legal Hold cannot be disposed or removed.</p>
             </> : <>
@@ -198,14 +202,14 @@ export function ArchiveView() {
             <p className="text-[10.5px] font-bold uppercase tracking-[0.16em] text-brass-400">Archive ledger</p>
             <p className="font-display font-extrabold text-[30px] text-white mt-1 leading-none">{rows.length}</p>
           </div>
-          <p className="text-[11.5px] text-pine-200 mt-2">
+          {LOCAL_SUITES && <p className="text-[11.5px] text-pine-200 mt-2">
             {legalHoldCount} on legal hold · {pendingCerts} disposal cert{pendingCerts === 1 ? '' : 's'} pending
-          </p>
+          </p>}
         </div>
       </div>
 
       {/* Dual-Signed Disposal Certificates Register */}
-      {certs.length > 0 && (
+      {LOCAL_SUITES && certs.length > 0 && (
         <section className="card overflow-hidden">
           <div className="px-4 py-3 border-b border-line-soft flex items-center justify-between gap-2 bg-surface-elevated/45">
             <p className="text-[12.5px] font-semibold text-ink flex items-center gap-1.5">
@@ -267,7 +271,7 @@ export function ArchiveView() {
       ) : (
         <div className="card divide-y divide-line-soft overflow-hidden">
           {rows.map((r) => {
-            const hold = registry.legalHolds[`${r.kind}:${r.id}`];
+            const hold = LOCAL_SUITES ? registry.legalHolds[`${r.kind}:${r.id}`] : undefined;
             const countdown = retentionCountdown(r.at, r.retentionYears);
             const activeCert = certs.find((c) => c.recordKind === r.kind && c.recordId === r.id && c.status !== 'rejected');
             return (
@@ -290,12 +294,12 @@ export function ArchiveView() {
                   <p className="text-[11px] text-ink-faint mt-0.5">
                     <span className="ref">{r.ref}</span> · {r.meta} · archived around {fmtDate(r.at)}
                   </p>
-                  <p className={cx('text-[11px] font-mono mt-0.5', countdown.expired ? 'text-brass-700 font-semibold' : 'text-ink-faint')}>
+                  {LOCAL_SUITES && <p className={cx('text-[11px] font-mono mt-0.5', countdown.expired ? 'text-brass-700 font-semibold' : 'text-ink-faint')}>
                     {countdown.label}
-                  </p>
+                  </p>}
                 </div>
 
-                {canUser('archive') && (
+                {LOCAL_SUITES && canUser('archive') && (
                   <div className="flex items-center gap-2 shrink-0 pr-2 border-r border-line-soft">
                     <span className="text-[11px] text-ink-soft">Hold</span>
                     <Toggle
@@ -307,7 +311,7 @@ export function ArchiveView() {
 
                 <div className="flex flex-wrap items-center gap-1.5 shrink-0">
                   {r.kind === 'document' && <OpenInEditor docId={r.id} />}
-                  {canUser('archive') && !hold && !activeCert && (
+                  {LOCAL_SUITES && canUser('archive') && !hold && !activeCert && (
                     <button
                       type="button"
                       className="btn-ghost btn-sm !text-clay-600"
@@ -316,7 +320,7 @@ export function ArchiveView() {
                       <IcStamp size={13} /> Request disposal
                     </button>
                   )}
-                  {activeCert && (
+                  {LOCAL_SUITES && activeCert && (
                     <span className="font-mono text-[10px] text-brass-700 px-2 py-1 rounded border border-brass-300 bg-brass-50/70">
                       {activeCert.status === 'certified' ? 'Cert. signed' : 'Disposal pending'}
                     </span>

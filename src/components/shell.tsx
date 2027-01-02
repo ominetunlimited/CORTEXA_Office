@@ -1,3 +1,5 @@
+import { OrgSwitcher } from './OrgSwitcher';
+import { LOCAL_SUITES } from '../lib/suites';
 import { useRecordSearch, type HitKind } from '../lib/useRecordSearch';
 import { usePrefs } from '../lib/usePrefs';
 import { LOCK_EVENT, idleSignOutMs } from '../lib/lock';
@@ -82,36 +84,35 @@ function NetworkStatus() {
   const onSynced = React.useCallback(() => { toast('Back online', 'success'); }, [toast]);
   const net = useNetwork(onSynced);
   const pending = queueSize();
-
   if (!backend) {
-    if (net === 'online') return null;
+    const meta: Record<string, { label: string; cls: string; dot: string; title: string }> = {
+      online: { label: 'Online', cls: 'bg-moss-100 text-moss-700', dot: 'bg-moss-600', title: 'Connected' },
+      offline: { label: `Offline${pending ? ` · ${pending} on this device` : ''}`, cls: 'bg-clay-100 text-clay-700', dot: 'bg-clay-500', title: 'No connection. This demonstration keeps records on this device only.' },
+      syncing: { label: 'Reconnecting…', cls: 'bg-brass-100 text-brass-700', dot: 'bg-brass-500', title: 'Reconnecting' },
+    };
+    const m = meta[net];
     return (
-      <span
-        role="status"
-        className={cx(
-          'hidden sm:inline-flex items-center gap-1.5 chip text-[10.5px]',
-          net === 'offline' ? 'bg-clay-100 text-clay-700' : 'bg-brass-100 text-brass-700',
-        )}
-      >
-        <span className={cx('dot', net === 'offline' ? 'bg-clay-500' : 'bg-brass-500')} />
-        {net === 'offline' ? `Offline${pending ? ` · ${pending}` : ''}` : 'Reconnecting'}
+      <span role="status" title={m.title} className={cx('hidden sm:inline-flex items-center gap-1.5 chip', m.cls)}>
+        <span className={cx('dot', m.dot, net === 'syncing' && 'animate-pulse', net === 'offline' && 'pulse-urgent')} />{m.label}
       </span>
     );
   }
-  if (sync.state === 'online') return null;
   const n = sync.pending + sync.failed + sync.conflicts;
-  const meta: Record<Exclude<typeof sync.state, 'online'>, { label: string; cls: string; dot: string }> = {
-    offline: { label: `Offline${n ? ` · ${n}` : ''}`, cls: 'bg-clay-100 text-clay-700', dot: 'bg-clay-500' },
-    syncing: { label: 'Syncing…', cls: 'bg-brass-100 text-brass-700', dot: 'bg-brass-500' },
-    pending: { label: `${n} pending`, cls: 'bg-brass-100 text-brass-700', dot: 'bg-brass-500' },
-    failed: { label: 'Sync failed', cls: 'bg-clay-100 text-clay-700', dot: 'bg-clay-500' },
-    attention: { label: sync.conflicts ? `${sync.conflicts} conflict` : 'Review', cls: 'bg-clay-100 text-clay-700', dot: 'bg-clay-500' },
+  const meta: Record<typeof sync.state, { label: string; cls: string; dot: string; title: string }> = {
+    online: { label: 'Online', cls: 'bg-moss-100 text-moss-700', dot: 'bg-moss-600', title: 'Connected. Every change you made has reached the server.' },
+    offline: { label: `Offline${n ? ` · ${n} waiting` : ''}`, cls: 'bg-clay-100 text-clay-700', dot: 'bg-clay-500', title: 'No connection. Tasks and notes you change are kept on this device and sent when you are back online.' },
+    syncing: { label: 'Sending changes…', cls: 'bg-brass-100 text-brass-700', dot: 'bg-brass-500', title: 'Sending your changes to the server' },
+    pending: { label: `${n} change${n === 1 ? '' : 's'} pending`, cls: 'bg-brass-100 text-brass-700', dot: 'bg-brass-500', title: 'Waiting to be sent to the server' },
+    failed: { label: 'Sync failed', cls: 'bg-clay-100 text-clay-700', dot: 'bg-clay-500', title: 'Some changes could not be sent. Open to try again.' },
+    attention: { label: sync.conflicts ? `${sync.conflicts} need${sync.conflicts === 1 ? 's' : ''} a decision` : 'Needs attention', cls: 'bg-clay-100 text-clay-700', dot: 'bg-clay-500', title: 'Open to review' },
   };
   const m = meta[sync.state];
   return (
     <>
-      <button type="button" onClick={() => setPanel(true)} className={cx('inline-flex items-center gap-1.5 chip cursor-pointer', m.cls)}>
-        <span className={cx('dot', m.dot)} />{m.label}
+      <button type="button" onClick={() => setPanel(true)} title={m.title} aria-label={`Synchronisation: ${m.label}. Open details.`} className={cx('items-center gap-1.5 chip cursor-pointer', sync.state === 'online' ? 'hidden sm:inline-flex' : 'inline-flex', m.cls)}>
+        <span role="status" aria-live="polite" className="inline-flex items-center gap-1.5">
+          <span className={cx('dot', m.dot, sync.state === 'syncing' && 'animate-pulse', sync.state === 'offline' && 'pulse-urgent')} />{m.label}
+        </span>
       </button>
       {panel && <SyncPanel open onClose={() => setPanel(false)} />}
     </>
@@ -198,7 +199,6 @@ export function Shell({ children }: { children: React.ReactNode }) {
   const [themeOpen, setThemeOpen] = useState(false);
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
   const [blueprintOpen, setBlueprintOpen] = useState(false);
-  const [orgMenu, setOrgMenu] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const [assistOpen, setAssistOpen] = useState(false);
   const [qa, setQa] = useState<QAKey>(null);
@@ -360,7 +360,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
         railLabel: 'Flow',
         icon: IcLink,
         items: [
-          { name: 'chat', label: 'Office Chat', icon: IcChat, count: chatUnread },
+          ...(LOCAL_SUITES ? [{ name: 'chat' as const, label: 'Office Chat', icon: IcChat, count: chatUnread }] : []),
           { name: 'connect', label: 'CORTEXA Connect', icon: IcLink },
           { name: 'meetings', label: 'Meetings', icon: IcUsers },
           { name: 'approvals', label: 'Approvals', icon: IcStamp, count: pendingApprovals },
@@ -387,10 +387,10 @@ export function Shell({ children }: { children: React.ReactNode }) {
         railLabel: 'Admin',
         icon: IcShield,
         items: [
-          { name: 'account', label: 'Profile & appearance', icon: IcEye },
+          { name: 'account', label: 'Profile & security', icon: IcEye },
           ...(showAdmin ? [
             { name: 'admin' as const, label: 'Organisation Admin', icon: IcShield },
-            { name: 'ominet-admin' as const, label: 'Ominet Admin Centre', spec: 'PLATFORM', icon: IcHybrid },
+            ...(LOCAL_SUITES ? [{ name: 'ominet-admin' as const, label: 'Ominet Admin Centre', spec: 'PLATFORM', icon: IcHybrid }] : []),
           ] : []),
         ],
       },
@@ -463,7 +463,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
       {/* ── 1. Desktop Orbital Rail (84px with clear micro-labels) ── */}
       <aside
         aria-label="Primary navigation"
-        className="hidden lg:flex h-screen sticky top-0 cx-rail-bg text-white flex-col items-center py-4 px-2 z-45"
+        className="hidden lg:flex h-screen sticky top-0 cx-rail-bg text-white flex-col items-center py-4 px-2 z-[35]"
       >
         <button
           type="button"
@@ -480,16 +480,22 @@ export function Shell({ children }: { children: React.ReactNode }) {
         <nav className="flex flex-col gap-1.5 items-center w-full" aria-label="Workspace categories">
           {GROUPS.map((g) => {
             const isRailActive = drawerOpen ? drawerCat === g.cat : activeCat === g.cat;
+            const waiting = g.items.reduce((n, it) => n + (it.count ?? 0), 0);
             return (
               <button
                 key={g.cat}
                 type="button"
                 title={g.title}
-                aria-label={g.title}
+                aria-label={waiting ? `${g.title}, ${waiting} waiting` : g.title}
                 aria-expanded={drawerOpen && drawerCat === g.cat}
                 onClick={() => openRailCategory(g.cat)}
-                className={cx('cx-rail-btn !w-[62px] !h-[54px] !flex !flex-col !items-center !justify-center gap-0.5', isRailActive && 'active')}
+                className={cx('cx-rail-btn relative !w-[62px] !h-[54px] !flex !flex-col !items-center !justify-center gap-0.5', isRailActive && 'active')}
               >
+                {waiting > 0 && (
+                  <span aria-hidden="true" className="absolute top-0.5 right-1.5 min-w-[16px] h-4 px-1 rounded-full bg-clay-600 text-white font-mono text-[9px] font-medium grid place-items-center tabular-nums">
+                    {waiting > 9 ? '9+' : waiting}
+                  </span>
+                )}
                 <g.icon size={19} variant={isRailActive ? 'branded' : 'outline'} />
                 <span className="text-[9px] font-medium tracking-[0.01em] leading-none opacity-85">{g.railLabel}</span>
               </button>
@@ -499,7 +505,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
 
         <div className="flex-1" />
 
-        <button
+        {LOCAL_SUITES && <button
           type="button"
           onClick={() => setBlueprintOpen(true)}
           className="w-10 h-10 rounded-[12px] grid place-items-center text-[#b8b4d2] hover:text-white hover:bg-white/10 transition-colors cursor-pointer mb-2.5"
@@ -507,7 +513,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
           aria-label="Configure office workspace blueprint"
         >
           <IcHybrid size={18} />
-        </button>
+        </button>}
 
         <button
           type="button"
@@ -527,7 +533,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
       <div
         className={cx(
           'fixed inset-0 lg:left-[84px] lg:top-[76px] bg-black/45 backdrop-blur-[2px] z-42 transition-opacity duration-200',
-          drawerOpen ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none',
+          drawerOpen ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none invisible',
         )}
         onClick={() => setDrawerOpen(false)}
       />
@@ -572,6 +578,10 @@ export function Shell({ children }: { children: React.ReactNode }) {
           )}
         </div>
 
+        {drawerOpen && orgChoices.length > 1 && (
+          <div className="md:hidden px-5 pb-2.5"><OrgSwitcher label={headerOrgName} /></div>
+        )}
+
         {/* Category switcher pills inside drawer so users never lose orientation */}
         <div className="px-5 pb-2.5 flex gap-1.5 overflow-x-auto no-scrollbar">
           <button
@@ -603,7 +613,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
           ))}
         </div>
 
-        <div className="flex-1 overflow-y-auto px-4 pb-3 space-y-1">
+        <nav aria-label="Workspace modules" className="flex-1 overflow-y-auto px-4 pb-3 space-y-1">
           {visibleGroups.map((g) => (
             <section key={g.cat} className="py-2.5 border-b border-line-soft last:border-0">
               <h3 className="cx-kicker px-2.5 mb-2">{g.title}</h3>
@@ -611,7 +621,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
                 {g.items.map((it, idx) => {
                   const rowActive = isActive(it.name) && it.label !== 'CORTEXA Sheet' && it.label !== 'CORTEXA PDF';
                   const modKey = moduleForRoute(it.name);
-                  const restricted = modKey && me ? !checkModuleAccess(me, modKey).allowed : false;
+                  const restricted = LOCAL_SUITES && modKey && me ? !checkModuleAccess(me, modKey).allowed : false;
                   return (
                     <button
                       key={`${g.cat}-${it.label}-${idx}`}
@@ -647,19 +657,19 @@ export function Shell({ children }: { children: React.ReactNode }) {
               </div>
             </section>
           ))}
-        </div>
+        </nav>
 
         {/* Mobile utility shortcuts inside drawer so nothing is hidden on phones */}
         <div className="px-4 py-3 border-t border-line space-y-2">
           <div className="flex items-center gap-2 lg:hidden">
-            <button
+            {LOCAL_SUITES && <button
               type="button"
               onClick={() => { setDrawerOpen(false); setBlueprintOpen(true); }}
               className="flex-1 btn-ghost btn-sm !h-10 justify-start"
             >
               <IcHybrid size={14} />
               <span className="truncate">{activeSchema.shortLabel} · {activeModeLabel}</span>
-            </button>
+            </button>}
             <button
               type="button"
               onClick={() => { setDrawerOpen(false); setThemeOpen(true); }}
@@ -735,43 +745,13 @@ export function Shell({ children }: { children: React.ReactNode }) {
               <i className="w-2 h-2 rounded-[3px] bg-cortexa-cyan shrink-0" aria-hidden="true" />
             )}
             {orgChoices.length > 1 ? (
-              <button
-                type="button"
-                onClick={() => setOrgMenu((v) => !v)}
-                className="flex items-center gap-1.5 text-[11.5px] text-ink-soft hover:text-ink cursor-pointer truncate"
-              >
-                <span className="truncate max-w-[180px] font-medium text-ink">{headerOrgName}</span>
-                <span className="opacity-45">/</span>
-                <span className="text-ink-faint whitespace-nowrap">{TITLES[route.name] ?? 'Institutional workspace'}</span>
-                <IcChevD size={12} />
-              </button>
+              <OrgSwitcher label={headerOrgName} page={TITLES[route.name] ?? 'Institutional workspace'} />
             ) : (
               <span className="flex items-center gap-2 text-[11.5px] text-ink-soft truncate">
                 <span className="truncate max-w-[180px] font-medium text-ink">{headerOrgName}</span>
                 <span className="opacity-45">/</span>
                 <span className="text-ink-faint whitespace-nowrap">{TITLES[route.name] ?? 'Institutional workspace'}</span>
               </span>
-            )}
-            {orgMenu && (
-              <>
-                <div className="fixed inset-0 z-30" onClick={() => setOrgMenu(false)} />
-                <div className="absolute left-5 top-10 w-64 card p-1.5 shadow-2xl z-40 anim-pop">
-                  {orgChoices.map((c) => (
-                    <button
-                      key={c.id}
-                      type="button"
-                      onClick={() => { setOrgMenu(false); void switchOrganisation(c.id); }}
-                      className={cx(
-                        'w-full rounded-[10px] px-3 py-2 text-left text-[12px] cursor-pointer hover:bg-surface-elevated transition-colors',
-                        c.id === org?.id ? 'text-ink font-semibold bg-surface-elevated/60' : 'text-ink-soft',
-                      )}
-                    >
-                      <span className="block truncate">{c.name}</span>
-                      <span className="block text-[10px] text-ink-faint truncate">{c.roleName}</span>
-                    </button>
-                  ))}
-                </div>
-              </>
             )}
           </div>
 
@@ -796,7 +776,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
               <IcSearch size={17} />
             </button>
 
-            <button
+            {LOCAL_SUITES && <button
               type="button"
               onClick={() => setBlueprintOpen(true)}
               className="hidden xl:inline-flex items-center gap-1.5 h-[38px] px-3 rounded-[12px] border border-line bg-card text-[11.5px] font-medium text-ink-soft hover:text-ink hover:border-control cursor-pointer transition-colors whitespace-nowrap"
@@ -806,9 +786,9 @@ export function Shell({ children }: { children: React.ReactNode }) {
               <span>{activeSchema.shortLabel}</span>
               <span className="text-ink-faint">·</span>
               <span className="text-ink-faint">{activeModeLabel}</span>
-            </button>
+            </button>}
 
-            <button
+            {LOCAL_SUITES && <button
               type="button"
               onClick={() => navTo({ name: 'chat' })}
               className="relative hidden sm:grid w-[38px] h-[38px] rounded-[12px] border border-line bg-card text-ink-soft hover:text-pine-600 hover:border-pine-600/50 place-items-center cursor-pointer transition-colors"
@@ -821,7 +801,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
                   {chatUnread > 9 ? '9+' : chatUnread}
                 </span>
               )}
-            </button>
+            </button>}
 
             <button
               type="button"
@@ -943,7 +923,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
                   className="w-full flex items-center gap-2.5 px-3 py-2 rounded-[10px] text-[12.5px] text-ink-soft hover:bg-surface-elevated hover:text-ink cursor-pointer"
                   onClick={() => { setUserOpen(false); nav({ name: 'account' }); }}
                 >
-                  <IcShield size={15} /> Profile & appearance
+                  <IcShield size={15} /> Profile & security
                 </button>
                 <button
                   className="w-full flex items-center gap-2.5 px-3 py-2 rounded-[10px] text-[12.5px] text-ink-soft hover:bg-surface-elevated hover:text-ink cursor-pointer"
@@ -967,7 +947,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
 
         {offlineStart && (
           <div role="status" className="px-4 sm:px-[4.2vw] py-2 bg-brass-50 border-b border-brass-100 text-[12px] text-ink-soft">
-            <span className="font-semibold text-ink">Opened offline.</span> Showing the copy saved on {new Date(offlineStart.savedAt).toLocaleString()}.
+            <span className="font-semibold text-ink">You opened CORTEXA without a connection.</span> You are seeing the copy saved on this device on {new Date(offlineStart.savedAt).toLocaleString()}. It may be out of date. Changes to tasks and notes are kept and sent when you are back online. Other actions need a connection.
           </div>
         )}
 
@@ -991,7 +971,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
                 {TITLES[route.name] ?? route.name}
               </span>
               <span className="ml-auto hidden sm:inline font-mono text-[10px] text-ink-faint shrink-0">
-                {activeSchema.shortLabel} · {activeModeLabel}
+                {LOCAL_SUITES && <>{activeSchema.shortLabel} · {activeModeLabel}</>}
               </span>
             </nav>
           )}
@@ -1000,7 +980,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
 
         <footer className="relative z-10 w-full max-w-[1660px] mx-auto px-4 sm:px-6 lg:px-[4.2vw] py-5 border-t border-line flex flex-wrap items-center justify-between gap-3 font-mono text-[9.5px] tracking-[0.09em] text-ink-faint">
           <span>CORTEXA OFFICE / BUILT BY OMINET DIGITAL</span>
-          <span>{backend ? `${activeSchema.shortLabel.toUpperCase()} · ${activeModeLabel.toUpperCase()}` : `${activeSchema.shortLabel.toUpperCase()} · ${activeModeLabel.toUpperCase()} · LOCAL`}</span>
+          <span>{backend ? (sector?.name ?? '').toUpperCase() : 'DEMONSTRATION WORKSPACE · RECORDS STAY IN THIS BROWSER'}</span>
         </footer>
       </div>
 
@@ -1134,14 +1114,14 @@ export function GlobalSearch({ autoFocus, big }: { autoFocus?: boolean; big?: bo
       />
       {!big && (
         <kbd aria-hidden className="hidden xl:block absolute right-2.5 top-1/2 -translate-y-1/2 font-mono text-[9px] text-ink-faint border border-line rounded-[5px] px-1.5 py-0.5">
-          ⌘K
+          Ctrl K
         </kbd>
       )}
       {showDrop && (
         <div className="absolute left-0 right-0 mt-2 card shadow-2xl z-50 max-h-[420px] overflow-y-auto anim-pop">
           {total === 0 ? (
             <p className="px-4 py-4 text-[12px] text-ink-faint" role="status">
-              {searching ? 'Searching…' : `No visible records match “${q}”.`}
+              {searching ? 'Searching…' : `No records visible to you match “${q}”.`}
             </p>
           ) : (
             groups.map((g) => (
@@ -1156,14 +1136,14 @@ export function GlobalSearch({ autoFocus, big }: { autoFocus?: boolean; big?: bo
                   >
                     <p className="text-[12.5px] font-medium text-ink truncate">{it.title}</p>
                     <p className="text-[10.5px] text-ink-faint ref truncate">
-                      {[it.ref, it.detail, it.archived ? 'Archived' : '', it.openable ? '' : 'Not loaded locally'].filter(Boolean).join(' · ')}
+                      {[it.ref, it.detail, it.archived ? 'Archived' : '', it.openable ? '' : 'Older record, not loaded here'].filter(Boolean).join(' · ')}
                     </p>
                   </button>
                 ))}
               </div>
             ))
           )}
-          {deviceOnly && <p className="px-4 py-2 text-[10.5px] text-clay-700">Showing locally loaded records only.</p>}
+          {deviceOnly && <p className="px-4 py-2 text-[10.5px] text-clay-700">The server could not be reached. Showing only what this device has loaded.</p>}
           <button
             className="w-full px-4 py-2.5 border-t border-line-soft text-[12px] font-medium text-pine-600 hover:bg-surface-elevated cursor-pointer flex items-center gap-1.5"
             onMouseDown={(e) => { e.preventDefault(); nav({ name: 'search', q: q.trim() }); setFocus(false); }}

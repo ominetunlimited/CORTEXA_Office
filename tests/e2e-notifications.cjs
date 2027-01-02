@@ -3,6 +3,7 @@
 // Build: VITE_SUPABASE_URL=https://mock.supabase.co VITE_SUPABASE_PUBLISHABLE_KEY=sb_publishable_mock VITE_DEMO_MODE=false npx vite build --outDir /tmp/work/dist-backend --emptyOutDir
 // Run:   NODE_PATH=$(npm root -g) node tests/e2e-notifications.cjs
 const { chromium } = require('playwright');
+const { openModule } = require('./harness/nav.cjs');
 const { spawn } = require('node:child_process');
 const corp = require('../src/config/sectors/corporate.json');
 
@@ -121,9 +122,7 @@ const ok = (c, m) => { c ? pass++ : fail++; console.log(`${c ? 'PASS' : 'FAIL'} 
   ok(sv && sv.b.p_channels.find((c) => c.category === 'Meetings').email === false && sv.b.p_channels.find((c) => c.category === 'Tasks').email === true, 'the category switches are sent as chosen');
 
   // 2. organisation policy and failure queue
-  await page.getByRole('button', { name: 'Account menu' }).click().catch(() => {});
-  await page.keyboard.press('Escape');
-  await page.getByRole('button', { name: 'Admin Console' }).first().click();
+  await openModule(page, 'Organisation Admin');
   await page.locator('main').getByRole('button', { name: 'Notifications', exact: true }).click();
   await page.waitForSelector('text=Delivery policy', { timeout: 8000 });
   await page.waitForSelector('text=mail provider returned 503', { timeout: 8000 });
@@ -149,7 +148,7 @@ const ok = (c, m) => { c ? pass++ : fail++; console.log(`${c ? 'PASS' : 'FAIL'} 
 
   // 4. links from emails
   await boot(`/?n=${NID}`);
-  await page.waitForSelector('text=Tasks', { timeout: 8000 });
+  await page.locator('main').getByText('Tasks').first().waitFor({ timeout: 8000 });
   await page.waitForFunction(() => !location.search.includes('n='), null, { timeout: 5000 });
   ok(true, 'the link is removed from the address bar');
   ok(calls.some((c) => c.n === 'mark_notifications_read' && c.b.p_id === NID), 'opening it marks that notification read');

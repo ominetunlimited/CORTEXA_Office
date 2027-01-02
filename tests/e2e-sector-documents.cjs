@@ -1,5 +1,6 @@
 /* Sector documents (Stage 11B-2) on the demo build: DIST=dist NODE_PATH=$(npm root -g) node tests/e2e-sector-documents.cjs */
 const { chromium } = require('playwright');
+const { openModule } = require('./harness/nav.cjs');
 const http = require('node:http'), fs = require('node:fs'), path = require('node:path');
 const { PDFDocument } = require('pdf-lib');
 const PORT = 4272, DIST = process.env.DIST || 'dist';
@@ -16,7 +17,7 @@ const srv = http.createServer((q, r) => {
   const errs = []; p.on('pageerror', (e) => errs.push(e.message)); p.on('console', (m) => { if (m.type() === 'error' && !/mock\.supabase|Failed to load resource/.test(m.text())) errs.push(m.text()); });
   const pdfOf = async (btn) => { const [d] = await Promise.all([p.waitForEvent('download', { timeout: 30000 }), p.getByRole('button', { name: btn }).click()]); return PDFDocument.load(fs.readFileSync(await d.path())); };
   await p.goto(`http://localhost:${PORT}/?demo=admin`); await p.waitForTimeout(3500);
-  await p.locator('aside nav').getByText('Documents', { exact: true }).first().click();
+  await openModule(p, 'Documents');
   await p.getByText('Issue documents').first().click();
   await p.waitForSelector('text=What are you issuing?');
   ok(await p.getByRole('radiogroup', { name: /People and HR/ }).isVisible() && await p.getByRole('radiogroup', { name: /Education and records/ }).isVisible() && await p.getByRole('radiogroup', { name: /Clinical/ }).isVisible(), 'the three sector groups are offered');

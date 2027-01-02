@@ -120,7 +120,8 @@ const ok = (c, m) => { c ? pass++ : fail++; console.log(`${c ? 'PASS' : 'FAIL'} 
   await page.getByRole('button', { name: 'Profile & security' }).click();
   await page.waitForSelector('text=Profile picture', { timeout: 8000 });
   await page.getByLabel('Choose a profile picture').setInputFiles({ name: 'me.png', mimeType: 'image/png', buffer: PNG });
-  await page.waitForFunction(() => document.querySelector('main img[src^="data:image/jpeg"]'), null, { timeout: 8000 });
+  await page.getByRole('button', { name: 'Apply crop' }).click();
+  await page.waitForFunction(() => document.querySelector('main img[src^="data:image/"]'), null, { timeout: 8000 });
   const up = calls.find((c) => c.n === 'update_my_profile' && c.b.p_avatar && c.b.p_avatar.startsWith('data:image/jpeg;base64,'));
   ok(!!up && up.b.p_avatar.length < 200000, 'the picture is shrunk to a JPEG and saved on the server');
   ok(await page.locator('header img[src^="data:image/jpeg"]').count() > 0, 'the picture shows in the top-bar avatar');
@@ -132,20 +133,20 @@ const ok = (c, m) => { c ? pass++ : fail++; console.log(`${c ? 'PASS' : 'FAIL'} 
 
   // 2. screen lock settings
   await page.locator('main').getByRole('button', { name: 'Screen lock', exact: true }).click();
-  await page.waitForSelector('text=Lock this screen', { timeout: 6000 });
+  await page.getByText('Lock & clock controls').waitFor({ timeout: 6000 });
   await page.getByLabel('Minutes idle before the screen locks').selectOption('1');
   await page.waitForFunction(() => /Setting saved/.test(document.body.innerText), null, { timeout: 6000 });
   ok(calls.some((c) => c.n === 'update_my_preferences' && c.b.p_prefs.lock_minutes === 1), 'the idle minutes are saved on the server');
-  await page.getByText('Desk', { exact: true }).click();
-  await page.waitForFunction(() => /Desk \(selected\)/.test(document.body.innerText), null, { timeout: 6000 });
-  ok(calls.some((c) => c.n === 'update_my_preferences' && c.b.p_prefs.lock_background === 'desk'), 'the background choice is saved');
+  await page.getByRole('button', { name: /Executive Dusk/ }).click();
+  await page.waitForFunction(() => /Executive Dusk selected/.test(document.body.innerText), null, { timeout: 6000 });
+  ok(calls.some((c) => c.n === 'update_my_preferences' && c.b.p_prefs.lock_background === 'obsidian-boardroom'), 'the background choice is saved');
 
   // 3. lock now: branding, logo, inert workspace
   await page.getByRole('button', { name: 'Lock now' }).click();
   await page.waitForSelector('[data-testid="lock-screen"]', { timeout: 6000 });
   ok(await page.locator('[data-testid="lock-screen"]').getByText(ORG.name).isVisible(), 'the lock screen shows the organisation name');
   ok(await page.locator('[data-testid="lock-screen"] img[alt="CORTEXA Office"]').count() === 1, 'the CORTEXA logo is in the corner');
-  ok(/signup-desk/.test(await page.locator('[data-testid="lock-screen"]').evaluate((e) => e.style.background)), 'the chosen background is used');
+  ok(/obsidian_boardroom/.test(await page.locator('[data-testid="lock-screen"] img.cx-lock-kenburns').getAttribute('src')), 'the chosen background is used');
   ok(await page.locator('[inert]').count() === 1, 'the workspace behind the lock is inert');
   // refresh does not bypass it
   await page.reload();
@@ -184,7 +185,7 @@ const ok = (c, m) => { c ? pass++ : fail++; console.log(`${c ? 'PASS' : 'FAIL'} 
   await page.getByRole('button', { name: /Lock screen/ }).click();
   await page.waitForSelector('[data-testid="lock-screen"]', { timeout: 6000 });
   ok(true, 'the avatar menu locks the screen');
-  await page.getByRole('button', { name: 'Sign out instead' }).click();
+  await page.getByTestId('lock-screen').getByRole('button', { name: 'Sign out', exact: true }).click();
   await page.waitForFunction(() => /sign in/i.test(document.body.innerText) && !document.querySelector('[data-testid="lock-screen"]'), null, { timeout: 10000 });
   ok(true, 'signing out from the lock screen works');
 

@@ -2,6 +2,7 @@
 // Build: VITE_SUPABASE_URL=https://mock.supabase.co VITE_SUPABASE_PUBLISHABLE_KEY=sb_publishable_mock VITE_DEMO_MODE=false npx vite build --outDir /tmp/work/dist-backend --emptyOutDir
 // Run:   NODE_PATH=$(npm root -g) node tests/e2e-offline-docs.cjs
 const { chromium } = require('playwright');
+const { openModule } = require('./harness/nav.cjs');
 const { spawn } = require('node:child_process');
 const crypto = require('node:crypto');
 const corp = require('../src/config/sectors/corporate.json');
@@ -77,7 +78,7 @@ const ok = (c, m) => { c ? pass++ : fail++; console.log(`${c ? 'PASS' : 'FAIL'} 
   await page.goto(`http://localhost:${PORT}/`);
   await page.getByText('Skip intro').click({ timeout: 8000 }).catch(() => {});
   await page.waitForSelector(`text=${ORG.name.toUpperCase()}`, { timeout: 15000 }).catch(() => page.waitForSelector(`text=${ORG.name}`, { timeout: 15000 }));
-  await page.locator('nav').getByText('Documents', { exact: true }).first().click();
+  await openModule(page, 'Documents');
   await page.waitForSelector('text=HTL/FIN/2026/0001', { timeout: 10000 });
   await page.getByText('Supplier framework agreement').first().click();
   await page.waitForSelector('text=Minutes and instructions', { timeout: 8000 });
@@ -103,7 +104,7 @@ const ok = (c, m) => { c ? pass++ : fail++; console.log(`${c ? 'PASS' : 'FAIL'} 
   ok(true, 'the app reloads with the copy still held');
 
   // administrator switches offline copies off
-  await page.locator('nav').getByText('Admin Console').first().click();
+  await openModule(page, 'Organisation Admin');
   await page.getByRole('button', { name: 'Offline', exact: true }).click({ timeout: 8000 });
   await page.waitForSelector('text=Allow offline copies of documents', { timeout: 8000 });
   ok(true, 'an administrator sees the offline policy');
@@ -120,13 +121,14 @@ const ok = (c, m) => { c ? pass++ : fail++; console.log(`${c ? 'PASS' : 'FAIL'} 
   await page.goto(`http://localhost:${PORT}/`);
   await page.getByText('Skip intro').click({ timeout: 3000 }).catch(() => {});
   await page.waitForSelector(`text=${ORG.name.toUpperCase()}`, { timeout: 15000 }).catch(() => {});
-  await page.locator('nav').getByText('Documents', { exact: true }).first().click();
+  await openModule(page, 'Documents');
   await page.getByText('Supplier framework agreement').first().click();
   await page.getByRole('button', { name: /Make available offline/ }).click();
   await page.waitForSelector('text=Available offline until', { timeout: 8000 });
   const held = () => page.evaluate(() => new Promise((res) => { const r = indexedDB.open('cortexa-vault'); r.onsuccess = () => { const g = r.result.transaction('docs').objectStore('docs').count(); g.onsuccess = () => res(g.result); }; }));
   ok((await held()) === 1, 'a fresh copy is held after the administrator allows offline copies again');
   await page.keyboard.press('Escape'); // one press must close the record before the sidebar can be used
+  await page.getByRole('button', { name: 'Account menu' }).click();
   await page.getByRole('button', { name: 'Sign out', exact: true }).first().click();
   await page.waitForTimeout(1500);
   ok((await held()) === 0, 'signing out removes every offline copy from the device');

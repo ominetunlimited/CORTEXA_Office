@@ -1,3 +1,4 @@
+import { LOCAL_SUITES } from '../lib/suites';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useStore } from '../lib/store';
 import { usePrefs } from '../lib/usePrefs';
@@ -147,7 +148,7 @@ export function LockScreen({ background, onUnlock }: { background: string; onUnl
 
   const nowMs = now.getTime();
   const bio = !!me && isEnrolled(me.id);
-  const hasPin = Boolean(prefs.quickPinHash);
+  const hasPin = LOCAL_SUITES && Boolean(prefs.quickPinHash);
   const effectiveKey = !fixedBg && prefs.lockBackground === 'custom' && prefs.customLockWallpaper ? 'custom' : background;
   const bg = backgroundFor(effectiveKey, prefs.customLockWallpaper);
 
@@ -204,7 +205,7 @@ export function LockScreen({ background, onUnlock }: { background: string; onUnl
   const unreadChatCount = useMemo(() => {
     if (!me || !prefs.showMessages) return 0;
     void chatTick;
-    try { return getUnreadCount(loadChatState(), me); } catch { return 0; }
+    try { return LOCAL_SUITES ? getUnreadCount(loadChatState(), me) : 0; } catch { return 0; }
   }, [me, prefs.showMessages, chatTick]);
 
   const reminderTotal = upcomingMeetings.length + reminders.length;
@@ -237,7 +238,7 @@ export function LockScreen({ background, onUnlock }: { background: string; onUnl
 
   const checkPin = (val: string) => {
     setPin(val);
-    if (val.length === 4 && prefs.quickPinHash && wait <= 0) {
+    if (LOCAL_SUITES && val.length === 4 && prefs.quickPinHash && wait <= 0) {
       if (verifySecret(val, prefs.quickPinHash)) {
         attempts.current = undefined;
         setPin('');

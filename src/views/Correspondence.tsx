@@ -1,3 +1,4 @@
+import { LOCAL_SUITES } from '../lib/suites';
 import { OpenInEditor } from '../components/OpenInEditor';
 import { TemplateLauncher } from '../components/TemplateLauncher';
 import { FileJacketModal } from '../components/FileJacketModal';
@@ -26,7 +27,7 @@ export function Correspondence() {
   const [quick, setQuick] = useState<'all' | 'response' | 'overdue' | 'invites' | 'kiv'>('all');
   const [limit, setLimit] = useState(30);
   const [gov, setGov] = useState(loadGovernance);
-  const [jacketMode, setJacketMode] = useState(true);
+  const [jacketMode, setJacketMode] = useState(LOCAL_SUITES);
   const [jacketResp, setJacketResp] = useState<Correspondence | null>(null);
   const [jacketTask, setJacketTask] = useState<Correspondence | null>(null);
   const [jacketArch, setJacketArch] = useState<Correspondence | null>(null);
@@ -64,12 +65,12 @@ export function Correspondence() {
 
   return (
     <div>
-      <PageHead kicker="Registry · In-Tray & Out-Tray" title="Correspondence & File Jackets"
-        sub="Every letter, memo and notice opens in a split-view Digital File Jacket with chronological minutes, KIV/Bring-Up reminders, and watermarked letterhead.">
+      <PageHead kicker="Registry · In-Tray & Out-Tray" title={LOCAL_SUITES ? 'Correspondence & File Jackets' : 'Correspondence'}
+        sub={LOCAL_SUITES ? 'Every letter, memo and notice opens in a split-view Digital File Jacket with chronological minutes, KIV/Bring-Up reminders, and watermarked letterhead.' : 'Every letter, memo and notice is registered, referenced and tracked to a response.'}>
         <TemplateLauncher module="Correspondence" category="Communication" />
-        <button type="button" className="btn-ghost btn-sm" onClick={() => setJacketMode((v) => !v)}>
+        {LOCAL_SUITES && <button type="button" className="btn-ghost btn-sm" onClick={() => setJacketMode((v) => !v)}>
           <IcSeal size={13} /> {jacketMode ? 'File Jacket view' : 'Classic drawer'}
-        </button>
+        </button>}
         <Seg value={tab} onChange={(t) => { setTab(t); setLimit(30); }} options={[
           { v: 'incoming', label: `In-Tray` }, { v: 'outgoing', label: `Out-Tray` }, { v: 'email', label: `Email` },
         ]} />

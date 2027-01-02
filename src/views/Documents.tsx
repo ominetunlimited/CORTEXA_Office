@@ -1,3 +1,4 @@
+import { LOCAL_SUITES } from '../lib/suites';
 import { CommentThread } from '../components/CommentThread';
 import { EDITOR_NAME, editorFor, isNative, SHEET_EXT, SHEET_MIME, WORD_EXT, WORD_MIME } from '../office/format';
 import { ExternalEdit } from '../components/ExternalEdit';
@@ -26,7 +27,7 @@ export function Documents() {
       <Tabs
         tabs={[
           { id: 'list', label: 'Documents' },
-          { id: 'folders', label: 'Folders & jackets' },
+          ...(LOCAL_SUITES ? [{ id: 'folders', label: 'Folders & jackets' }] : []),
           { id: 'issue', label: 'Issue documents' },
         ]}
         active={pane}

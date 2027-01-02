@@ -52,7 +52,7 @@ const srv = http.createServer((q, r) => { let u = decodeURIComponent(q.url.split
   const stopped = await word.getByTestId('word-canvas').evaluate((e) => !e.dispatchEvent(new WheelEvent('wheel', { ctrlKey: true, deltaY: -100, bubbles: true, cancelable: true, clientX: 500, clientY: 400 })));
   await p.waitForTimeout(500);
   ok(stopped && await zoomOf(sheet) > z, 'Ctrl + wheel (trackpad pinch) zooms the page, not the browser');
-  await word.getByRole('button', { name: 'Close', exact: true }).first().click(); await p.waitForTimeout(800);
+  await word.getByRole('button', { name: 'Close editor', exact: true }).first().click(); await p.waitForTimeout(800);
 
   // ---- the record shows the document itself
   await p.evaluate(() => document.documentElement.setAttribute('data-theme', 'dark'));
@@ -86,7 +86,7 @@ const srv = http.createServer((q, r) => { let u = decodeURIComponent(q.url.split
   const grid = xl.locator('table').first(), g0 = await zoomOf(grid);
   await pinch(grid.locator('xpath=..'), 1.8);
   ok(await zoomOf(grid) > g0 * 1.4 && await pageScale() === 1, 'pinch enlarges only the spreadsheet');
-  await xl.getByRole('button', { name: 'Close', exact: true }).first().click(); await p.waitForTimeout(800);
+  await xl.getByRole('button', { name: 'Close editor', exact: true }).first().click(); await p.waitForTimeout(800);
   await p.getByText('Untitled').first().click();
   const sp = p.getByTestId('preview-sheet'); await sp.waitFor({ timeout: 15000 }); await p.waitForTimeout(800);
   const cells = await sp.innerText();
